@@ -30,7 +30,7 @@ class AdminPanelProvider extends PanelProvider
             ->login()
             ->profile()
             ->maxContentWidth(Width::Full)
-            ->navigationGroups(['Домены', 'Социальные сети', 'Контактные данные', 'Администрирование'])
+            ->navigationGroups(['Домены', 'Социальные сети', 'Контактные данные', 'Данные', 'Администрирование'])
             ->colors([
                 'primary' => Color::Amber,
             ])

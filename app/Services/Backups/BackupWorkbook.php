@@ -1,0 +1,106 @@
+<?php
+
+namespace App\Services\Backups;
+
+use RuntimeException;
+use ZipArchive;
+
+final class BackupWorkbook
+{
+    private const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    private const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    private const PKG = 'http://schemas.openxmlformats.org/package/2006/relationships';
+
+    public function write(#[\SensitiveParameter] array $data, string $path): void
+    {
+        $zip = new ZipArchive;
+        if ($zip->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) throw new RuntimeException('Cannot create workbook');
+        $index = [];
+        foreach (BackupSchema::MODULES as $table => [, $title]) {
+            foreach ($data['tables'][$table] as $i => $row) $index[$table][$row['id']] = $i + 2;
+        }
+        $sheets = ['Описание'=>[['Формат', 'Версия', 'Дата экспорта', 'Секреты'], ['personal-data', (string) $data['version'], $data['exported_at'], $data['secrets'] ? 'Да — хранить защищённо' : 'Нет'], ['Владелец', $data['owner']['name'] ?? '', $data['owner']['email'] ?? ''], ['Связи: ID и внутренние гиперссылки. JSON предназначен для восстановления.'], ...array_map(fn ($w) => [$w], $data['warnings'])]];
+        $hyperlinks = [];
+        $relations = [['Таблица','ID','Поле','Связанная таблица','Связанный ID']];
+        $relLinks = [];
+        foreach (BackupSchema::MODULES as $table => [, $title, , , $links]) {
+            $columns = BackupSchema::columns($table, $data['secrets']);
+            $rows = [array_map(fn ($column) => self::label($column), $columns)];
+            foreach ($data['tables'][$table] as $i => $row) {
+                $rows[] = array_map(fn ($c) => $row[$c], $columns);
+                foreach ($links as $field => $target) {
+                    if ($row[$field] === null) continue;
+                    $targetTitle = BackupSchema::MODULES[$target][1];
+                    $location = "'".$targetTitle."'!A".$index[$target][$row[$field]];
+                    $hyperlinks[$title][self::column(array_search($field, $columns, true)+1).($i+2)] = $location;
+                    $relations[] = [$title,$row['id'],$field,$targetTitle,$row[$field]];
+                    $n = count($relations);
+                    $relLinks['B'.$n] = "'".$title."'!A".($i+2);
+                    $relLinks['E'.$n] = $location;
+                }
+            }
+            $sheets[$title] = $rows;
+        }
+        $sheets['Связи'] = $relations;
+        $hyperlinks['Связи'] = $relLinks;
+        $sheets['Файлы'] = [['Таблица','ID','Поле','Файл'], ...array_map(fn ($a) => [$a['table'],$a['id'],$a['field'],$a['name']], $data['attachments'])];
+        $types = $workbook = $rels = '';
+        $i = 0;
+        try {
+            foreach ($sheets as $name => $rows) {
+                ++$i;
+                $this->add($zip, 'xl/worksheets/sheet'.$i.'.xml', $this->sheet($rows, $hyperlinks[$name] ?? []));
+                $types .= '<Override PartName="/xl/worksheets/sheet'.$i.'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+                $workbook .= '<sheet name="'.self::xml($name).'" sheetId="'.$i.'" r:id="rId'.$i.'"/>';
+                $rels .= '<Relationship Id="rId'.$i.'" Type="'.self::REL.'/worksheet" Target="worksheets/sheet'.$i.'.xml"/>';
+            }
+            $this->add($zip, '[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'.$types.'</Types>');
+            $this->add($zip, '_rels/.rels', '<Relationships xmlns="'.self::PKG.'"><Relationship Id="rId1" Type="'.self::REL.'/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+            $this->add($zip, 'xl/workbook.xml', '<workbook xmlns="'.self::NS.'" xmlns:r="'.self::REL.'"><bookViews><workbookView/></bookViews><sheets>'.$workbook.'</sheets></workbook>');
+            $this->add($zip, 'xl/_rels/workbook.xml.rels', '<Relationships xmlns="'.self::PKG.'">'.$rels.'<Relationship Id="rIdStyles" Type="'.self::REL.'/styles" Target="styles.xml"/></Relationships>');
+            $this->add($zip, 'xl/styles.xml', '<styleSheet xmlns="'.self::NS.'"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font><font><u/><color rgb="FF0563C1"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF264653"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="49" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+        } finally {
+            if (! $zip->close()) throw new RuntimeException('Cannot finalize workbook');
+        }
+    }
+
+    private function sheet(#[\SensitiveParameter] array $rows, array $links): string
+    {
+        $max = max(array_map('count', $rows));
+        if (count($rows) > 1048576 || $max > 16384) throw new RuntimeException('Excel capacity exceeded');
+        $xml = '<worksheet xmlns="'.self::NS.'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>';
+        for ($c=1; $c<=$max; $c++) $xml .= '<col min="'.$c.'" max="'.$c.'" width="'.($c===1 ? 18 : 28).'" customWidth="1"/>';
+        $xml .= '</cols><sheetData>';
+        foreach ($rows as $i => $row) {
+            $n = $i+1;
+            $xml .= '<row r="'.$n.'">';
+            foreach ($row as $j => $value) {
+                $ref = self::column($j+1).$n;
+                $value = is_array($value) ? json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE) : (is_bool($value) ? ($value?'1':'0') : (string) $value);
+                if (mb_strlen($value) > 32767) $value = mb_substr($value, 0, 32740).'… (полностью в JSON)';
+                $style = $n===1 ? 1 : (isset($links[$ref]) ? 2 : 0);
+                $xml .= '<c r="'.$ref.'" s="'.$style.'" t="inlineStr"><is><t xml:space="preserve">'.self::xml($value).'</t></is></c>';
+            }
+            $xml .= '</row>';
+        }
+        $xml .= '</sheetData><autoFilter ref="A1:'.self::column($max).count($rows).'"/>';
+        if ($links) {
+            $xml .= '<hyperlinks>';
+            foreach ($links as $ref => $location) $xml .= '<hyperlink ref="'.$ref.'" location="'.self::xml($location).'"/>';
+            $xml .= '</hyperlinks>';
+        }
+        return $xml.'</worksheet>';
+    }
+    private static function label(string $field): string
+    {
+        $labels = ['id'=>'ID','name'=>'Название / домен','website'=>'Сайт','api_driver'=>'Драйвер API','label'=>'Подключение','domain_registrar_id'=>'Регистратор (ID)','registrar_account_id'=>'Подключение (ID)','credentials'=>'Доступ API (JSON)','login'=>'Логин','password'=>'Пароль','number'=>'Телефон','operator'=>'Оператор','vkid'=>'VK ID','username'=>'Имя','email'=>'Почта','pass'=>'Пароль ВК','token'=>'Токен','desc'=>'Описание','time'=>'Время','friends'=>'Друзья','friendsget'=>'Друзья (число)','followers'=>'Подписчики','price'=>'Цена','mess'=>'Сообщения','check_token'=>'Токен валиден','mobile'=>'Мобильный','eros_rew'=>'Eros Reward','image'=>'Старый аватар','private_image'=>'Приватный аватар','deleted_at'=>'Удалён','external_service_id'=>'ID услуги','external_state'=>'Состояние API','external_service_type'=>'Тип услуги','external_subtype'=>'Подтип','external_uplink_id'=>'Родительская услуга','registered_on'=>'Дата регистрации','expires_on'=>'Дата окончания','api_synced_at'=>'Синхронизация','created_at'=>'Создан','updated_at'=>'Изменён'];
+        return $labels[$field] ?? $field;
+    }
+    private static function column(int $i): string { $s=''; while ($i>0) { $i--; $s=chr(65+$i%26).$s; $i=intdiv($i,26); } return $s; }
+    private static function xml(string $s): string {
+        // Escape Excel's own _xNNNN_ markers so credentials are displayed literally.
+        $s = preg_replace('/_(?=x[0-9a-fA-F]{4}_)/', '_x005F_', $s) ?? $s;
+        return htmlspecialchars(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', $s) ?? '', ENT_QUOTES | ENT_XML1 | ENT_SUBSTITUTE, 'UTF-8');
+    }
+    private function add(ZipArchive $zip, string $name, string $xml): void { if (! $zip->addFromString($name, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'.$xml)) throw new RuntimeException('Cannot write workbook'); }
+}

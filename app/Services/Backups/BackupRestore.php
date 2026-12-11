@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Services\Backups;
+
+use App\Models\{DomainRegistrar, User};
+use App\Services\Registrars\RegistrarDrivers;
+use Illuminate\Support\Facades\{DB, Storage};
+use Illuminate\Support\Str;
+use RuntimeException;
+use Throwable;
+
+final class BackupRestore
+{
+    public function restore(User $user, #[\SensitiveParameter] array $data, bool $protected): array
+    {
+        BackupSchema::assertCoverage();
+        $this->validate($data, $protected);
+        app(PersonalBackup::class)->checkLinks($data);
+        $written = [];
+        try {
+            return DB::transaction(function () use ($user, $data, &$written) {
+                // Serialize restores for this owner. Never trust an exported owner or primary key.
+                User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+                $map = $counts = [];
+                $images = [];
+                foreach ($data['attachments'] as $attachment) {
+                    $images[$attachment['id']][$attachment['field']] = $attachment;
+                }
+                foreach (BackupSchema::MODULES as $table => [$model, , , , $links]) {
+                    $map[$table] = [];
+                    $counts[$table] = 0;
+                    foreach ($data['tables'][$table] as $row) {
+                        $old = $row['id'];
+                        unset($row['id']);
+                        foreach ($links as $field => $target) {
+                            if ($row[$field] !== null) $row[$field] = $map[$target][$row[$field]];
+                        }
+                        if ($table === 'domain_registrars') {
+                            $existing = DomainRegistrar::query()->where('name', $row['name'])->first();
+                            if ($existing) {
+                                if ($existing->api_driver !== $row['api_driver']) throw new RuntimeException('Registrar driver conflict');
+                                $map[$table][$old] = $existing->id;
+                                continue;
+                            }
+                            if (! $user->isSuperAdmin()) throw new RuntimeException('Missing shared registrar');
+                        } else {
+                            $row['user_id'] = $user->id;
+                        }
+                        if ($table === 'registrar_accounts') {
+                            $row['credentials'] = $row['credentials'] ?? [];
+                        } elseif ($table === 'email_accounts') {
+                            $row['password'] = $row['password'] ?? '';
+                        } elseif ($table === 'vk_accounts') {
+                            if (! $data['secrets']) {
+                                $row['pass'] = null;
+                                $row['token'] = '';
+                                $row['check_token'] = false;
+                            }
+                            // Never restore filesystem paths from an untrusted archive.
+                            $row['private_image'] = null;
+                            $row['image'] = is_string($row['image']) && preg_match('~^https?://~i', $row['image']) ? $row['image'] : null;
+                            $image = $images[$old]['private_image'] ?? $images[$old]['image'] ?? null;
+                            if ($image) {
+                                $bytes = base64_decode($image['base64'], true);
+                                $path = 'vk-avatars/'.$user->id.'/'.Str::uuid().'.'.PersonalBackup::imageExtension($bytes);
+                                $written[] = $path;
+                                if (! Storage::disk('local')->put($path, $bytes, ['visibility'=>'private'])) throw new RuntimeException('Cannot write avatar');
+                                $row['private_image'] = $path;
+                            }
+                        }
+                        $record = new $model;
+                        $record->forceFill($row);
+                        $record->save();
+                        $map[$table][$old] = $record->id;
+                        $counts[$table]++;
+                    }
+                }
+                return $counts;
+            });
+        } catch (Throwable $e) {
+            foreach ($written as $path) {
+                try { Storage::disk('local')->delete($path); } catch (Throwable) { /* no secret/path in logs */ }
+            }
+            throw $e;
+        }
+    }
+
+    private function validate(#[\SensitiveParameter] array $data, bool $protected): void
+    {
+        if (($data['format'] ?? null) !== 'personal-data' || ($data['version'] ?? null) !== BackupSchema::VERSION
+            || ! is_bool($data['secrets'] ?? null) || ($data['secrets'] && ! $protected)
+            || ! is_array($data['tables'] ?? null) || ! is_array($data['attachments'] ?? null)
+            || array_diff_key($data['tables'], BackupSchema::MODULES) || array_diff_key(BackupSchema::MODULES, $data['tables'])) {
+            throw new RuntimeException('Unsupported backup format');
+        }
+        $count = 0;
+        foreach (BackupSchema::MODULES as $table => [, , , , $links]) {
+            if (! is_array($data['tables'][$table]) || ! array_is_list($data['tables'][$table])) throw new RuntimeException('Invalid table');
+            $columns = array_flip(BackupSchema::columns($table, $data['secrets']));
+            foreach ($data['tables'][$table] as $row) {
+                if (++$count > 100000 || ! is_array($row) || array_diff_key($row, $columns) || array_diff_key($columns, $row) || ! $this->id($row['id'])) throw new RuntimeException('Invalid backup row');
+                foreach ($row as $key => $value) {
+                    if ($key === 'credentials') {
+                        if (! is_array($value)) throw new RuntimeException('Invalid credentials');
+                        foreach ($value as $k => $v) {
+                            if (! is_string($k) || ! is_string($v) || strlen($v) > 16384) throw new RuntimeException('Invalid credential');
+                        }
+                    } elseif (! is_scalar($value) && $value !== null) throw new RuntimeException('Invalid field');
+                    if (isset($links[$key]) && ! ($key === 'registrar_account_id' && $value === null) && ! $this->id($value)) throw new RuntimeException('Invalid reference');
+                    if (is_string($value) && strlen($value) > 65535) throw new RuntimeException('Field too long');
+                }
+                if ($table === 'domain_registrars' && $row['api_driver'] !== null && ! array_key_exists($row['api_driver'], RegistrarDrivers::options())) throw new RuntimeException('Unsupported driver');
+                foreach (match ($table) {
+                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['number'], 'vk_accounts'=>['vkid'], default=>[],
+                } as $field) {
+                    if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
+                }
+                if ($table === 'email_accounts' && $data['secrets'] && ! is_string($row['password'])) throw new RuntimeException('Invalid password');
+                if ($table === 'vk_accounts' && $data['secrets'] && ! is_string($row['token'])) throw new RuntimeException('Invalid token');
+            }
+        }
+        $ids = array_fill_keys(array_map(fn ($r) => $r['id'], $data['tables']['vk_accounts']), true);
+        $seen = [];
+        $total = 0;
+        foreach ($data['attachments'] as $a) {
+            if (! is_array($a) || ($a['table'] ?? null) !== 'vk_accounts' || ! $this->id($a['id'] ?? null) || ! isset($ids[$a['id']]) || ! in_array($a['field'] ?? null, ['image','private_image'], true) || ! is_string($a['base64'] ?? null)) throw new RuntimeException('Invalid attachment');
+            if (isset($seen[$a['id']][$a['field']])) throw new RuntimeException('Duplicate attachment');
+            $seen[$a['id']][$a['field']] = true;
+            $bytes = base64_decode($a['base64'], true);
+            if ($bytes === false || PersonalBackup::imageExtension($bytes) === null || ($total += strlen($bytes)) > PersonalBackup::MAX_BYTES / 2) throw new RuntimeException('Invalid image');
+        }
+    }
+
+    private function id(mixed $id): bool
+    {
+        return (is_int($id) || is_string($id)) && preg_match('/^[1-9][0-9]{0,17}$/D', (string) $id) === 1;
+    }
+}
