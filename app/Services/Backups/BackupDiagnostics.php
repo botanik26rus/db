@@ -74,6 +74,8 @@ final class BackupDiagnostics
                 'Cannot finalize workbook' => 'workbook_close_failed',
                 'Cannot open archive' => 'archive_open_failed',
                 'Cannot finalize archive' => 'archive_close_failed',
+                'Cannot write archive' => 'archive_write_failed',
+                'Archive password required' => 'archive_password_required',
                 'Cannot read workbook' => 'workbook_read_failed',
                 'Cannot verify archive' => 'archive_verify_failed',
                 'Archive encryption failed' => 'archive_encryption_failed',

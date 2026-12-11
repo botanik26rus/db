@@ -11,10 +11,10 @@ use Throwable;
 
 final class BackupRestore
 {
-    public function restore(User $user, #[\SensitiveParameter] array $data, bool $protected): array
+    public function restore(User $user, #[\SensitiveParameter] array $data, bool $allowSecrets): array
     {
         BackupSchema::assertCoverage();
-        $this->validate($data, $protected);
+        $this->validate($data, $allowSecrets);
         app(PersonalBackup::class)->checkLinks($data);
         $written = [];
         try {
@@ -85,10 +85,10 @@ final class BackupRestore
         }
     }
 
-    private function validate(#[\SensitiveParameter] array $data, bool $protected): void
+    private function validate(#[\SensitiveParameter] array $data, bool $allowSecrets): void
     {
         if (($data['format'] ?? null) !== 'personal-data' || ($data['version'] ?? null) !== BackupSchema::VERSION
-            || ! is_bool($data['secrets'] ?? null) || ($data['secrets'] && ! $protected)
+            || ! is_bool($data['secrets'] ?? null) || ($data['secrets'] && ! $allowSecrets)
             || ! is_array($data['tables'] ?? null) || ! is_array($data['attachments'] ?? null)
             || array_diff_key($data['tables'], BackupSchema::MODULES) || array_diff_key(BackupSchema::MODULES, $data['tables'])) {
             throw new RuntimeException('Unsupported backup format');

@@ -2,7 +2,8 @@
 
 namespace App\Services\Backups;
 
-use App\Models\{Domain, DomainRegistrar, EmailAccount, PhoneNumber, RegistrarAccount, VkAccount};
+use App\Models\{Domain, DomainRegistrar, EmailAccount, PhoneNumber, RegistrarAccount, User, VkAccount};
+use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
@@ -38,9 +39,14 @@ final class BackupSchema
                 throw new RuntimeException('Backup schema mismatch: '.$table);
             }
         }
-        foreach (Schema::getTables() as $tableInfo) {
-            $table = $tableInfo['name'];
-            if (! isset(self::MODULES[$table]) && ! in_array($table, ['users','password_reset_tokens','sessions','cache','cache_locks','jobs','job_batches','failed_jobs','migrations','sqlite_sequence'], true)) {
+        // A shared database can contain unrelated applications. Check this panel's
+        // registered resource models, not every physical table on the connection.
+        foreach (Filament::getPanel('admin')->getResources() as $resource) {
+            $model = $resource::getModel();
+            // Authentication/administration records are not portable personal data.
+            if ($model === User::class) continue;
+            $table = (new $model)->getTable();
+            if ((self::MODULES[$table][0] ?? null) !== $model) {
                 throw new RuntimeException('Unregistered personal backup module: '.$table);
             }
         }

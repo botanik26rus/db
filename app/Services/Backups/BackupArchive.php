@@ -21,7 +21,7 @@ final class BackupArchive
 
     public function write(#[\SensitiveParameter] array $data, #[\SensitiveParameter] string $json, string $path, #[\SensitiveParameter] string $password): void
     {
-        $this->checkSupport();
+        $this->checkSupport($password !== '');
         $xlsx = self::temp();
         try {
             app(BackupWorkbook::class)->write($data, $xlsx);
@@ -33,18 +33,19 @@ final class BackupArchive
                 if ($content === false) throw new RuntimeException('Cannot read workbook');
                 $this->add($zip, 'data.xlsx', $content, $password);
                 unset($content);
-                $this->add($zip, 'README.txt', "Personal data backup v1\nOpen data.xlsx for viewing. Restore data.json through the application using this encrypted ZIP.\nAll contents are confidential. Keep the archive password separately.\n", $password);
+                $notice = $password !== '' ? 'AES-256 encrypted. Keep the password separately.' : 'NOT ENCRYPTED. '.($data['secrets'] ? 'Contains readable passwords and tokens. Restrict access immediately.' : 'No passwords or tokens included.');
+                $this->add($zip, 'README.txt', "Personal data backup v1\nOpen data.xlsx for viewing. Restore this ZIP through the application.\nAll contents are confidential. ".$notice."\n", $password);
                 foreach ($data['attachments'] as $a) {
                     $this->add($zip, 'files/'.$a['name'], base64_decode($a['base64'], true), $password);
                 }
             } finally {
                 if (! $zip->close()) throw new RuntimeException('Cannot finalize archive');
             }
-            // Fail closed rather than returning an archive if AES was not applied.
+            // Verify every entry against the requested mode; never fall back to plaintext.
             if ($zip->open($path, ZipArchive::RDONLY) !== true) throw new RuntimeException('Cannot verify archive');
             try {
                 for ($i=0; $i<$zip->numFiles; $i++) {
-                    if (($zip->statIndex($i)['encryption_method'] ?? null) !== ZipArchive::EM_AES_256) throw new RuntimeException('Archive encryption verification failed');
+                    if (($zip->statIndex($i)['encryption_method'] ?? null) !== ($password !== '' ? ZipArchive::EM_AES_256 : ZipArchive::EM_NONE)) throw new RuntimeException('Archive encryption verification failed');
                 }
             } finally { $zip->close(); }
         } finally {
@@ -54,17 +55,28 @@ final class BackupArchive
 
     private function add(ZipArchive $zip, string $name, #[\SensitiveParameter] string $bytes, #[\SensitiveParameter] string $password): void
     {
-        if (! $zip->addFromString($name, $bytes) || ! $zip->setEncryptionName($name, ZipArchive::EM_AES_256, $password)) throw new RuntimeException('Archive encryption failed');
+        if (! $zip->addFromString($name, $bytes)) throw new RuntimeException('Cannot write archive');
+        if ($password !== '' && ! $zip->setEncryptionName($name, ZipArchive::EM_AES_256, $password)) throw new RuntimeException('Archive encryption failed');
     }
 
-    public function read(string $path, #[\SensitiveParameter] string $password): array
+    public function read(string $path, #[\SensitiveParameter] string $password, ?bool &$encrypted = null): array
     {
-        $this->checkSupport();
+        $encrypted = false;
+        $this->checkSupport(false);
         $zip = new ZipArchive;
         if ($zip->open($path, ZipArchive::RDONLY) !== true) throw new RuntimeException('Invalid archive');
         try {
             $stat = $zip->statName('data.json');
-            if (! $stat || $stat['size'] > PersonalBackup::MAX_BYTES || ($stat['encryption_method'] ?? null) !== ZipArchive::EM_AES_256 || ! $zip->setPassword($password)) throw new RuntimeException('Invalid encrypted archive');
+            if (! $stat || $stat['size'] > PersonalBackup::MAX_BYTES) throw new RuntimeException('Invalid archive');
+            $method = $stat['encryption_method'] ?? null;
+            if ($method === ZipArchive::EM_AES_256) {
+                $this->checkSupport(true);
+                if ($password === '') throw new RuntimeException('Archive password required');
+                if (! $zip->setPassword($password)) throw new RuntimeException('Incorrect archive password');
+                $encrypted = true;
+            } elseif ($method !== ZipArchive::EM_NONE) {
+                throw new RuntimeException('Invalid encrypted archive');
+            }
             // Do not extract arbitrary ZIP entries or trust archive paths.
             $json = $zip->getFromName('data.json', PersonalBackup::MAX_BYTES + 1);
             if ($json === false || strlen($json) !== $stat['size']) throw new RuntimeException('Incorrect archive password');
@@ -80,8 +92,9 @@ final class BackupArchive
         return $data;
     }
 
-    private function checkSupport(): void
+    private function checkSupport(bool $aes): void
     {
-        if (! class_exists(ZipArchive::class) || ! ZipArchive::isEncryptionMethodSupported(ZipArchive::EM_AES_256, true) || ! ZipArchive::isEncryptionMethodSupported(ZipArchive::EM_AES_256, false)) throw new RuntimeException('AES ZIP support unavailable');
+        if (! class_exists(ZipArchive::class)) throw new RuntimeException('ZIP extension unavailable');
+        if ($aes && (! ZipArchive::isEncryptionMethodSupported(ZipArchive::EM_AES_256, true) || ! ZipArchive::isEncryptionMethodSupported(ZipArchive::EM_AES_256, false))) throw new RuntimeException('AES ZIP support unavailable');
     }
 }

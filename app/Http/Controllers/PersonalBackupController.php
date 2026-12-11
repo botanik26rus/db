@@ -6,7 +6,6 @@ use App\Filament\Pages\PersonalBackups;
 use App\Models\User;
 use App\Services\Backups\{BackupArchive, BackupDiagnostics, BackupRestore, BackupWorkbook, PersonalBackup};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Database\QueryException;
 use Throwable;
 
@@ -28,13 +27,14 @@ final class PersonalBackupController extends Controller
         try {
             $format = $request->input('format');
             if (! in_array($format, ['xlsx','json','zip'], true)) return $this->error('Выберите формат экспорта.');
-            if (! $this->confirmPassword($request, $user)) return $this->error('Неверный пароль входа в панель.');
-            $password = $request->input('archive_password');
-            if ($format === 'zip' && (! is_string($password) || strlen($password) < 12 || strlen($password) > 128 || str_contains($password, "\0"))) return $this->error('Пароль архива: от 12 до 128 байт.');
+            $password = $format === 'zip' ? ($request->input('archive_password') ?? '') : '';
+            if (! is_string($password) || ($password !== '' && (strlen($password) < 12 || strlen($password) > 128 || str_contains($password, "\0")))) return $this->error('Пароль архива: от 12 до 128 байт или оставьте поле пустым.');
+            $encrypted = $format === 'zip' && $password !== '';
+            $secrets = $format === 'zip' && ($encrypted || $request->input('include_plain_secrets') === 'yes');
             $stage = 'platform';
             if ($format !== 'json' && ! class_exists(\ZipArchive::class)) throw new \RuntimeException('ZIP extension unavailable');
             $stage = 'snapshot';
-            $data = $backup->snapshot($user, $format === 'zip');
+            $data = $backup->snapshot($user, $secrets);
             $stage = 'json_encode';
             $json = $backup->json($data); // Check capacity even when downloading Excel.
             $name = 'personal-data-'.now()->format('Y-m-d_H-i-s').'.'.$format;
@@ -44,7 +44,7 @@ final class PersonalBackupController extends Controller
             }
             $stage = 'temporary_file';
             $path = BackupArchive::temp();
-            $stage = $format === 'zip' ? 'encrypted_archive' : 'workbook';
+            $stage = $format === 'zip' ? ($encrypted ? 'encrypted_archive' : 'plain_archive') : 'workbook';
             if ($format === 'zip') $archive->write($data, $json, $path, $password);
             else $workbook->write($data, $path);
             $stage = 'download_response';
@@ -66,26 +66,28 @@ final class PersonalBackupController extends Controller
         $stage = 'validate';
         $format = null;
         try {
-            if (! $this->confirmPassword($request, $user)) return $this->error('Неверный пароль входа в панель.');
             if ($request->input('confirm_restore') !== 'yes') return $this->error('Подтвердите добавление данных.');
             $file = $request->file('backup_file');
             if (! $file instanceof \Illuminate\Http\UploadedFile || ! $file->isValid() || $file->getSize() > 64*1024*1024) return $this->error('Выберите JSON или ZIP до 64 МБ.');
             $path = $file->getRealPath();
             $stage = 'read_upload';
             $magic = file_get_contents($path, false, null, 0, 4);
-            $protected = $magic === "PK\x03\x04";
-            $format = $protected ? 'zip' : 'json';
+            $isZip = $magic === "PK\x03\x04";
+            $format = $isZip ? 'zip' : 'json';
+            $allowSecrets = false;
             $stage = 'decode';
-            if ($protected) {
-                $password = $request->input('archive_password');
-                if (! is_string($password) || $password === '' || strlen($password) > 128 || str_contains($password, "\0")) return $this->error('Введите пароль архива.');
-                $data = $archive->read($path, $password);
+            if ($isZip) {
+                $password = $request->input('archive_password') ?? '';
+                if (! is_string($password) || strlen($password) > 128 || str_contains($password, "\0")) return $this->error('Недопустимый пароль архива.');
+                $data = $archive->read($path, $password, $encrypted);
+                $allowSecrets = $encrypted || $request->input('confirm_plain_secrets') === 'yes';
+                if (($data['secrets'] ?? false) === true && ! $allowSecrets) return $this->error('Архив содержит незашифрованные секреты. Подтвердите их восстановление.');
             } else {
                 if ($file->getSize() > PersonalBackup::MAX_BYTES) return $this->error('JSON превышает допустимый размер 32 МБ.');
                 $data = $archive->decode(file_get_contents($path));
             }
             $stage = 'restore_records';
-            $counts = $restore->restore($user, $data, $protected);
+            $counts = $restore->restore($user, $data, $allowSecrets);
             $message = 'Восстановление завершено. Добавлено записей: '.array_sum($counts).'.';
             if (! $data['secrets']) $message .= ' Секреты не восстановлены. Введите пароли и токены заново; подключения регистраторов без credentials потребуется пересоздать.';
             if (! empty($data['warnings'])) $message .= ' В исходной копии были предупреждения о файлах.';
@@ -93,12 +95,6 @@ final class PersonalBackupController extends Controller
         } catch (Throwable $e) {
             return $this->error($this->safeError($e, 'Восстановление отменено: неверный формат, пароль, конфликт данных или ошибка записи. Существующие записи не заменены.').' Код диагностики: '.BackupDiagnostics::failure('restore', $stage, $format, $user, $e));
         }
-    }
-
-    private function confirmPassword(Request $request, User $user): bool
-    {
-        $password = $request->input('password');
-        return is_string($password) && strlen($password) <= 4096 && Hash::check($password, $user->getAuthPassword());
     }
 
     private function error(string $message)
@@ -116,6 +112,7 @@ final class PersonalBackupController extends Controller
             'Cannot create temporary directory', 'Cannot create temporary file' => 'Не удалось создать приватный временный файл. Проверьте права на storage/app/private.',
             'Invalid backup relation', 'Inconsistent registrar relation' => 'Обнаружена некорректная связь записей. Резервная копия не создана.',
             'AES ZIP support unavailable' => 'На сервере недоступно AES-256 в PHP ZipArchive. Проверьте расширение php-zip/libzip.',
+            'Archive password required' => 'Введите пароль защищённого архива.',
             'Incorrect archive password' => 'Неверный пароль архива или повреждённый архив.',
             'Missing shared registrar' => 'В целевой базе отсутствует общий регистратор. Попросите администратора создать его и повторите импорт.',
             'Registrar driver conflict' => 'Обработчик существующего регистратора отличается от сохранённого в копии. Импорт отменён.',
