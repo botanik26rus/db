@@ -3,28 +3,29 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\VkAccountResource\Pages;
-use App\Filament\Resources\VkAccountResource\RelationManagers;
 use App\Models\VkAccount;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
+use Filament\Schemas\Components\Section;
+use Filament\Actions;
+use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 
 class VkAccountResource extends Resource
 {
     protected static ?string $model = VkAccount::class;
 
-    protected static ?string $navigationIcon = 'heroicon-o-rectangle-stack';
+    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-rectangle-stack';
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form
-            ->schema([
+        return $schema
+            ->components([
                 // Секция основных данных
-                Forms\Components\Section::make('Основная информация')
+                Section::make('Основная информация')
+                    ->columnSpanFull()
                     ->schema([
                         Forms\Components\TextInput::make('vkid')
                             ->label('VK ID')
@@ -52,7 +53,8 @@ class VkAccountResource extends Resource
                     ])->columns(2),
 
                 // Секция статистики и статусов
-                Forms\Components\Section::make('Статистика и Статусы')
+                Section::make('Статистика и Статусы')
+                    ->columnSpanFull()
                     ->schema([
                         Forms\Components\TextInput::make('followers')
                             ->label('Подписчики')
@@ -82,7 +84,8 @@ class VkAccountResource extends Resource
                     ])->columns(3),
 
                 // Секция медиа и описания
-                Forms\Components\Section::make('Дополнительно')
+                Section::make('Дополнительно')
+                    ->columnSpanFull()
                     ->schema([
                         Forms\Components\Textarea::make('desc')
                             ->label('Описание / Заметки')
@@ -91,6 +94,8 @@ class VkAccountResource extends Resource
                         Forms\Components\FileUpload::make('image')
                             ->label('Аватар аккаунта')
                             ->image() // Разрешит загружать только картинки
+                            ->disk(config('filament.default_filesystem_disk'))
+                            ->visibility('public')
                             ->directory('vk-avatars'),
                     ])
             ]);
@@ -101,6 +106,8 @@ class VkAccountResource extends Resource
         return $table
             ->columns([
                 Tables\Columns\ImageColumn::make('image')
+                    ->disk(config('filament.default_filesystem_disk'))
+                    ->visibility('public')
                     ->label('Аватар')
                     ->circular(), // Сделает аватарку круглой
                 Tables\Columns\TextColumn::make('vkid')
@@ -144,15 +151,15 @@ class VkAccountResource extends Resource
                         0 => 'Невалидные',
                     ]),
             ])
-            ->actions([
-                Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(), // Обычное удаление (переместит в корзину)
+            ->recordActions([
+                Actions\EditAction::make(),
+                Actions\DeleteAction::make(), // Обычное удаление (переместит в корзину)
             ])
-            ->bulkActions([
-                Tables\Actions\BulkActionGroup::make([
-                    Tables\Actions\DeleteBulkAction::make(),
-                    Tables\Actions\ForceDeleteBulkAction::make(), // Полное удаление из БД
-                    Tables\Actions\RestoreBulkAction::make(), // Восстановление из корзины
+            ->toolbarActions([
+                Actions\BulkActionGroup::make([
+                    Actions\DeleteBulkAction::make(),
+                    Actions\ForceDeleteBulkAction::make(), // Полное удаление из БД
+                    Actions\RestoreBulkAction::make(), // Восстановление из корзины
                 ]),
             ]);
     }

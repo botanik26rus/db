@@ -7,7 +7,10 @@ use App\Models\Domain;
 use App\Support\DomainName;
 use Closure;
 use Filament\Forms;
-use Filament\Forms\Form;
+use Filament\Schemas\Schema;
+use Filament\Actions;
+use BackedEnum;
+use UnitEnum;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -16,16 +19,16 @@ use Illuminate\Database\Eloquent\Builder;
 class DomainResource extends Resource
 {
     protected static ?string $model = Domain::class;
-    protected static ?string $navigationIcon = 'heroicon-o-globe-alt';
+    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-globe-alt';
     protected static ?string $navigationLabel = 'Доменные имена';
     protected static ?string $modelLabel = 'домен';
     protected static ?string $pluralModelLabel = 'Доменные имена';
-    protected static ?string $navigationGroup = 'Домены';
+    protected static string | UnitEnum | null $navigationGroup = 'Домены';
     protected static ?int $navigationSort = 1;
 
-    public static function form(Form $form): Form
+    public static function form(Schema $schema): Schema
     {
-        return $form->schema([
+        return $schema->components([
             Forms\Components\TextInput::make('name')
                 ->label('Доменное имя')
                 ->placeholder('example.ru')
@@ -83,9 +86,9 @@ class DomainResource extends Resource
                     ->searchable()
                     ->preload(),
             ])
-            ->actions([
-                Tables\Actions\EditAction::make()->label('Изменить'),
-                Tables\Actions\DeleteAction::make()->label('Удалить'),
+            ->recordActions([
+                Actions\EditAction::make()->label('Изменить'),
+                Actions\DeleteAction::make()->label('Удалить'),
             ]);
     }
 
