@@ -7,18 +7,29 @@ use App\Models\RegistrarAccount;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Throwable;
 use Illuminate\Contracts\Encryption\DecryptException;
 
 final class DomainSynchronizer
 {
     public function test(User $owner, int $accountId): void
     {
-        $account = $this->account($owner, $accountId);
-        $this->driver($account)->test($this->credentials($account));
+        $this->diagnose('test', $owner, $accountId, function () use ($owner, $accountId): void {
+            $account = $this->account($owner, $accountId);
+            $this->driver($account)->test($this->credentials($account));
+        });
     }
 
     /** @return array{created:int, updated:int, skipped:int} */
     public function import(User $owner, int $accountId): array
+    {
+        return $this->diagnose('import', $owner, $accountId, fn () => $this->performImport($owner, $accountId));
+    }
+
+    private function performImport(User $owner, int $accountId): array
     {
         Gate::forUser($owner)->authorize('create', Domain::class);
         $account = $this->account($owner, $accountId);
@@ -29,15 +40,18 @@ final class DomainSynchronizer
             $account = $this->recheck($owner, $account);
             $counts = ['created' => 0, 'updated' => 0, 'skipped' => 0];
             $seen = [];
+            $skipReasons = ['invalid_api_row' => 0, 'duplicate_response' => 0, 'different_registrar_or_account' => 0];
             foreach ($rows as $snapshot) {
                 if ($snapshot === null || isset($seen[$snapshot->name])) {
                     $counts['skipped']++;
+                    $skipReasons[$snapshot === null ? 'invalid_api_row' : 'duplicate_response']++;
                     continue;
                 }
                 $seen[$snapshot->name] = true;
                 $domain = Domain::query()->ownedBy($owner)->where('name', $snapshot->name)->lockForUpdate()->first();
                 if ($domain !== null && ! $this->matches($domain, $account)) {
                     $counts['skipped']++;
+                    $skipReasons['different_registrar_or_account']++;
                     continue;
                 }
                 $new = $domain === null;
@@ -45,11 +59,17 @@ final class DomainSynchronizer
                 $this->apply($domain, $account, $snapshot);
                 $counts[$new ? 'created' : 'updated']++;
             }
+            Log::channel('registrar_api')->info('registrar.import.skip_reasons', ['account_id' => $account->id, 'reasons' => $skipReasons]);
             return $counts;
         }, 3);
     }
 
     public function refresh(User $owner, int $domainId, int $accountId): void
+    {
+        $this->diagnose('refresh', $owner, $accountId, fn () => $this->performRefresh($owner, $domainId, $accountId), $domainId);
+    }
+
+    private function performRefresh(User $owner, int $domainId, int $accountId): void
     {
         $domain = Domain::query()->ownedBy($owner)->findOrFail($domainId);
         Gate::forUser($owner)->authorize('update', $domain);
@@ -78,6 +98,34 @@ final class DomainSynchronizer
             $domain->clearApiData();
             $domain->save();
         });
+    }
+
+    private function diagnose(string $operation, User $owner, int $accountId, callable $callback, ?int $domainId = null): mixed
+    {
+        $log = Log::channel('registrar_api');
+        $context = ['operation' => $operation, 'user_id' => $owner->id, 'account_id' => $accountId, 'domain_id' => $domainId];
+        $log->info('registrar.operation.started', $context);
+        try {
+            $result = $callback();
+            $log->info('registrar.operation.completed', $context + (is_array($result) ? ['counts' => $result] : []));
+            return $result;
+        } catch (RegistrarApiException $e) {
+            // RegistrarApiException messages are fixed by our application, never remote text.
+            $log->warning('registrar.operation.failed', $context + ['reason' => $e->getMessage()]);
+            throw $e;
+        } catch (AuthorizationException | ModelNotFoundException $e) {
+            $log->warning('registrar.operation.denied_or_missing', $context + ['exception_class' => $e::class]);
+            throw $e;
+        } catch (Throwable $e) {
+            // SQL/HTTP exception messages and traces may include secrets or private records.
+            $code = (string) $e->getCode();
+            $log->error('registrar.operation.unexpected_error', $context + [
+                'exception_class' => $e::class,
+                'exception_code' => preg_match('/\A(?:[0-9]{1,10}|[A-Z0-9]{5})\z/', $code) ? $code : null,
+                'file' => basename($e->getFile()), 'line' => $e->getLine(),
+            ]);
+            throw new RegistrarApiException('Внутренняя ошибка синхронизации. Подробности в журнале API регистраторов.');
+        }
     }
 
     private function account(User $owner, int $id): RegistrarAccount

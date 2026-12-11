@@ -5,6 +5,8 @@ namespace App\Services\Registrars;
 use App\Support\DomainName;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 final class RegRuDriver implements RegistrarDriver
 {
@@ -22,31 +24,57 @@ final class RegRuDriver implements RegistrarDriver
 
     public function domains(#[\SensitiveParameter] array $credentials): array
     {
-        $rows = $this->services($this->request('service/get_list', $credentials, ['servtype' => 'domain']));
-        return array_map(fn ($row) => $this->snapshot($row), $rows);
+        $rows = $this->services($this->request('service/get_list', $credentials, ['servtype' => 'domain']), 'service/get_list');
+        $snapshots = array_map(fn ($row) => $this->snapshot($row), $rows);
+        $rejected = array_filter($snapshots, fn ($snapshot) => $snapshot === null);
+        $reasons = [];
+        foreach ($rejected as $index => $unused) {
+            $row = $rows[$index];
+            $reason = match (true) {
+                ! is_array($row) => 'not_an_object',
+                ! empty($row['error_code']) => 'service_error:'.($this->safeCode($row['error_code'], $credentials) ?? 'unknown'),
+                isset($row['result']) && $row['result'] !== 'success' => 'service_result_not_success',
+                ($row['servtype'] ?? 'domain') !== 'domain' => 'not_domain',
+                ! is_string($row['dname'] ?? $row['domain_name'] ?? null) => 'missing_domain_name',
+                DomainName::normalize($row['dname'] ?? $row['domain_name']) === null => 'invalid_domain_name',
+                default => 'invalid_or_missing_service_id',
+            };
+            $reasons[$reason] = ($reasons[$reason] ?? 0) + 1;
+        }
+        Log::channel('registrar_api')->info('regru.list.parsed', [
+            'received' => count($rows), 'accepted' => count($rows) - count($rejected),
+            'rejected' => count($rejected), 'reasons' => $reasons,
+        ]);
+        return $snapshots;
     }
 
     public function domain(#[\SensitiveParameter] array $credentials, string $name, ?string $externalId): DomainSnapshot
     {
         // service_id is preferred by REG.RU. Verify the returned name before accepting the result.
         $params = $externalId !== null ? ['service_id' => $externalId] : ['domain_name' => $name, 'servtype' => 'domain'];
-        $rows = $this->services($this->request('service/get_info', $credentials, $params));
+        $rows = $this->services($this->request('service/get_info', $credentials, $params), 'service/get_info');
         foreach ($rows as $row) {
             $snapshot = $this->snapshot($row);
             if ($snapshot !== null && $snapshot->name === $name) {
                 return $snapshot;
             }
         }
+        Log::channel('registrar_api')->warning('regru.domain.not_matched', ['rows' => count($rows), 'used_service_id' => $externalId !== null]);
         throw new RegistrarApiException('Домен не найден в выбранном аккаунте либо API вернул ошибку по услуге.');
     }
 
     private function request(string $method, #[\SensitiveParameter] array $credentials, array $params = []): array
     {
+        $context = ['request_id' => (string) Str::uuid(), 'method' => $method];
+        $log = Log::channel('registrar_api');
         foreach (['username', 'password'] as $key) {
             if (! is_string($credentials[$key] ?? null) || trim($credentials[$key]) === '') {
+                $log->warning('regru.request.missing_credentials', $context + ['field' => $key]);
                 throw new RegistrarApiException('Заполните логин и пароль API.');
             }
         }
+        $log->info('regru.request.started', $context);
+        $started = microtime(true);
         try {
             $response = Http::asForm()->acceptJson()->connectTimeout(5)->timeout(25)
                 ->withOptions(['allow_redirects' => false])
@@ -54,13 +82,40 @@ final class RegRuDriver implements RegistrarDriver
                     'username' => $credentials['username'], 'password' => $credentials['password'],
                     'output_format' => 'json', 'lang' => 'ru',
                 ]));
-        } catch (ConnectionException) {
+        } catch (ConnectionException $e) {
+            // Extract only cURL's numeric error, not the exception message/URL.
+            preg_match('/cURL error (\d{1,3})\b/i', $e->getMessage(), $match);
+            $log->warning('regru.request.connection_failed', $context + [
+                'curl_errno' => isset($match[1]) ? (int) $match[1] : null,
+                'duration_ms' => (int) round((microtime(true) - $started) * 1000),
+            ]);
             throw new RegistrarApiException('Не удалось соединиться с REG.RU. Проверьте сеть и повторите позже.');
+        }
+        $body = $response->json();
+        $result = is_array($body) ? ($body['result'] ?? null) : null;
+        $answer = is_array($body) ? ($body['answer'] ?? null) : null;
+        $services = is_array($answer) ? ($answer['services'] ?? null) : null;
+        $diagnostics = $context + [
+            'http_status' => $response->status(),
+            'duration_ms' => (int) round((microtime(true) - $started) * 1000),
+            'response_bytes' => strlen($response->body()),
+            'json_type' => get_debug_type($body),
+            'result' => in_array($result, ['success', 'error'], true) ? $result : 'missing_or_unknown',
+            'error_code' => $this->safeCode(is_array($body) ? ($body['error_code'] ?? null) : null, $credentials),
+            'has_error_text' => is_array($body) && isset($body['error_text']),
+            'answer_type' => get_debug_type($answer),
+            'services_type' => get_debug_type($services),
+            'services_count' => is_array($services) ? count($services) : null,
+            'services_is_list' => is_array($services) && array_is_list($services),
+        ];
+        if (! $response->successful() || $result !== 'success') {
+            $log->warning('regru.response.failed', $diagnostics);
+        } else {
+            $log->info('regru.response.received', $diagnostics);
         }
         if (! $response->successful()) {
             throw new RegistrarApiException('REG.RU вернул HTTP '.$response->status().'.');
         }
-        $body = $response->json();
         if (! is_array($body) || ($body['result'] ?? null) !== 'success') {
             $message = match (is_array($body) ? ($body['error_code'] ?? null) : null) {
                 'PASSWORD_AUTH_FAILED', 'NO_AUTH', 'NO_USERNAME' => 'REG.RU не принял логин или пароль API.',
@@ -74,10 +129,24 @@ final class RegRuDriver implements RegistrarDriver
         return $body;
     }
 
-    private function services(array $body): array
+    private function safeCode(mixed $code, #[\SensitiveParameter] array $credentials): ?string
+    {
+        if (! is_string($code) || ! preg_match('/\A[A-Z][A-Z0-9_]{0,79}\z/', $code)) {
+            return null;
+        }
+        foreach ($credentials as $secret) {
+            if (is_string($secret) && $secret !== '' && stripos($code, $secret) !== false) {
+                return null;
+            }
+        }
+        return $code;
+    }
+
+    private function services(array $body, string $method): array
     {
         $rows = $body['answer']['services'] ?? null;
         if (! is_array($rows) || ! array_is_list($rows)) {
+            Log::channel('registrar_api')->warning('regru.response.unexpected_services', ['method' => $method, 'services_type' => get_debug_type($rows)]);
             throw new RegistrarApiException('REG.RU не вернул ожидаемый список услуг. Локальные записи не изменены.');
         }
         return $rows;

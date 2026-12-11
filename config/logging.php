@@ -52,6 +52,16 @@ return [
 
     'channels' => [
 
+        'registrar_api' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/registrar-api.log'),
+            'level' => 'info',
+            'days' => 7,
+            'permission' => 0600,
+            'locking' => true,
+            'replace_placeholders' => true,
+        ],
+
         'stack' => [
             'driver' => 'stack',
             'channels' => explode(',', (string) env('LOG_STACK', 'single')),
