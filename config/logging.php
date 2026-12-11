@@ -52,6 +52,16 @@ return [
 
     'channels' => [
 
+        'personal_backup' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/personal-backup.log'),
+            'level' => 'warning',
+            'days' => 7,
+            'permission' => 0600,
+            'locking' => true,
+            'replace_placeholders' => true,
+        ],
+
         'registrar_api' => [
             'driver' => 'daily',
             'path' => storage_path('logs/registrar-api.log'),

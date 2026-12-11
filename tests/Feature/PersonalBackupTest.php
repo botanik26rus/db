@@ -151,4 +151,20 @@ class PersonalBackupTest extends TestCase
         $this->expectException(\RuntimeException::class);
         BackupSchema::assertCoverage();
     }
+    public function test_backup_diagnostics_does_not_log_raw_exception(): void
+    {
+        $user = User::factory()->create();
+        $logger = \Mockery::mock(\Psr\Log\LoggerInterface::class);
+        $logger->shouldReceive('warning')->once()->withArgs(function ($message, $context) use ($user) {
+            $this->assertSame('Personal backup failed', $message);
+            $this->assertSame('snapshot', $context['stage']);
+            $this->assertSame('runtime_error', $context['reason']);
+            $this->assertSame($user->id, $context['user_id']);
+            $this->assertStringNotContainsString('secret-marker-123', json_encode($context));
+            return true;
+        });
+        \Illuminate\Support\Facades\Log::shouldReceive('channel')->once()->with('personal_backup')->andReturn($logger);
+        $id = \App\Services\Backups\BackupDiagnostics::failure('export', 'snapshot', 'zip', $user, new \RuntimeException('secret-marker-123'));
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{12}$/D', $id);
+    }
 }
