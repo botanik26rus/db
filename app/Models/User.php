@@ -44,6 +44,11 @@ class User extends Authenticatable implements FilamentUser
         return $this->is_super_admin === true;
     }
 
+    public function registrarAccounts(): HasMany
+    {
+        return $this->hasMany(RegistrarAccount::class);
+    }
+
     public function domains(): HasMany
     {
         return $this->hasMany(Domain::class);

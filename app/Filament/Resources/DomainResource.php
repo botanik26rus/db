@@ -17,6 +17,11 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
 use App\Models\DomainRegistrar;
+use App\Services\Registrars\DomainSynchronizer;
+use App\Services\Registrars\RegistrarApiException;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Section;
+use Filament\Infolists\Components\TextEntry;
 
 class DomainResource extends Resource
 {
@@ -71,6 +76,19 @@ class DomainResource extends Resource
                     }
                 }),
             $registrar,
+            Section::make('Данные регистратора (API)')->columnSpanFull()->columns(3)
+                ->visible(fn (?Domain $record): bool => $record !== null && $record->api_synced_at !== null)
+                ->schema([
+                    TextEntry::make('registrarAccount.label')->state(fn (?Domain $record) => $record?->registrarAccount?->label)->label('API-подключение'),
+                    TextEntry::make('external_service_id')->state(fn (?Domain $record) => $record?->external_service_id)->label('ID услуги'),
+                    TextEntry::make('external_state')->state(fn (?Domain $record) => $record?->external_state)->label('Состояние (код API)'),
+                    TextEntry::make('registered_on')->state(fn (?Domain $record) => $record?->registered_on)->label('Дата создания услуги')->date('d.m.Y'),
+                    TextEntry::make('expires_on')->state(fn (?Domain $record) => $record?->expires_on)->label('Дата окончания')->date('d.m.Y'),
+                    TextEntry::make('external_service_type')->state(fn (?Domain $record) => $record?->external_service_type)->label('Тип услуги'),
+                    TextEntry::make('external_subtype')->state(fn (?Domain $record) => $record?->external_subtype)->label('Подтип услуги'),
+                    TextEntry::make('external_uplink_id')->state(fn (?Domain $record) => $record?->external_uplink_id)->label('ID родительской услуги'),
+                    TextEntry::make('api_synced_at')->state(fn (?Domain $record) => $record?->api_synced_at)->label('Обновлено из API')->dateTime('d.m.Y H:i'),
+                ]),
         ])->columns(2);
     }
 
@@ -90,6 +108,11 @@ class DomainResource extends Resource
                     ->label('Регистратор')
                     ->searchable()
                     ->sortable(),
+                Tables\Columns\TextColumn::make('registered_on')->label('Создан')->date('d.m.Y')->sortable()->toggleable(isToggledHiddenByDefault: true),
+                Tables\Columns\TextColumn::make('expires_on')->label('Дата окончания')->date('d.m.Y')->sortable(),
+                Tables\Columns\TextColumn::make('external_state')->label('Состояние API')->toggleable(isToggledHiddenByDefault: true),
+                Tables\Columns\TextColumn::make('registrarAccount.label')->label('Подключение')->toggleable(isToggledHiddenByDefault: true),
+                Tables\Columns\TextColumn::make('api_synced_at')->label('Синхронизация')->dateTime('d.m.Y H:i')->sortable(),
             ])
             ->defaultSort('name')
             ->filters([
@@ -100,9 +123,32 @@ class DomainResource extends Resource
                     ->preload(),
             ])
             ->recordActions([
+                self::refreshAction(),
                 Actions\EditAction::make()->label('Изменить'),
                 Actions\DeleteAction::make()->label('Удалить'),
             ]);
+    }
+
+    public static function refreshAction(): Actions\Action
+    {
+        return Actions\Action::make('refreshApi')->label('Обновить из API')->icon('heroicon-o-arrow-path')
+            ->visible(fn (Domain $record): bool => array_key_exists($record->registrar->api_driver ?? '', \App\Services\Registrars\RegistrarDrivers::options()))
+            ->authorize(fn (Domain $record): bool => Gate::allows('update', $record))
+            ->schema([
+                Forms\Components\Select::make('account_id')->label('API-подключение')
+                    ->options(fn (Domain $record): array => RegistrarAccountResource::accountOptions($record))
+                    ->default(fn (Domain $record) => $record->registrar_account_id)
+                    ->helperText('Если подключений нет, создайте его в разделе «Учётные записи регистраторов».')
+                    ->required()->searchable(),
+            ])
+            ->action(function (Domain $record, array $data): void {
+                try {
+                    app(DomainSynchronizer::class)->refresh(auth()->user(), $record->id, (int) $data['account_id']);
+                    Notification::make()->title('Данные домена обновлены')->success()->send();
+                } catch (RegistrarApiException $e) {
+                    Notification::make()->title($e->getMessage())->danger()->send();
+                }
+            });
     }
 
     public static function getPages(): array

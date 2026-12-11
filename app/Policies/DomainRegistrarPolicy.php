@@ -13,7 +13,7 @@ class DomainRegistrarPolicy
     public function update(User $user, DomainRegistrar $record): bool { return $user->isSuperAdmin(); }
     public function delete(User $user, DomainRegistrar $record): bool
     {
-        return $user->isSuperAdmin() && ! $record->domains()->exists();
+        return $user->isSuperAdmin() && ! $record->domains()->exists() && ! $record->accounts()->exists();
     }
     public function deleteAny(User $user): bool { return false; }
     public function forceDeleteAny(User $user): bool { return false; }

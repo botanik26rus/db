@@ -38,6 +38,10 @@ class DomainRegistrarResource extends Resource
                 ->url()
                 ->rule('regex:/\Ahttps?:\/\//i')
                 ->maxLength(2048),
+            Forms\Components\Select::make('api_driver')->label('Обработчик API')
+                ->options(\App\Services\Registrars\RegistrarDrivers::options())
+                ->placeholder('Без API')->helperText('Адрес API и формат доступа задаются обработчиком. Личные доступы — в разделе «Учётные записи регистраторов».')
+                ->rule(\Illuminate\Validation\Rule::in(array_keys(\App\Services\Registrars\RegistrarDrivers::options()))),
         ];
     }
 
@@ -52,6 +56,11 @@ class DomainRegistrarResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('name')->label('Название')->searchable()->sortable(),
                 Tables\Columns\TextColumn::make('website')->label('Сайт')->searchable(),
+                Tables\Columns\TextColumn::make('api_driver')->label('API')
+                    ->formatStateUsing(fn (?string $state) => \App\Services\Registrars\RegistrarDrivers::options()[$state] ?? '—'),
+                Tables\Columns\TextColumn::make('api_endpoint')->label('Адрес API')
+                    ->state(fn (DomainRegistrar $record): ?string => array_key_exists($record->api_driver ?? '', \App\Services\Registrars\RegistrarDrivers::options()) ? \App\Services\Registrars\RegistrarDrivers::get($record->api_driver)->endpoint() : null)
+                    ->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('domains_count')->label('Моих доменов')
                     ->counts(['domains' => fn (Builder $query): Builder => $query->ownedBy(auth()->id())])->sortable(),
             ])
