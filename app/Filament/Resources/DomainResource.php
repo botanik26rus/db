@@ -15,6 +15,8 @@ use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
+use App\Models\DomainRegistrar;
 
 class DomainResource extends Resource
 {
@@ -26,8 +28,26 @@ class DomainResource extends Resource
     protected static string | UnitEnum | null $navigationGroup = 'Домены';
     protected static ?int $navigationSort = 1;
 
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()->ownedBy(auth()->id());
+    }
+
     public static function form(Schema $schema): Schema
     {
+        $registrar = Forms\Components\Select::make('domain_registrar_id')
+            ->label('Регистратор')
+            ->relationship('registrar', 'name', fn (Builder $query): Builder => $query->orderBy('name'))
+            ->searchable()->preload()->required()->exists('domain_registrars', 'id');
+
+        if (Gate::allows('create', DomainRegistrar::class)) {
+            $registrar->createOptionForm(DomainRegistrarResource::fields(ignoreRecord: false))
+                ->createOptionUsing(function (array $data): int {
+                    Gate::authorize('create', DomainRegistrar::class);
+                    return DomainRegistrar::create($data)->getKey();
+                });
+        }
+
         return $schema->components([
             Forms\Components\TextInput::make('name')
                 ->label('Доменное имя')
@@ -42,7 +62,7 @@ class DomainResource extends Resource
                         $fail('Введите корректное доменное имя.');
                         return;
                     }
-                    $query = Domain::query()->where('name', $name);
+                    $query = Domain::query()->ownedBy(auth()->id())->where('name', $name);
                     if ($record !== null) {
                         $query->where('id', '!=', $record->getKey());
                     }
@@ -50,14 +70,7 @@ class DomainResource extends Resource
                         $fail('Такой домен уже добавлен.');
                     }
                 }),
-            Forms\Components\Select::make('domain_registrar_id')
-                ->label('Регистратор')
-                ->relationship('registrar', 'name', fn (Builder $query): Builder => $query->orderBy('name'))
-                ->searchable()
-                ->preload()
-                ->required()
-                ->exists('domain_registrars', 'id')
-                ->createOptionForm(DomainRegistrarResource::fields(ignoreRecord: false)),
+            $registrar,
         ])->columns(2);
     }
 

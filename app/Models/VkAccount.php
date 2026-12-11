@@ -2,16 +2,19 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class VkAccount extends Model
 {
-    use HasFactory, SoftDeletes;
+    use HasFactory, SoftDeletes, BelongsToUser;
 
-    // Разрешаем массовое заполнение для всех полей, кроме id
-    protected $guarded = ['id'];
+    // Владелец назначается сервером через отношение, не через данные формы.
+    protected $guarded = ['id', 'user_id'];
+
+    protected $hidden = ['pass', 'token'];
 
     // Указываем Laravel, какие поля нужно автоматически превращать в типы PHP
     protected $casts = [

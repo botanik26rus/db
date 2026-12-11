@@ -2,6 +2,15 @@
 
 namespace App\Providers;
 
+use App\Models\Domain;
+use App\Models\DomainRegistrar;
+use App\Models\User;
+use App\Models\VkAccount;
+use App\Policies\DomainPolicy;
+use App\Policies\DomainRegistrarPolicy;
+use App\Policies\UserPolicy;
+use App\Policies\VkAccountPolicy;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +28,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Gate::policy(Domain::class, DomainPolicy::class);
+        Gate::policy(VkAccount::class, VkAccountPolicy::class);
+        Gate::policy(DomainRegistrar::class, DomainRegistrarPolicy::class);
+        Gate::policy(User::class, UserPolicy::class);
     }
 }

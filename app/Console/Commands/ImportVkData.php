@@ -4,18 +4,24 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use App\Models\VkAccount;
+use App\Models\User;
 
 class ImportVkData extends Command
 {
     // Как мы будем вызывать эту команду в терминале
-    protected $signature = 'vk:import';
+    protected $signature = 'vk:import {--user-id= : ID of the owner of the imported data}';
 
     // Описание команды
     protected $description = 'Перенос аккаунтов ВК из старой таблицы в новую';
 
     public function handle()
     {
+        $id = $this->option('user-id');
+        $owner = $id !== null && ctype_digit((string) $id) ? User::find($id) : null;
+        if (! $owner) {
+            $this->error('Укажите существующего владельца: php artisan vk:import --user-id=ID');
+            return self::FAILURE;
+        }
         $this->info('Начинаем импорт данных...');
 
         // 1. Берем все записи из твоей старой таблицы
@@ -34,7 +40,7 @@ class ImportVkData extends Command
             $vkid = empty($old->vkid) ? 'no_id_' . $old->id : $old->vkid;
 
             // Проверяем, есть ли уже такой vkid в новой таблице (включая удаленные)
-            $existing = VkAccount::withTrashed()->where('vkid', $vkid)->first();
+            $existing = $owner->vkAccounts()->withTrashed()->where('vkid', $vkid)->first();
 
             if ($existing) {
                 // Если аккаунт найден и он мягко удален (deleted_at не пустой)
@@ -48,7 +54,7 @@ class ImportVkData extends Command
             $deletedAt = ($old->is_del == 1) ? now() : null;
 
             // 3. Сохраняем или обновляем запись с финальным значением $vkid
-            VkAccount::withTrashed()->updateOrCreate(
+            $owner->vkAccounts()->withTrashed()->updateOrCreate(
                 ['vkid' => $vkid],
                 [
                     'username' => $old->username,
@@ -78,5 +84,6 @@ class ImportVkData extends Command
         $bar->finish();
         $this->newLine();
         $this->info('Импорт успешно завершен!');
+        return self::SUCCESS;
     }
 }

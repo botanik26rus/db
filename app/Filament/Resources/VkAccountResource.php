@@ -9,6 +9,10 @@ use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Section;
 use Filament\Actions;
 use BackedEnum;
+use UnitEnum;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
+use Illuminate\Validation\Rule;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -17,7 +21,19 @@ class VkAccountResource extends Resource
 {
     protected static ?string $model = VkAccount::class;
 
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-rectangle-stack';
+    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-user-group';
+    protected static string | UnitEnum | null $navigationGroup = 'Социальные сети';
+    protected static ?string $navigationLabel = 'Аккаунты ВКонтакте';
+    protected static ?string $modelLabel = 'аккаунт ВКонтакте';
+    protected static ?string $pluralModelLabel = 'Аккаунты ВКонтакте';
+    protected static ?int $navigationSort = 1;
+
+    public static function getEloquentQuery(): Builder
+    {
+        return parent::getEloquentQuery()
+            ->withoutGlobalScopes([SoftDeletingScope::class])
+            ->ownedBy(auth()->id());
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -30,7 +46,10 @@ class VkAccountResource extends Resource
                         Forms\Components\TextInput::make('vkid')
                             ->label('VK ID')
                             ->required()
-                            ->maxLength(255),
+                            ->maxLength(255)
+                            ->rule(fn (?VkAccount $record) => Rule::unique('vk_accounts', 'vkid')
+                                ->where('user_id', auth()->id())
+                                ->ignore($record?->getKey())),
                         Forms\Components\TextInput::make('username')
                             ->label('Имя пользователя')
                             ->maxLength(100),
@@ -91,12 +110,14 @@ class VkAccountResource extends Resource
                             ->label('Описание / Заметки')
                             ->maxLength(255)
                             ->columnSpanFull(),
-                        Forms\Components\FileUpload::make('image')
+                        Forms\Components\FileUpload::make('private_image')
                             ->label('Аватар аккаунта')
                             ->image() // Разрешит загружать только картинки
-                            ->disk(config('filament.default_filesystem_disk'))
-                            ->visibility('public')
-                            ->directory('vk-avatars'),
+                            ->disk('local')
+                            ->visibility('private')
+                            ->directory(fn (): string => 'vk-avatars/' . auth()->id())
+                            ->preventFilePathTampering()
+                            ->helperText('Новые аватары хранятся приватно. Старый аватар сохранён, пока не загружен новый.'),
                     ])
             ]);
     }
@@ -105,9 +126,10 @@ class VkAccountResource extends Resource
     {
         return $table
             ->columns([
-                Tables\Columns\ImageColumn::make('image')
-                    ->disk(config('filament.default_filesystem_disk'))
-                    ->visibility('public')
+                Tables\Columns\ImageColumn::make('avatar')
+                    ->state(fn (VkAccount $record): ?string => $record->private_image ?: $record->image)
+                    ->disk(fn (VkAccount $record): string => $record->private_image ? 'local' : config('filament.default_filesystem_disk'))
+                    ->visibility(fn (VkAccount $record): string => $record->private_image ? 'private' : 'public')
                     ->label('Аватар')
                     ->circular(), // Сделает аватарку круглой
                 Tables\Columns\TextColumn::make('vkid')
@@ -157,9 +179,9 @@ class VkAccountResource extends Resource
             ])
             ->toolbarActions([
                 Actions\BulkActionGroup::make([
-                    Actions\DeleteBulkAction::make(),
-                    Actions\ForceDeleteBulkAction::make(), // Полное удаление из БД
-                    Actions\RestoreBulkAction::make(), // Восстановление из корзины
+                    Actions\DeleteBulkAction::make()->authorizeIndividualRecords('delete'),
+                    Actions\ForceDeleteBulkAction::make()->authorizeIndividualRecords('forceDelete'), // Полное удаление из БД
+                    Actions\RestoreBulkAction::make()->authorizeIndividualRecords('restore'), // Восстановление из корзины
                 ]),
             ]);
     }

@@ -12,6 +12,7 @@ use UnitEnum;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class DomainRegistrarResource extends Resource
 {
@@ -51,16 +52,14 @@ class DomainRegistrarResource extends Resource
             ->columns([
                 Tables\Columns\TextColumn::make('name')->label('Название')->searchable()->sortable(),
                 Tables\Columns\TextColumn::make('website')->label('Сайт')->searchable(),
-                Tables\Columns\TextColumn::make('domains_count')->label('Доменов')->counts('domains')->sortable(),
+                Tables\Columns\TextColumn::make('domains_count')->label('Моих доменов')
+                    ->counts(['domains' => fn (Builder $query): Builder => $query->ownedBy(auth()->id())])->sortable(),
             ])
             ->defaultSort('name')
             ->recordActions([
                 Actions\EditAction::make()->label('Изменить'),
                 Actions\DeleteAction::make()
-                    ->label('Удалить')
-                    ->disabled(fn (DomainRegistrar $record): bool => ((int) $record->domains_count > 0))
-                    ->tooltip(fn (DomainRegistrar $record): ?string => ((int) $record->domains_count > 0)
-                        ? 'Сначала переназначьте или удалите связанные домены.' : null),
+                    ->label('Удалить'),
             ]);
     }
 

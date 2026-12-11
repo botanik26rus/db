@@ -28,7 +28,9 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
+            ->profile()
             ->maxContentWidth(Width::Full)
+            ->navigationGroups(['Домены', 'Социальные сети', 'Администрирование'])
             ->colors([
                 'primary' => Color::Amber,
             ])
