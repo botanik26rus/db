@@ -29,6 +29,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Gate::policy(\App\Models\RegistrarAccount::class, \App\Policies\RegistrarAccountPolicy::class);
+        Gate::policy(\App\Models\EmailAccount::class, \App\Policies\EmailAccountPolicy::class);
+        Gate::policy(\App\Models\PhoneNumber::class, \App\Policies\PhoneNumberPolicy::class);
         Gate::policy(Domain::class, DomainPolicy::class);
         Gate::policy(VkAccount::class, VkAccountPolicy::class);
         Gate::policy(DomainRegistrar::class, DomainRegistrarPolicy::class);

@@ -49,6 +49,16 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasMany(RegistrarAccount::class);
     }
 
+    public function emailAccounts(): HasMany
+    {
+        return $this->hasMany(EmailAccount::class);
+    }
+
+    public function phoneNumbers(): HasMany
+    {
+        return $this->hasMany(PhoneNumber::class);
+    }
+
     public function domains(): HasMany
     {
         return $this->hasMany(Domain::class);
