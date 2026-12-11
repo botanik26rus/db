@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Filament\Resources\DomainResource\Pages;
+use App\Models\Domain;
+use App\Support\DomainName;
+use Closure;
+use Filament\Forms;
+use Filament\Forms\Form;
+use Filament\Resources\Resource;
+use Filament\Tables;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+
+class DomainResource extends Resource
+{
+    protected static ?string $model = Domain::class;
+    protected static ?string $navigationIcon = 'heroicon-o-globe-alt';
+    protected static ?string $navigationLabel = 'Доменные имена';
+    protected static ?string $modelLabel = 'домен';
+    protected static ?string $pluralModelLabel = 'Доменные имена';
+    protected static ?string $navigationGroup = 'Домены';
+    protected static ?int $navigationSort = 1;
+
+    public static function form(Form $form): Form
+    {
+        return $form->schema([
+            Forms\Components\TextInput::make('name')
+                ->label('Доменное имя')
+                ->placeholder('example.ru')
+                ->helperText('Без https:// и пути. Поддерживаются кириллические домены.')
+                ->required()
+                ->maxLength(253)
+                ->formatStateUsing(fn (?string $state): ?string => DomainName::display($state))
+                ->rule(fn (?Domain $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                    $name = is_string($value) ? DomainName::normalize($value) : null;
+                    if ($name === null) {
+                        $fail('Введите корректное доменное имя.');
+                        return;
+                    }
+                    $query = Domain::query()->where('name', $name);
+                    if ($record !== null) {
+                        $query->where('id', '!=', $record->getKey());
+                    }
+                    if ($query->exists()) {
+                        $fail('Такой домен уже добавлен.');
+                    }
+                }),
+            Forms\Components\Select::make('domain_registrar_id')
+                ->label('Регистратор')
+                ->relationship('registrar', 'name', fn (Builder $query): Builder => $query->orderBy('name'))
+                ->searchable()
+                ->preload()
+                ->required()
+                ->exists('domain_registrars', 'id')
+                ->createOptionForm(DomainRegistrarResource::fields(ignoreRecord: false)),
+        ])->columns(2);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                Tables\Columns\TextColumn::make('name')
+                    ->label('Доменное имя')
+                    ->formatStateUsing(fn (string $state): string => DomainName::display($state))
+                    ->searchable(query: function (Builder $query, string $search): Builder {
+                        $term = DomainName::normalize($search) ?? $search;
+                        return $query->where('name', 'like', '%' . $term . '%');
+                    })
+                    ->sortable(),
+                Tables\Columns\TextColumn::make('registrar.name')
+                    ->label('Регистратор')
+                    ->searchable()
+                    ->sortable(),
+            ])
+            ->defaultSort('name')
+            ->filters([
+                Tables\Filters\SelectFilter::make('domain_registrar_id')
+                    ->label('Регистратор')
+                    ->relationship('registrar', 'name')
+                    ->searchable()
+                    ->preload(),
+            ])
+            ->actions([
+                Tables\Actions\EditAction::make()->label('Изменить'),
+                Tables\Actions\DeleteAction::make()->label('Удалить'),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Pages\ListDomains::route('/'),
+            'create' => Pages\CreateDomain::route('/create'),
+            'edit' => Pages\EditDomain::route('/{record}/edit'),
+        ];
+    }
+}
