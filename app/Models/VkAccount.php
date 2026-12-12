@@ -16,9 +16,30 @@ class VkAccount extends Model
 
     protected $hidden = ['pass', 'token'];
 
+    public const MONITOR_FIELDS = ['token_status','token_checked_at','token_error','stats_checked_at','stats_attempted_at','stats_error','vk_last_seen_at','vk_online','vk_screen_name','vk_profile_status','vk_photo_url'];
+    public const TOKEN_LABELS = ['valid'=>'Валиден','invalid'=>'Невалиден','mismatch'=>'Другой аккаунт','error'=>'Ошибка проверки','missing'=>'Нет токена'];
+
+    public function setVkPhotoUrlAttribute(mixed $value): void
+    {
+        $this->attributes['vk_photo_url'] = is_string($value) && strlen($value) <= 2048
+            && filter_var($value,FILTER_VALIDATE_URL) && parse_url($value,PHP_URL_SCHEME) === 'https'
+            && parse_url($value,PHP_URL_USER) === null ? $value : null;
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $account): void {
+            if ($account->exists && $account->isDirty(['token','vkid'])) {
+                $account->forceFill(array_fill_keys(self::MONITOR_FIELDS, null) + ['check_token'=>false]);
+            }
+        });
+    }
+
     // Указываем Laravel, какие поля нужно автоматически превращать в типы PHP
     protected $casts = [
         'check_token' => 'boolean',
+        'token_checked_at' => 'datetime', 'stats_checked_at' => 'datetime', 'stats_attempted_at' => 'datetime',
+        'vk_last_seen_at' => 'datetime', 'vk_online' => 'boolean',
         'mobile' => 'boolean',
         'eros_rew' => 'boolean',
         'friendsget' => 'integer',

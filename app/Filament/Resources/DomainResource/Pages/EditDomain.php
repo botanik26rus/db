@@ -13,6 +13,7 @@ class EditDomain extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            DomainResource::dnsAction()->record($this->getRecord())->after(fn () => $this->record->refresh()),
             DomainResource::refreshAction()->record($this->getRecord())->after(fn () => $this->record->refresh()),
             Actions\Action::make('detachApi')->label('Отвязать API')->requiresConfirmation()
                 ->modalDescription('Локальный домен останется, данные синхронизации и связь с подключением будут очищены.')

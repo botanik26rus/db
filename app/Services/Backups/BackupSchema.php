@@ -9,7 +9,8 @@ use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 4;
+    public const VERSION = 5;
+    public const MONITOR_DEFAULTS = ['vk_accounts'=>['token_status'=>null,'token_checked_at'=>null,'token_error'=>null,'stats_checked_at'=>null,'stats_attempted_at'=>null,'stats_error'=>null,'vk_last_seen_at'=>null,'vk_online'=>null,'vk_screen_name'=>null,'vk_profile_status'=>null,'vk_photo_url'=>null], 'domains'=>['dns_nameservers'=>null,'dns_public_ips'=>null,'dns_records'=>null,'dns_zone_status'=>null,'dns_checked_at'=>null]];
     public const WEBSITE_TABLES = ['cms_platforms', 'websites', 'website_accounts', 'website_databases'];
     public const SHARED_TABLES = ['domain_registrars', 'cms_platforms'];
     public const MOBILE_TABLES = ['persons', 'mobile_devices', 'mobile_device_slots'];
@@ -20,13 +21,13 @@ final class BackupSchema
     public const MODULES = [
         'domain_registrars' => [DomainRegistrar::class, 'Регистраторы', ['name','website','api_driver'], [], []],
         'registrar_accounts' => [RegistrarAccount::class, 'Учётные записи регистраторов', ['domain_registrar_id','label'], ['credentials'], ['domain_registrar_id'=>'domain_registrars']],
-        'domains' => [Domain::class, 'Домены', ['name','domain_registrar_id','registrar_account_id','external_service_id','external_state','external_service_type','external_subtype','external_uplink_id','registered_on','expires_on','api_synced_at'], [], ['domain_registrar_id'=>'domain_registrars','registrar_account_id'=>'registrar_accounts']],
+        'domains' => [Domain::class, 'Домены', ['name','domain_registrar_id','registrar_account_id','external_service_id','external_state','external_service_type','external_subtype','external_uplink_id','registered_on','expires_on','api_synced_at', ...Domain::DNS_FIELDS], [], ['domain_registrar_id'=>'domain_registrars','registrar_account_id'=>'registrar_accounts']],
         'email_accounts' => [EmailAccount::class, 'Электронная почта', ['login'], ['password'], []],
         'persons' => [Person::class, 'Персоны', ['name','notes'], [], []],
         'mobile_devices' => [MobileDevice::class, 'Телефоны', ['name','notes'], [], []],
         'mobile_device_slots' => [MobileDeviceSlot::class, 'Слоты телефонов', ['mobile_device_id','slot_number','imei'], [], ['mobile_device_id'=>'mobile_devices']],
         'phone_numbers' => [PhoneNumber::class, 'SIM-карты и номера', ['number','operator','type','description','mobile_device_slot_id','adapter_id','contract_number','contract_signed_on','cabinet_url','person_id'], ['password'], ['mobile_device_slot_id'=>'mobile_device_slots','adapter_id'=>'phone_numbers','person_id'=>'persons']],
-        'vk_accounts' => [VkAccount::class, 'Аккаунты ВКонтакте', ['vkid','username','login','email','desc','time','friends','friendsget','followers','price','mess','check_token','mobile','eros_rew','image','private_image','deleted_at'], ['pass','token'], []],
+        'vk_accounts' => [VkAccount::class, 'Аккаунты ВКонтакте', ['vkid','username','login','email','desc','time','friends','friendsget','followers','price','mess','check_token','mobile','eros_rew','image','private_image','deleted_at', ...VkAccount::MONITOR_FIELDS], ['pass','token'], []],
         'vps_hosters' => [VpsHoster::class, 'Хостеры', ['name','website','email_account_id','login'], ['password'], ['email_account_id'=>'email_accounts']],
         'vps_servers' => [VpsServer::class, 'VPS-серверы', ['vps_hoster_id','name','country','city','ip_addresses','monthly_cost','currency','last_paid_on','notes'], [], ['vps_hoster_id'=>'vps_hosters']],
         'vps_server_accounts' => [VpsServerAccount::class, 'Доступы VPS', ['vps_server_id','login'], ['password'], ['vps_server_id'=>'vps_servers']],

@@ -63,6 +63,48 @@ final class RegRuDriver implements RegistrarDriver
         throw new RegistrarApiException('Домен не найден в выбранном аккаунте либо API вернул ошибку по услуге.');
     }
 
+    /** Read delegation and zone; the registrar may not manage the actual DNS zone. */
+    public function dns(#[\SensitiveParameter] array $credentials, string $name): array
+    {
+        $row = $this->dnsRow($this->request('domain/get_nss', $credentials, ['domain_name'=>$name]), $name);
+        $raw = $row['nss'] ?? $row['nameservers'] ?? $row;
+        $servers = [];
+        if (! is_array($raw)) throw new RegistrarApiException('Неожиданный формат NS REG.RU.');
+        foreach ($raw as $key=>$value) {
+            if ($raw === $row && ! preg_match('/^ns[0-9]+$/', (string)$key)) continue;
+            if ($raw !== $row && ! is_int($key) && ! preg_match('/^ns[0-9]+$/', (string)$key)) continue;
+            $value = is_array($value) ? ($value['name'] ?? $value['ns'] ?? $value['hostname'] ?? null) : $value;
+            if (is_string($value) && ($server = DomainName::normalize(rtrim($value,'.'))) !== null) $servers[] = $server;
+        }
+        $servers = array_values(array_unique($servers));
+        if (! $servers && $raw !== [] && ! (isset($raw['ns0']) && $raw['ns0'] === '')) throw new RegistrarApiException('REG.RU не вернул ожидаемые NS.');
+        $result = ['dns_nameservers'=>implode("\n",$servers),'dns_zone_status'=>'zone_unavailable','dns_checked_at'=>now()];
+        try {
+            $zone = $this->dnsRow($this->request('zone/get_resource_records',$credentials,['domain_name'=>$name]),$name);
+            if (! is_array($zone['rrs'] ?? null) || ! array_is_list($zone['rrs'])) throw new RegistrarApiException('Неожиданный формат зоны.');
+            $records = [];
+            foreach ($zone['rrs'] as $rr) {
+                if (! is_array($rr) || ! is_string($rr['rectype'] ?? null) || ! is_string($rr['content'] ?? null) || ! is_string($rr['subname'] ?? null)) throw new RegistrarApiException('Неожиданный формат DNS-записи.');
+                $records[] = array_intersect_key($rr,array_flip(['rectype','subname','content','prio','ttl','state']));
+            }
+            $encoded = json_encode($records,JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
+            if (strlen($encoded)>60000) throw new RegistrarApiException('Зона слишком велика для локального снимка.');
+            $result['dns_records']=$encoded;
+            $result['dns_zone_status']='available';
+        } catch (RegistrarApiException) { /* NS remain useful; never claim an empty external zone. */ }
+        return $result;
+    }
+
+    private function dnsRow(array $body, string $name): array
+    {
+        $rows = $body['answer']['domains'] ?? null;
+        if (is_array($rows)) foreach ($rows as $row) {
+            if (is_array($row) && DomainName::normalize((string)($row['dname'] ?? $row['domain_name'] ?? '')) === $name
+                && empty($row['error_code']) && ($row['result'] ?? 'success') === 'success') return $row;
+        }
+        throw new RegistrarApiException('REG.RU не вернул DNS для выбранного домена.');
+    }
+
     private function request(string $method, #[\SensitiveParameter] array $credentials, array $params = []): array
     {
         $context = ['request_id' => (string) Str::uuid(), 'method' => $method];

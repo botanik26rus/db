@@ -13,11 +13,13 @@ class Domain extends Model
 {
     use BelongsToUser;
 
+    public const DNS_FIELDS = ['dns_nameservers','dns_public_ips','dns_records','dns_zone_status','dns_checked_at'];
+
     public const API_FIELDS = ['external_service_id', 'external_state', 'external_service_type', 'external_subtype', 'external_uplink_id', 'registered_on', 'expires_on'];
 
     protected function casts(): array
     {
-        return ['registered_on' => 'date', 'expires_on' => 'date', 'api_synced_at' => 'datetime'];
+        return ['registered_on' => 'date', 'expires_on' => 'date', 'api_synced_at' => 'datetime', 'dns_checked_at'=>'datetime'];
     }
 
     protected static function booted(): void
@@ -38,7 +40,7 @@ class Domain extends Model
 
     public function clearApiData(): void
     {
-        $this->forceFill(array_fill_keys([...self::API_FIELDS, 'registrar_account_id', 'api_synced_at'], null));
+        $this->forceFill(array_fill_keys([...self::API_FIELDS, ...self::DNS_FIELDS, 'registrar_account_id', 'api_synced_at'], null));
     }
 
     public function registrarAccount(): BelongsTo

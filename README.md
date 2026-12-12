@@ -65,3 +65,7 @@ New third-party passwords and integration secrets use Laravel encryption. Panel 
 ### License
 
 [LICENSE](LICENSE): non-commercial use; commercial use requires separate written permission from the copyright holder. Third-party components retain their own licenses.
+
+### Фоновый мониторинг / Background monitoring
+
+Проверка токенов ВКонтакте, обновление статистики и получение DNS REG.RU. Инструкция по настройке очередей, cron и systemd: [INSTALL.md](INSTALL.md). / VK token checks, profile statistics and REG.RU DNS snapshots; see [INSTALL.md](INSTALL.md) for queue and scheduler setup.

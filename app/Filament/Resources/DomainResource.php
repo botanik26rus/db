@@ -92,6 +92,23 @@ class DomainResource extends Resource
                     TextEntry::make('external_uplink_id')->state(fn (?Domain $record) => $record?->external_uplink_id)->label('ID родительской услуги'),
                     TextEntry::make('api_synced_at')->state(fn (?Domain $record) => $record?->api_synced_at)->label('Обновлено из API')->dateTime('d.m.Y H:i'),
                 ]),
+            Section::make('DNS-серверы и зона')->icon('heroicon-o-globe-alt')->columnSpanFull()->columns(['md'=>2])
+                ->visible(fn (?Domain $record) => $record !== null)->schema([
+                    TextEntry::make('dns_nameservers')->label('DNS-серверы')->state(fn (?Domain $record) => $record?->dns_nameservers)->placeholder('Не проверено'),
+                    TextEntry::make('dns_zone_status')->label('Зона REG.RU')->state(fn (?Domain $record) => match($record?->dns_zone_status) { 'available'=>'Получена','zone_unavailable'=>'Недоступна через API (возможно, внешний DNS)',default=>'Не проверена' }),
+                    TextEntry::make('dns_public_ips')->state(fn (?Domain $record) => $record?->dns_public_ips)->label('Публичные IP (A / AAAA)')->placeholder('Нет данных'),
+                    TextEntry::make('dns_provider')->label('Обслуживание DNS (по NS)')->state(function (?Domain $record): string {
+                        $ns = array_filter(explode("\n",$record?->dns_nameservers ?? ''));
+                        if (! $ns) return 'Не определено';
+                        $matches = fn (string $suffix) => count(array_filter($ns,fn ($name) => str_ends_with($name,$suffix))) === count($ns);
+                        return match(true) { $matches('.hosting.reg.ru')=>'REG.RU — хостинг', $matches('.reg.ru')=>'REG.RU — DNS', $matches('.cloudflare.com')=>'Cloudflare', $matches('.beget.com')=>'Beget', $matches('.timeweb.ru')=>'Timeweb', default=>'Другие / смешанные NS' };
+                    }),
+                    TextEntry::make('dns_checked_at')->state(fn (?Domain $record) => $record?->dns_checked_at)->label('Проверено')->dateTime('d.m.Y H:i'),
+                    TextEntry::make('dns_records')->label('Записи зоны (тип · имя · значение)')->columnSpanFull()->state(function (?Domain $record): array {
+                        $rows = json_decode($record?->dns_records ?? '[]',true);
+                        return is_array($rows) ? array_map(fn ($rr) => ($rr['rectype'] ?? '').' · '.($rr['subname'] ?? '').' · '.($rr['content'] ?? '').(isset($rr['prio']) ? ' · '.$rr['prio'] : ''),array_filter($rows,fn ($rr) => is_array($rr) && is_string($rr['rectype'] ?? null) && is_string($rr['subname'] ?? null) && is_string($rr['content'] ?? null) && (!isset($rr['prio']) || is_scalar($rr['prio'])))) : [];
+                    })->listWithLineBreaks()->placeholder('Нет доступных записей'),
+                ]),
         ]);
     }
 
@@ -127,6 +144,7 @@ class DomainResource extends Resource
             ])
             ->recordActions([
                 self::refreshAction(),
+                self::dnsAction(),
                 Actions\EditAction::make()->label('Изменить'),
                 Actions\DeleteAction::make()->label('Удалить'),
             ]);
@@ -151,6 +169,21 @@ class DomainResource extends Resource
                 } catch (RegistrarApiException $e) {
                     Notification::make()->title($e->getMessage())->danger()->send();
                 }
+            });
+    }
+
+    public static function dnsAction(): Actions\Action
+    {
+        return Actions\Action::make('refreshDns')->label('Обновить DNS')->icon('heroicon-o-globe-alt')
+            ->visible(fn (Domain $record) => $record->registrar?->api_driver === 'regru')
+            ->authorize(fn (Domain $record) => Gate::allows('update',$record))
+            ->schema([Forms\Components\Select::make('account_id')->label('API-подключение')->options(fn (Domain $record) => RegistrarAccountResource::accountOptions($record))->default(fn (Domain $record) => $record->registrar_account_id)->required()->searchable()])
+            ->action(function (Domain $record,array $data): void {
+                try {
+                    app(DomainSynchronizer::class)->refreshDns(auth()->user(),$record->id,(int)$data['account_id']);
+                    $record->refresh();
+                    Notification::make()->title($record->dns_zone_status === 'available' ? 'DNS и зона обновлены' : 'DNS-серверы обновлены, зона недоступна')->success()->send();
+                } catch (RegistrarApiException $e) { Notification::make()->title($e->getMessage())->danger()->send(); }
             });
     }
 

@@ -89,6 +89,27 @@ final class DomainSynchronizer
         }, 3);
     }
 
+    public function refreshDns(User $owner, int $domainId, int $accountId): void
+    {
+        $this->diagnose('dns', $owner,$accountId,function () use ($owner,$domainId,$accountId): void {
+            $domain = Domain::query()->ownedBy($owner)->findOrFail($domainId);
+            Gate::forUser($owner)->authorize('update',$domain);
+            $account = $this->account($owner,$accountId);
+            $driver = $this->driver($account);
+            if (! $this->matches($domain,$account) || ! $driver instanceof RegRuDriver) throw new RegistrarApiException('Выберите подходящее подключение REG.RU.');
+            $fields = $driver->dns($this->credentials($account),$domain->name);
+            $fields['dns_public_ips'] = app(PublicDns::class)->addresses($domain->name);
+            DB::transaction(function () use ($owner,$account,$domain,$fields): void {
+                User::query()->whereKey($owner->id)->lockForUpdate()->firstOrFail();
+                $currentAccount = $this->recheck($owner,$account);
+                $current = Domain::query()->ownedBy($owner)->lockForUpdate()->findOrFail($domain->id);
+                if ($current->name !== $domain->name || ! $this->matches($current,$currentAccount)) throw new RegistrarApiException('Домен был изменён. Повторите запрос.');
+                if (($fields['dns_zone_status'] ?? null) !== 'available') $fields['dns_records']=null;
+                $current->forceFill($fields)->save();
+            },3);
+        },$domainId);
+    }
+
     public function detach(User $owner, int $domainId): void
     {
         DB::transaction(function () use ($owner, $domainId): void {

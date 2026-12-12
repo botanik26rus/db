@@ -37,89 +37,42 @@ class VkAccountResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema
-            ->components([
-                // Секция основных данных
-                Section::make('Основная информация')->icon('heroicon-o-identification')
-                    ->columnSpanFull()
-                    ->schema([
-                        Forms\Components\TextInput::make('vkid')
-                            ->label('VK ID')
-                            ->required()
-                            ->maxLength(255)
-                            ->rule(fn (?VkAccount $record) => Rule::unique('vk_accounts', 'vkid')
-                                ->where('user_id', auth()->id())
-                                ->ignore($record?->getKey())),
-                        Forms\Components\TextInput::make('username')
-                            ->label('Имя пользователя')
-                            ->maxLength(100),
-                        Forms\Components\TextInput::make('login')
-                            ->label('Логин / Телефон')
-                            ->maxLength(255),
-                        Forms\Components\TextInput::make('pass')
-                            ->label('Пароль')
-                            ->password() // Скроет символы под точки
-                            ->revealable() // Добавит иконку «глаза» для просмотра
-                            ->maxLength(255),
-                        Forms\Components\TextInput::make('email')
-                            ->label('Email')
-                            ->email()
-                            ->maxLength(255),
-                        Forms\Components\TextInput::make('token')
-                            ->label('Токен доступа')
-                            ->required()
-                            ->maxLength(255),
-                    ])->columns(['md' => 2]),
-
-                // Секция статистики и статусов
-                Section::make('Статистика и Статусы')->icon('heroicon-o-chart-bar')
-                    ->columnSpanFull()
-                    ->schema([
-                        Forms\Components\TextInput::make('followers')
-                            ->label('Подписчики')
-                            ->numeric()
-                            ->default(0),
-                        Forms\Components\TextInput::make('friends')
-                            ->label('Друзья (строка/список)')
-                            ->maxLength(255),
-                        Forms\Components\TextInput::make('mess')
-                            ->label('Сообщения')
-                            ->numeric()
-                            ->default(0),
-                        Forms\Components\TextInput::make('price')
-                            ->label('Цена аккаунта')
-                            ->maxLength(11),
-
-                        // Красивые переключатели (Toggles)
-                        Forms\Components\Toggle::make('check_token')
-                            ->label('Токен валиден')
-                            ->inline(false),
-                        Forms\Components\Toggle::make('mobile')
-                            ->label('Мобильный прокси / привязка')
-                            ->inline(false),
-                        Forms\Components\Toggle::make('eros_rew')
-                            ->label('Eros Reward')
-                            ->inline(false),
-                    ])->columns(['md' => 2, 'xl' => 3]),
-
-                // Секция медиа и описания
-                Section::make('Дополнительно')->icon('heroicon-o-document-text')
-                    ->columnSpanFull()
-                    ->schema([
-                        Forms\Components\Textarea::make('desc')
-                            ->label('Описание / Заметки')
-                            ->maxLength(255)
-                            ->columnSpanFull(),
-                        Forms\Components\FileUpload::make('private_image')
-                            ->label('Аватар аккаунта')
-                            ->image() // Разрешит загружать только картинки
-                            ->disk('local')
-                            ->visibility('private')
-                            ->directory(fn (): string => 'vk-avatars/' . auth()->id())
-                            ->preventFilePathTampering()
-                            ->helperText('Новые аватары хранятся приватно. Старый аватар сохранён, пока не загружен новый.'),
-                    ])
-            ]);
+        return $schema->components([
+            Section::make('Профиль')->icon('heroicon-o-identification')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->schema([
+                Forms\Components\TextInput::make('vkid')->label('VK ID')->required()->maxLength(255)
+                    ->rule(fn (?VkAccount $record) => Rule::unique('vk_accounts','vkid')->where('user_id',auth()->id())->ignore($record?->getKey())),
+                Forms\Components\TextInput::make('username')->label('Имя / название')->maxLength(100),
+                Forms\Components\TextInput::make('email')->label('Email')->email()->maxLength(255),
+                Forms\Components\TextInput::make('login')->label('Логин / телефон')->maxLength(255),
+                Forms\Components\TextInput::make('pass')->label('Пароль')->password()->revealable()->maxLength(255),
+                Forms\Components\TextInput::make('token')->label('Токен доступа')->password()->revealable()->required()->maxLength(255),
+                Forms\Components\Textarea::make('desc')->label('Заметка')->rows(2)->maxLength(255)->columnSpanFull(),
+            ]),
+            Section::make('Мониторинг ВКонтакте')->icon('heroicon-o-chart-bar')->columnSpanFull()->columns(['md'=>2,'xl'=>3])
+                ->visible(fn (?VkAccount $record) => $record !== null)->schema([
+                    \Filament\Infolists\Components\TextEntry::make('token_status')->label('Токен')->state(fn (?VkAccount $record) => VkAccount::TOKEN_LABELS[$record?->token_status ?? ''] ?? 'Не проверен')->badge(),
+                    \Filament\Infolists\Components\TextEntry::make('token_checked_at')->state(fn (?VkAccount $record) => $record?->token_checked_at)->label('Проверка токена')->dateTime('d.m.Y H:i:s'),
+                    \Filament\Infolists\Components\TextEntry::make('stats_checked_at')->state(fn (?VkAccount $record) => $record?->stats_checked_at)->label('Обновление профиля')->dateTime('d.m.Y H:i:s'),
+                    \Filament\Infolists\Components\TextEntry::make('friendsget')->state(fn (?VkAccount $record) => $record?->friendsget)->label('Друзья')->numeric(),
+                    \Filament\Infolists\Components\TextEntry::make('followers')->state(fn (?VkAccount $record) => $record?->followers)->label('Подписчики')->numeric(),
+                    \Filament\Infolists\Components\TextEntry::make('vk_last_seen_at')->state(fn (?VkAccount $record) => $record?->vk_last_seen_at)->label('Последний онлайн')->dateTime('d.m.Y H:i'),
+                    \Filament\Infolists\Components\TextEntry::make('vk_online')->label('Онлайн при проверке')->state(fn (?VkAccount $record) => $record?->vk_online === null ? 'Нет данных' : ($record->vk_online ? 'Да' : 'Нет')),
+                    \Filament\Infolists\Components\TextEntry::make('vk_screen_name')->state(fn (?VkAccount $record) => $record?->vk_screen_name)->label('Короткий адрес'),
+                    \Filament\Infolists\Components\TextEntry::make('vk_profile_status')->state(fn (?VkAccount $record) => $record?->vk_profile_status)->label('Состояние профиля')->formatStateUsing(fn ($state) => ['active'=>'Активен','deleted'=>'Удалён','banned'=>'Заблокирован'][$state ?? ''] ?? $state),
+                    \Filament\Infolists\Components\TextEntry::make('token_error')->state(fn (?VkAccount $record) => $record?->token_error)->label('Ошибка токена'),
+                    \Filament\Infolists\Components\TextEntry::make('stats_error')->state(fn (?VkAccount $record) => $record?->stats_error)->label('Ошибка статистики'),
+                    \Filament\Infolists\Components\ImageEntry::make('vk_photo_url')->state(fn (?VkAccount $record) => $record?->vk_photo_url)->label('Фото из ВК')->circular()->imageSize(64),
+                ]),
+            Section::make('Дополнительно')->icon('heroicon-o-adjustments-horizontal')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->collapsible()->schema([
+                Forms\Components\TextInput::make('friends')->label('Друзья (старое поле)')->maxLength(255),
+                Forms\Components\TextInput::make('mess')->label('Сообщения (вручную)')->numeric()->default(0),
+                Forms\Components\TextInput::make('price')->label('Цена аккаунта')->maxLength(11),
+                Forms\Components\Toggle::make('mobile')->label('Мобильный прокси / привязка'),
+                Forms\Components\Toggle::make('eros_rew')->label('Eros Reward'),
+                Forms\Components\FileUpload::make('private_image')->label('Свой аватар')->image()->disk('local')->visibility('private')
+                    ->directory(fn (): string => 'vk-avatars/'.auth()->id())->preventFilePathTampering(),
+            ]),
+        ]);
     }
 
     public static function table(Table $table): Table
@@ -127,7 +80,7 @@ class VkAccountResource extends Resource
         return \App\Filament\Support\PanelTable::apply($table)
             ->columns([
                 Tables\Columns\ImageColumn::make('avatar')
-                    ->state(fn (VkAccount $record): ?string => $record->private_image ?: $record->image)
+                    ->state(fn (VkAccount $record): ?string => $record->private_image ?: ($record->vk_photo_url ?: $record->image))
                     ->disk(fn (VkAccount $record): string => $record->private_image ? 'local' : config('filament.default_filesystem_disk'))
                     ->visibility(fn (VkAccount $record): string => $record->private_image ? 'private' : 'public')
                     ->label('Аватар')
@@ -144,9 +97,10 @@ class VkAccountResource extends Resource
                     ->toggleable(isToggledHiddenByDefault: true), // По умолчанию скрыта, но можно включить в интерфейсе
 
                 // Отображение статусов в виде иконок-галочек
-                Tables\Columns\IconColumn::make('check_token')
-                    ->label('Токен')
-                    ->boolean(),
+                Tables\Columns\TextColumn::make('token_status')->label('Токен')->badge()->formatStateUsing(fn ($state) => VkAccount::TOKEN_LABELS[$state ?? ''] ?? 'Не проверен')->placeholder('Не проверен')->color(fn ($state) => match($state) { 'valid'=>'success','invalid','mismatch'=>'danger','error'=>'warning',default=>'gray'}),
+                Tables\Columns\TextColumn::make('friendsget')->label('Друзья')->sortable(),
+                Tables\Columns\TextColumn::make('vk_last_seen_at')->label('Последний онлайн')->dateTime('d.m.Y H:i')->sortable(),
+                Tables\Columns\TextColumn::make('token_checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\IconColumn::make('mobile')
                     ->label('Мобильный')
                     ->boolean(),
@@ -166,12 +120,9 @@ class VkAccountResource extends Resource
             ])
             ->filters([
                 Tables\Filters\TrashedFilter::make(), // Автоматический фильтр для просмотра удаленных аккаунтов
-                Tables\Filters\SelectFilter::make('check_token')
+                Tables\Filters\SelectFilter::make('token_status')
                     ->label('Статус токена')
-                    ->options([
-                        1 => 'Валидные',
-                        0 => 'Невалидные',
-                    ]),
+                    ->options(VkAccount::TOKEN_LABELS),
             ])
             ->recordActions([
                 Actions\EditAction::make(),

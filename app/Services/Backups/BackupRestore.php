@@ -63,6 +63,8 @@ final class BackupRestore
                         } elseif (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true)) {
                             $row['password'] = $row['password'] ?? null;
                         } elseif ($table === 'vk_accounts') {
+                            // A restored token must be verified again on this installation.
+                            $row = array_replace($row, array_fill_keys(['token_status','token_checked_at','token_error','stats_attempted_at'],null), ['check_token'=>false]);
                             if (! $data['secrets']) {
                                 $row['pass'] = null;
                                 $row['token'] = '';
@@ -101,8 +103,8 @@ final class BackupRestore
     private function upgrade(#[\SensitiveParameter] array $data): array
     {
         $version = $data['version'] ?? null;
-        if (! in_array($version, [1, 2, 3], true)) return $data;
-        $added = [...BackupSchema::WEBSITE_TABLES, ...($version < 3 ? BackupSchema::MOBILE_TABLES : []), ...($version === 1 ? BackupSchema::VPS_TABLES : [])];
+        if (! in_array($version, [1, 2, 3, 4], true)) return $data;
+        $added = [...($version < 4 ? BackupSchema::WEBSITE_TABLES : []), ...($version < 3 ? BackupSchema::MOBILE_TABLES : []), ...($version === 1 ? BackupSchema::VPS_TABLES : [])];
         $legacy = array_diff_key(BackupSchema::MODULES, array_flip($added));
         if (! is_bool($data['secrets'] ?? null) || ! is_array($data['tables'] ?? null) || array_diff_key($legacy, $data['tables']) || array_diff_key($data['tables'], $legacy)
             || ! is_array($data['tables']['phone_numbers']) || ! array_is_list($data['tables']['phone_numbers'])) {
@@ -118,6 +120,15 @@ final class BackupRestore
             unset($row);
         }
         foreach ($added as $table) $data['tables'][$table] = [];
+        foreach (BackupSchema::MONITOR_DEFAULTS as $table=>$defaults) {
+            if (! is_array($data['tables'][$table]) || ! array_is_list($data['tables'][$table])) throw new RuntimeException('Invalid legacy table');
+            $oldFields = array_diff_key(array_flip(BackupSchema::columns($table,$data['secrets'])),$defaults);
+            foreach ($data['tables'][$table] as &$row) {
+                if (! is_array($row) || array_diff_key($row,$oldFields) || array_diff_key($oldFields,$row)) throw new RuntimeException('Invalid legacy row');
+                $row += $defaults;
+            }
+            unset($row);
+        }
         $data['version'] = BackupSchema::VERSION;
         return $data;
     }
