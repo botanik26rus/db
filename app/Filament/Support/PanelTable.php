@@ -18,6 +18,7 @@ final class PanelTable
             ->recordAction(fn (): ?string => null)
             ->recordActionsPosition(RecordActionsPosition::BeforeColumns)
             ->recordActionsColumnLabel('Действия')
+            ->recordActionsAlignment('start')
             ->modifyUngroupedRecordActionsUsing(function (Action $action): void {
                 [$label, $icon, $color] = match ($action->getName()) {
                     'edit' => ['Изменить', 'heroicon-o-pencil-square', 'gray'],

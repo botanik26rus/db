@@ -57,6 +57,7 @@ class PanelUiTest extends TestCase
         $domain = $owner->domains()->create(['name' => 'own.test', 'domain_registrar_id' => DomainRegistrar::firstOrFail()->id]);
         $table = Livewire::test(ListDomains::class)->instance()->getTable();
         $this->assertSame(RecordActionsPosition::BeforeColumns, $table->getRecordActionsPosition());
+        $this->assertSame('start', $table->getRecordActionsAlignment());
         $this->assertNull($table->getRecordUrl($domain));
         $this->assertNull($table->getRecordAction($domain));
         $this->assertSame('heroicon-o-pencil-square', $table->getAction('edit')->getIcon());

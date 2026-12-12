@@ -32,6 +32,27 @@
 .fi-ta-cell { vertical-align: middle; }
 .fi-ta-row:hover { background-color: color-mix(in srgb, var(--personal-tint) 35%, transparent); }
 .fi-ta-actions { gap: .3rem; }
+/* Record actions: use intrinsic content width, not the available table width.
+   Keep the full label and every visible action, including on narrow screens. */
+.fi-ta-table :is(th.fi-ta-actions-header-cell, td.fi-ta-cell:has(> .fi-ta-actions)) {
+    width: 1px;
+    white-space: nowrap;
+    text-align: start;
+}
+.fi-ta-table td.fi-ta-cell:has(> .fi-ta-actions) > .fi-ta-actions {
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    gap: .25rem;
+}
+@media (max-width: 639px) {
+    .fi-ta-table.fi-ta-table-stacked-on-mobile td.fi-ta-cell:has(> .fi-ta-actions) {
+        width: auto;
+    }
+    .fi-ta-table.fi-ta-table-stacked-on-mobile td.fi-ta-cell:has(> .fi-ta-actions) > .fi-ta-actions {
+        flex-wrap: wrap;
+    }
+}
+
 .fi-ta-actions .fi-icon-btn { border-radius: .55rem; width: 2rem; height: 2rem; }
 .fi-ta-actions .fi-icon-btn:hover { background-color: var(--personal-tint); }
 .fi-btn { border-radius: .6rem; }
