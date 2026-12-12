@@ -28,6 +28,25 @@ class MobileInventoryTest extends TestCase
         Filament::setCurrentPanel(Filament::getPanel('admin'));
     }
 
+    public function test_mobile_migration_reentry_preserves_records_and_person_foreign_key(): void
+    {
+        $owner = User::factory()->create();
+        $person = $owner->persons()->create(['name' => 'Migration check']);
+        $phone = $owner->phoneNumbers()->create(['type' => 'physical', 'number' => '+79000000011', 'person_id' => $person->id]);
+        $migration = require database_path('migrations/2026_12_12_150000_create_mobile_inventory.php');
+        $migration->up();
+        $repair = require database_path('migrations/2026_12_12_150100_fix_mobile_person_foreign_key.php');
+        $repair->up();
+        $keys = collect(\Illuminate\Support\Facades\Schema::getForeignKeys('phone_numbers'))
+            ->filter(fn (array $key): bool => $key['columns'] === ['person_id'])->values();
+        $this->assertCount(1, $keys);
+        $this->assertSame('persons', $keys[0]['foreign_table']);
+        $this->assertSame($person->id, $phone->fresh()->person_id);
+        DB::table('persons')->where('id', $person->id)->delete();
+        $this->assertNull($phone->fresh()->person_id);
+        $this->assertSame('+79000000011', $phone->fresh()->number);
+    }
+
     public function test_create_device_with_slot_and_edit_existing_number_without_duplicate(): void
     {
         $owner = User::factory()->create();
