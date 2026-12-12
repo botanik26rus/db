@@ -4,6 +4,10 @@ namespace App\Filament\Resources;
 
 use App\Filament\Resources\VkAccountResource\Pages;
 use App\Models\VkAccount;
+use App\Services\Vk\VkMonitor;
+use Filament\Notifications\Notification;
+use Filament\Support\Enums\IconPosition;
+use Illuminate\Support\Facades\Gate;
 use Filament\Forms;
 use Filament\Schemas\Schema;
 use Filament\Schemas\Components\Section;
@@ -91,19 +95,57 @@ class VkAccountResource extends Resource
                     ->sortable(),
                 Tables\Columns\TextColumn::make('username')
                     ->label('Имя')
+                    ->searchable(['username', 'vk_screen_name']),
+                Tables\Columns\TextColumn::make('email')
+                    ->label('Email')
+                    ->placeholder('—')
                     ->searchable(),
                 Tables\Columns\TextColumn::make('login')
-                    ->label('Логин')
-                    ->toggleable(isToggledHiddenByDefault: true), // По умолчанию скрыта, но можно включить в интерфейсе
-
-                // Отображение статусов в виде иконок-галочек
-                Tables\Columns\TextColumn::make('token_status')->label('Токен')->badge()->formatStateUsing(fn ($state) => VkAccount::TOKEN_LABELS[$state ?? ''] ?? 'Не проверен')->placeholder('Не проверен')->color(fn ($state) => match($state) { 'valid'=>'success','invalid','mismatch'=>'danger','error'=>'warning',default=>'gray'}),
+                    ->label('Логин / телефон')
+                    ->placeholder('—')
+                    ->searchable(),
+                Tables\Columns\TextColumn::make('token_status')
+                    ->label('Статус токена')
+                    ->default('unchecked')
+                    ->badge()
+                    ->formatStateUsing(fn ($state) => VkAccount::TOKEN_LABELS[$state] ?? 'Не проверен')
+                    ->color(fn ($state) => match ($state) {
+                        'valid' => 'success',
+                        'invalid', 'mismatch' => 'danger',
+                        'error' => 'warning',
+                        default => 'gray',
+                    })
+                    ->sortable()
+                    ->icon(fn (VkAccount $record): ?string => $record->trashed() ? null : 'heroicon-o-arrow-path')
+                    ->iconPosition(IconPosition::After)
+                    ->tooltip(fn (VkAccount $record): ?string => $record->trashed() ? null : 'Обновить статус токена')
+                    ->disabledClick(fn (VkAccount $record): bool => $record->trashed())
+                    ->action(
+                        Actions\Action::make('checkToken')
+                            ->label('Обновить статус токена')
+                            ->authorize(fn (VkAccount $record): bool => ! $record->trashed() && Gate::allows('update', $record))
+                            ->action(function (VkAccount $record): void {
+                                Gate::authorize('update', $record);
+                                $account = VkAccount::query()->ownedBy(auth()->id())->findOrFail($record->getKey());
+                                app(VkMonitor::class)->check($account);
+                                $record->refresh();
+                                $status = $record->token_status;
+                                $notification = Notification::make()->title(VkAccount::TOKEN_LABELS[$status] ?? 'Не проверен');
+                                match ($status) {
+                                    'valid' => $notification->success(),
+                                    'invalid', 'mismatch' => $notification->danger(),
+                                    default => $notification->warning(),
+                                };
+                                $notification->send();
+                            }),
+                    ),
                 Tables\Columns\TextColumn::make('friendsget')->label('Друзья')->sortable(),
                 Tables\Columns\TextColumn::make('vk_last_seen_at')->label('Последний онлайн')->dateTime('d.m.Y H:i')->sortable(),
                 Tables\Columns\TextColumn::make('token_checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\IconColumn::make('mobile')
                     ->label('Мобильный')
-                    ->boolean(),
+                    ->boolean()
+                    ->sortable(),
 
                 Tables\Columns\TextColumn::make('followers')
                     ->label('Подписчики')
@@ -118,11 +160,21 @@ class VkAccountResource extends Resource
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
+            ->searchPlaceholder('VK ID, имя, email, логин / телефон')
             ->filters([
                 Tables\Filters\TrashedFilter::make(), // Автоматический фильтр для просмотра удаленных аккаунтов
                 Tables\Filters\SelectFilter::make('token_status')
                     ->label('Статус токена')
-                    ->options(VkAccount::TOKEN_LABELS),
+                    ->options(['unchecked' => 'Не проверен'] + VkAccount::TOKEN_LABELS)
+                    ->query(function (Builder $query, array $data): Builder {
+                        $status = $data['value'] ?? null;
+
+                        return match (true) {
+                            $status === 'unchecked' => $query->whereNull('token_status'),
+                            is_string($status) && array_key_exists($status, VkAccount::TOKEN_LABELS) => $query->where('token_status', $status),
+                            default => $query,
+                        };
+                    }),
             ])
             ->recordActions([
                 Actions\EditAction::make(),

@@ -13,7 +13,7 @@
 ### Текущие возможности
 
 - Доменные имена, регистраторы и учётные записи регистраторов; импорт и обновление доменов через REG.RU.
-- Учёт аккаунтов ВКонтакте.
+- Учёт аккаунтов ВКонтакте: поиск по VK ID, имени, email, логину/телефону и короткому адресу, сортировка и фильтр статуса токена, ручная проверка из списка.
 - Электронная почта, телефоны и их слоты с IMEI, физические SIM, eSIM, виртуальные номера, адаптеры eSIM с профилями и персоны.
 - Хостеры, VPS-серверы, IP-адреса, серверные доступы и сроки оплаты.
 - Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями.
@@ -46,7 +46,7 @@ The project is being developed around practical digital resource and infrastruct
 ### Current features
 
 - Domains, registrars, and registrar accounts; domain import and refresh through REG.RU.
-- VK account inventory.
+- VK account inventory: search by VK ID, name, email, login/phone and screen name; sort and filter token status, and check a token directly from the list.
 - Email accounts, phones and slots with IMEI, physical SIMs, eSIM profiles, virtual numbers, eSIM adapters with profiles, and persons.
 - Hosting providers, VPS servers, IP addresses, server credentials, and payment dates.
 - Websites: domains, CMS/platforms, hosting, user accounts and databases with encrypted passwords.
