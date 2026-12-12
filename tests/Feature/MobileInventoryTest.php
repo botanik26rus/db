@@ -7,6 +7,7 @@ use App\Filament\Resources\MobileDeviceResource\Pages\CreateMobileDevice;
 use App\Filament\Resources\PhoneNumberResource;
 use App\Filament\Resources\PhoneNumberResource\Pages\CreatePhoneNumber;
 use App\Filament\Resources\PhoneNumberResource\Pages\EditPhoneNumber;
+use App\Filament\Resources\PhoneNumberResource\Pages\ListPhoneNumbers;
 use App\Models\{MobileDevice, PhoneNumber, User};
 use App\Services\Backups\{BackupArchive, BackupRestore, BackupSchema, BackupWorkbook, PersonalBackup};
 use Filament\Facades\Filament;
@@ -26,6 +27,42 @@ class MobileInventoryTest extends TestCase
         parent::setUp();
         config(['app.key'=>'base64:'.base64_encode(str_repeat('m', 32))]);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
+    }
+
+    public function test_sim_list_renders_and_filters_only_owned_records(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $person = $owner->persons()->create(['name' => 'Own person']);
+        $adapter = $owner->phoneNumbers()->create(['type' => 'adapter', 'description' => 'Own adapter']);
+        $profile = $owner->phoneNumbers()->create([
+            'type' => 'esim', 'number' => '+79000000021',
+            'person_id' => $person->id, 'adapter_id' => $adapter->id,
+        ]);
+        $physical = $owner->phoneNumbers()->create(['type' => 'physical', 'number' => '+79000000022']);
+        $foreign = $other->phoneNumbers()->create(['type' => 'physical', 'number' => '+79000000023']);
+        $foreignPerson = $other->persons()->create(['name' => 'Foreign person']);
+        $foreignAdapter = $other->phoneNumbers()->create(['type' => 'adapter', 'description' => 'Foreign adapter']);
+        $this->actingAs($owner);
+
+        $this->get(PhoneNumberResource::getUrl('index', panel: 'admin'))->assertOk();
+        $component = Livewire::test(ListPhoneNumbers::class)
+            ->assertCanSeeTableRecords([$profile, $adapter, $physical])
+            ->assertCanNotSeeTableRecords([$foreign, $foreignAdapter]);
+        $table = $component->instance()->getTable();
+        $this->assertInstanceOf(PhoneNumber::class, $table->getQuery()->getModel());
+        $this->assertSame([$person->id], $table->getFilter('person_id')->getRelationshipQuery()->pluck('id')->all());
+        $this->assertSame([$adapter->id], $table->getFilter('adapter_id')->getRelationshipQuery()->pluck('id')->all());
+        $component->filterTable('person_id', $person->id)
+            ->assertCanSeeTableRecords([$profile])
+            ->assertCanNotSeeTableRecords([$physical, $adapter, $foreign]);
+        Livewire::test(ListPhoneNumbers::class)->filterTable('adapter_id', $adapter->id)
+            ->assertCanSeeTableRecords([$profile])
+            ->assertCanNotSeeTableRecords([$physical, $adapter, $foreign]);
+        Livewire::test(ListPhoneNumbers::class)->filterTable('person_id', $foreignPerson->id)
+            ->assertCanNotSeeTableRecords([$profile, $physical, $adapter, $foreign]);
+        Livewire::test(ListPhoneNumbers::class)->filterTable('adapter_id', $foreignAdapter->id)
+            ->assertCanNotSeeTableRecords([$profile, $physical, $adapter, $foreignAdapter]);
     }
 
     public function test_mobile_migration_reentry_preserves_records_and_person_foreign_key(): void

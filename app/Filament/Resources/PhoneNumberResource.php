@@ -112,21 +112,21 @@ class PhoneNumberResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return PanelTable::apply($table)->modifyQueryUsing(fn (Builder $q) => $q->with(['person','slot.device','adapter.slot.device']))->columns([
+        return PanelTable::apply($table)->modifyQueryUsing(fn (Builder $query) => $query->with(['person','slot.device','adapter.slot.device']))->columns([
             TextColumn::make('number')->label('Номер')->searchable()->placeholder('—')->weight(\Filament\Support\Enums\FontWeight::Medium),
             TextColumn::make('type')->label('Тип')->formatStateUsing(fn (string $state) => PhoneNumber::TYPES[$state] ?? $state)->badge()->color(fn (string $state) => $state === 'adapter' ? 'primary' : 'gray')->sortable(),
             TextColumn::make('description')->label('Описание')->limit(65)->searchable()->placeholder('—'),
             TextColumn::make('operator')->label('Оператор')->searchable()->sortable()->placeholder('—'),
             TextColumn::make('placement')->label('Телефон / слот')->state(fn (PhoneNumber $record) => $record->placementLabel())->wrap(),
             TextColumn::make('person.name')->label('Владелец')->searchable()->placeholder('—'),
-            TextColumn::make('profiles_count')->label('Профилей')->counts(['profiles'=>fn (Builder $q) => $q->ownedBy(auth()->id())])->state(fn (PhoneNumber $record) => $record->type === 'adapter' ? $record->profiles_count : null)->placeholder('—'),
+            TextColumn::make('profiles_count')->label('Профилей')->counts(['profiles'=>fn (Builder $query) => $query->ownedBy(auth()->id())])->state(fn (PhoneNumber $record) => $record->type === 'adapter' ? $record->profiles_count : null)->placeholder('—'),
             TextColumn::make('contract_number')->label('Договор')->searchable()->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('contract_signed_on')->label('Дата договора')->date('d.m.Y')->sortable()->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('cabinet_url')->label('Личный кабинет')->limit(45)->toggleable(isToggledHiddenByDefault: true),
         ])->defaultSort('id','desc')->filters([
             SelectFilter::make('type')->label('Тип SIM')->options(PhoneNumber::TYPES),
-            SelectFilter::make('person_id')->label('Владелец')->relationship('person','name',fn (Builder $q) => $q->ownedBy(auth()->id()))->searchable()->preload(),
-            SelectFilter::make('adapter_id')->label('Адаптер')->relationship('adapter','description',fn (Builder $q) => $q->ownedBy(auth()->id())->where('type','adapter'))->searchable()->preload(),
+            SelectFilter::make('person_id')->label('Владелец')->relationship('person','name',fn (Builder $query) => $query->ownedBy(auth()->id()))->searchable()->preload(),
+            SelectFilter::make('adapter_id')->label('Адаптер')->relationship('adapter','description',fn (Builder $query) => $query->ownedBy(auth()->id())->where('type','adapter'))->searchable()->preload(),
         ])->recordActions([
             self::revealPasswordAction(),
             Actions\EditAction::make()->label('Изменить'),
