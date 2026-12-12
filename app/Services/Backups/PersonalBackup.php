@@ -57,7 +57,7 @@ final class PersonalBackup
                 }
                 foreach ($links as $field => $target) {
                     $ref = $row[$field];
-                    if ($ref === null && $field === 'registrar_account_id') {
+                    if ($ref === null && BackupSchema::nullableLink($table, $field)) {
                         continue;
                     }
                     if (! isset($ids[$target][$ref])) {

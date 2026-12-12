@@ -14,6 +14,7 @@ final class BackupRestore
     public function restore(User $user, #[\SensitiveParameter] array $data, bool $allowSecrets): array
     {
         BackupSchema::assertCoverage();
+        $data = $this->upgrade($data);
         $this->validate($data, $allowSecrets);
         app(PersonalBackup::class)->checkLinks($data);
         $written = [];
@@ -50,6 +51,8 @@ final class BackupRestore
                             $row['credentials'] = $row['credentials'] ?? [];
                         } elseif ($table === 'email_accounts') {
                             $row['password'] = $row['password'] ?? '';
+                        } elseif (in_array($table, ['vps_hosters', 'vps_server_accounts'], true)) {
+                            $row['password'] = $row['password'] ?? null;
                         } elseif ($table === 'vk_accounts') {
                             if (! $data['secrets']) {
                                 $row['pass'] = null;
@@ -85,6 +88,19 @@ final class BackupRestore
         }
     }
 
+    // v1 predates VPS; do not silently accept missing modules in current backups.
+    private function upgrade(#[\SensitiveParameter] array $data): array
+    {
+        if (($data['version'] ?? null) !== 1) return $data;
+        $legacy = array_diff_key(BackupSchema::MODULES, array_flip(BackupSchema::VPS_TABLES));
+        if (! is_array($data['tables'] ?? null) || array_diff_key($legacy, $data['tables']) || array_diff_key($data['tables'], $legacy)) {
+            throw new RuntimeException('Unsupported backup format');
+        }
+        foreach (BackupSchema::VPS_TABLES as $table) $data['tables'][$table] = [];
+        $data['version'] = BackupSchema::VERSION;
+        return $data;
+    }
+
     private function validate(#[\SensitiveParameter] array $data, bool $allowSecrets): void
     {
         if (($data['format'] ?? null) !== 'personal-data' || ($data['version'] ?? null) !== BackupSchema::VERSION
@@ -106,16 +122,17 @@ final class BackupRestore
                             if (! is_string($k) || ! is_string($v) || strlen($v) > 16384) throw new RuntimeException('Invalid credential');
                         }
                     } elseif (! is_scalar($value) && $value !== null) throw new RuntimeException('Invalid field');
-                    if (isset($links[$key]) && ! ($key === 'registrar_account_id' && $value === null) && ! $this->id($value)) throw new RuntimeException('Invalid reference');
+                    if (isset($links[$key]) && ! ($value === null && BackupSchema::nullableLink($table, $key)) && ! $this->id($value)) throw new RuntimeException('Invalid reference');
                     if (is_string($value) && strlen($value) > 65535) throw new RuntimeException('Field too long');
                 }
                 if ($table === 'domain_registrars' && $row['api_driver'] !== null && ! array_key_exists($row['api_driver'], RegistrarDrivers::options())) throw new RuntimeException('Unsupported driver');
                 foreach (match ($table) {
-                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['number'], 'vk_accounts'=>['vkid'], default=>[],
+                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['number'], 'vk_accounts'=>['vkid'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], default=>[],
                 } as $field) {
                     if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
                 }
                 if ($table === 'email_accounts' && $data['secrets'] && ! is_string($row['password'])) throw new RuntimeException('Invalid password');
+                if (in_array($table, ['vps_hosters', 'vps_server_accounts'], true) && $data['secrets'] && $row['password'] !== null && (! is_string($row['password']) || strlen($row['password']) > 16384)) throw new RuntimeException('Invalid password');
                 if ($table === 'vk_accounts' && $data['secrets'] && ! is_string($row['token'])) throw new RuntimeException('Invalid token');
             }
         }
