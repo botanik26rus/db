@@ -64,10 +64,9 @@ class VpsServerResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return \App\Filament\Support\PanelTable::apply($table)->columns([
             TextColumn::make('name')->label('Сервер')->searchable()->sortable()->weight(\Filament\Support\Enums\FontWeight::Medium),
-            TextColumn::make('hoster.name')->label('Хостер')->searchable()->sortable()
-                ->url(fn (VpsServer $record): string => VpsHosterResource::getUrl('edit', ['record' => $record->vps_hoster_id])),
+            TextColumn::make('hoster.name')->label('Хостер')->searchable()->sortable(),
             TextColumn::make('country')->label('Страна')->searchable()->sortable()->placeholder('—'),
             TextColumn::make('city')->label('Город')->searchable()->sortable()->placeholder('—'),
             TextColumn::make('ip_addresses')->label('IP-адреса')->searchable()->state(fn (VpsServer $record): array => ($record->ip_addresses === null ? [] : explode("\n", $record->ip_addresses)))->listWithLineBreaks()->limitList(3)->expandableLimitedList()->placeholder('—'),

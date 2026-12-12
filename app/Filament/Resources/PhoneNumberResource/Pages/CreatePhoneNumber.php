@@ -3,10 +3,10 @@
 namespace App\Filament\Resources\PhoneNumberResource\Pages;
 
 use App\Filament\Resources\PhoneNumberResource;
-use Filament\Resources\Pages\CreateRecord;
+use App\Filament\Support\CreateInventoryRecord;
 use Illuminate\Database\Eloquent\Model;
 
-class CreatePhoneNumber extends CreateRecord
+class CreatePhoneNumber extends CreateInventoryRecord
 {
     protected static string $resource = PhoneNumberResource::class;
 

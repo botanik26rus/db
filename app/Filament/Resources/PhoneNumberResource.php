@@ -57,7 +57,7 @@ class PhoneNumberResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return \App\Filament\Support\PanelTable::apply($table)->columns([
             TextColumn::make('number')->label('Номер телефона')->searchable()->sortable(),
             TextColumn::make('operator')->label('Оператор')->searchable()->sortable()->placeholder('—'),
         ])->defaultSort('number')->recordActions([

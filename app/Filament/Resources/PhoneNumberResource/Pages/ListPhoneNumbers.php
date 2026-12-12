@@ -12,6 +12,6 @@ class ListPhoneNumbers extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()->label('Добавить телефонный номер')];
+        return [CreateAction::make()->label('Добавить телефонный номер')->icon('heroicon-o-plus')];
     }
 }

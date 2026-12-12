@@ -124,7 +124,7 @@ class VkAccountResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        return \App\Filament\Support\PanelTable::apply($table)
             ->columns([
                 Tables\Columns\ImageColumn::make('avatar')
                     ->state(fn (VkAccount $record): ?string => $record->private_image ?: $record->image)

@@ -69,7 +69,7 @@ class RegistrarAccountResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return \App\Filament\Support\PanelTable::apply($table)->columns([
             TextColumn::make('label')->label('Подключение')->searchable()->sortable(),
             TextColumn::make('registrar.name')->label('Регистратор')->sortable(),
             TextColumn::make('domains_count')->label('Домены')->counts(['domains' => fn (Builder $query) => $query->ownedBy(auth()->id())]),

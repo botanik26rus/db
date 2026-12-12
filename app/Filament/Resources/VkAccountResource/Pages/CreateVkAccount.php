@@ -4,10 +4,10 @@ namespace App\Filament\Resources\VkAccountResource\Pages;
 
 use App\Filament\Resources\VkAccountResource;
 use Filament\Actions;
-use Filament\Resources\Pages\CreateRecord;
+use App\Filament\Support\CreateInventoryRecord;
 use Illuminate\Database\Eloquent\Model;
 
-class CreateVkAccount extends CreateRecord
+class CreateVkAccount extends CreateInventoryRecord
 {
     protected static string $resource = VkAccountResource::class;
 

@@ -53,7 +53,7 @@ class VpsHosterResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return \App\Filament\Support\PanelTable::apply($table)->columns([
             TextColumn::make('name')->label('Хостер')->searchable()->sortable()->weight(\Filament\Support\Enums\FontWeight::Medium),
             TextColumn::make('website')->label('Сайт / панель')->searchable()->placeholder('—')->limit(55),
             TextColumn::make('emailAccount.login')->label('E-mail')->searchable()->placeholder('—'),

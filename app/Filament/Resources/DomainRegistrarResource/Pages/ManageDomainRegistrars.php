@@ -12,6 +12,6 @@ class ManageDomainRegistrars extends ManageRecords
 
     protected function getHeaderActions(): array
     {
-        return [Actions\CreateAction::make()->label('Добавить регистратора')];
+        return [\App\Filament\Support\PanelTable::modalCreate(Actions\CreateAction::make()->label('Добавить регистратора'))];
     }
 }

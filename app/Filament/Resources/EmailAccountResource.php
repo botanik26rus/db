@@ -47,7 +47,7 @@ class EmailAccountResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return \App\Filament\Support\PanelTable::apply($table)->columns([
             TextColumn::make('login')->label('E-mail (логин)')->searchable()->sortable(),
         ])->defaultSort('login')->recordActions([
             self::revealPasswordAction(),

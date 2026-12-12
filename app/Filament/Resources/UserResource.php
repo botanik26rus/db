@@ -33,11 +33,19 @@ class UserResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table->columns([
+        return \App\Filament\Support\PanelTable::apply($table)->columns([
             TextColumn::make('name')->label('Имя')->searchable()->sortable(),
             TextColumn::make('email')->label('Email')->searchable(),
             IconColumn::make('is_super_admin')->label('Super Admin')->boolean(),
             TextColumn::make('created_at')->label('Создан')->dateTime('d.m.Y H:i')->sortable(),
+        ])->recordActions([
+            \Filament\Actions\Action::make('viewUser')->label('Просмотреть')->icon('heroicon-o-document-text')
+                ->authorize(fn (User $record): bool => \Illuminate\Support\Facades\Gate::allows('view', $record))
+                ->modalHeading('Пользователь')->modalSubmitAction(false)->modalCancelActionLabel('Закрыть')
+                ->modalContent(function (User $record) {
+                    \Illuminate\Support\Facades\Gate::authorize('view', $record);
+                    return view('filament.users.details', ['user' => $record]);
+                }),
         ]);
     }
 

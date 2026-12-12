@@ -39,11 +39,11 @@ class AccountsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         $this->ownedServer();
-        return $table->modifyQueryUsing(fn (Builder $query) => $query->ownedBy(auth()->id()))
+        return \App\Filament\Support\PanelTable::apply($table)->modifyQueryUsing(fn (Builder $query) => $query->ownedBy(auth()->id()))
             ->recordTitleAttribute('login')->columns([
                 TextColumn::make('login')->label('Пользователь')->searchable()->sortable(),
             ])->headerActions([
-                Actions\CreateAction::make()->label('Добавить учётную запись')->createAnother(false)
+                \App\Filament\Support\PanelTable::modalCreate(Actions\CreateAction::make()->label('Добавить учётную запись'))
                     ->using(function (array $data): VpsServerAccount {
                         $server = $this->ownedServer();
                         Gate::authorize('create', VpsServerAccount::class);

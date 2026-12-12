@@ -12,6 +12,6 @@ class ManageUsers extends ManageRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()->label('Добавить пользователя')];
+        return [\App\Filament\Support\PanelTable::modalCreate(CreateAction::make()->label('Добавить пользователя'), 'viewUser')];
     }
 }

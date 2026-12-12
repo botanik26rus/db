@@ -3,10 +3,10 @@
 namespace App\Filament\Resources\DomainResource\Pages;
 
 use App\Filament\Resources\DomainResource;
-use Filament\Resources\Pages\CreateRecord;
+use App\Filament\Support\CreateInventoryRecord;
 use Illuminate\Database\Eloquent\Model;
 
-class CreateDomain extends CreateRecord
+class CreateDomain extends CreateInventoryRecord
 {
     protected static string $resource = DomainResource::class;
 

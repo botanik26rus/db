@@ -12,6 +12,6 @@ class ListEmailAccounts extends ListRecords
 
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()->label('Добавить почтовый ящик')];
+        return [CreateAction::make()->label('Добавить почтовый ящик')->icon('heroicon-o-plus')];
     }
 }

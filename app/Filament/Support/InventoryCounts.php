@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Filament\Support;
+
+use App\Models\DomainRegistrar;
+use App\Models\User;
+use App\Models\VkAccount;
+use App\Services\Backups\BackupSchema;
+use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Gate;
+
+final class InventoryCounts
+{
+    /** Counts use the portable entity registry, never unrestricted personal queries. */
+    public static function forUser(User $owner): array
+    {
+        $resources = [];
+        foreach (Filament::getPanel('admin')->getResources() as $resource) {
+            $resources[$resource::getModel()] = $resource;
+        }
+        $cards = [];
+        $icons = [
+            'domain_registrars' => 'heroicon-o-building-office',
+            'registrar_accounts' => 'heroicon-o-key',
+            'domains' => 'heroicon-o-globe-alt',
+            'email_accounts' => 'heroicon-o-envelope',
+            'phone_numbers' => 'heroicon-o-device-phone-mobile',
+            'vk_accounts' => 'heroicon-o-user-group',
+            'vps_hosters' => 'heroicon-o-building-office-2',
+            'vps_servers' => 'heroicon-o-server-stack',
+            'vps_server_accounts' => 'heroicon-o-lock-closed',
+        ];
+        foreach (BackupSchema::MODULES as $table => [$model, $label]) {
+            if (! Gate::forUser($owner)->allows('viewAny', $model)) {
+                continue;
+            }
+            $shared = $model === DomainRegistrar::class;
+            $query = $model::query();
+            if (! $shared) {
+                $query->where('user_id', $owner->getKey());
+            }
+            // Normal model scopes apply: deleted VK records are not included in the live count.
+            $resource = $resources[$model] ?? null;
+            $cards[$table] = [
+                'label' => $label,
+                'count' => $query->count(),
+                'scope' => $shared ? 'Общий справочник' : 'Мои записи',
+                'icon' => $icons[$table] ?? 'heroicon-o-circle-stack',
+                'url' => $resource && $resource::hasPage('index') ? $resource::getUrl('index', panel: 'admin') : null,
+            ];
+            if ($model === VkAccount::class) {
+                $cards[$table]['scope'] = 'Мои записи · без корзины';
+                $cards['vk_trash'] = [
+                    'label' => 'Корзина ВКонтакте', 'count' => VkAccount::onlyTrashed()->where('user_id', $owner->getKey())->count(),
+                    'scope' => 'Мои удалённые записи', 'icon' => 'heroicon-o-trash', 'url' => null,
+                ];
+            }
+        }
+        if (Gate::forUser($owner)->allows('viewAny', User::class)) {
+            $resource = $resources[User::class] ?? null;
+            $cards['users'] = [
+                'label' => 'Пользователи', 'count' => User::query()->count(), 'scope' => 'Администрирование',
+                'icon' => 'heroicon-o-users', 'url' => $resource ? $resource::getUrl('index', panel: 'admin') : null,
+            ];
+        }
+        return $cards;
+    }
+
+}

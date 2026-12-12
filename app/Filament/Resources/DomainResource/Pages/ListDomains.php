@@ -18,7 +18,7 @@ class ListDomains extends ListRecords
                     ->options(fn () => \App\Filament\Resources\RegistrarAccountResource::accountOptions())
                     ->helperText('Сначала создайте подключение в разделе «Учётные записи регистраторов».')->searchable()->required()])
                 ->action(fn (array $data) => \App\Filament\Resources\RegistrarAccountResource::importFrom((int) $data['account_id'])),
-            Actions\CreateAction::make()->label('Добавить домен'),
+            Actions\CreateAction::make()->label('Добавить домен')->icon('heroicon-o-plus'),
         ];
     }
 }

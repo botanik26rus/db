@@ -94,7 +94,7 @@ class DomainResource extends Resource
 
     public static function table(Table $table): Table
     {
-        return $table
+        return \App\Filament\Support\PanelTable::apply($table)
             ->columns([
                 Tables\Columns\TextColumn::make('name')
                     ->label('Доменное имя')
