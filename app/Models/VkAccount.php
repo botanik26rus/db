@@ -35,6 +35,13 @@ class VkAccount extends Model
         });
     }
 
+    public function oauthTokens(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(VkAccountToken::class); }
+    public function primaryOauthToken(): ?VkAccountToken
+    {
+        return $this->oauthTokens()->ownedBy($this->user_id)->where('is_primary',true)
+            ->whereHas('application',fn ($q) => $q->ownedBy($this->user_id))->first();
+    }
+    public function monitoringToken(?VkAccountToken $primary): ?string { return $primary ? $primary->access_token : $this->token; }
     // Указываем Laravel, какие поля нужно автоматически превращать в типы PHP
     protected $casts = [
         'check_token' => 'boolean',

@@ -16,7 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trimStrings(except: ['archive_password']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['archive_password']);
+        $exceptions->dontFlash(['archive_password','access_token','refresh_token','client_secret','service_token','code','device_id']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*'),
         );

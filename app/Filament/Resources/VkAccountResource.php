@@ -43,13 +43,13 @@ class VkAccountResource extends Resource
     {
         return $schema->components([
             Section::make('Профиль')->icon('heroicon-o-identification')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->schema([
-                Forms\Components\TextInput::make('vkid')->label('VK ID')->required()->maxLength(255)
+                Forms\Components\TextInput::make('vkid')->label('VK ID')->required()->maxLength(255)->disabled(fn(?VkAccount $record)=>$record?->oauthTokens()->exists()??false)
                     ->rule(fn (?VkAccount $record) => Rule::unique('vk_accounts','vkid')->where('user_id',auth()->id())->ignore($record?->getKey())),
                 Forms\Components\TextInput::make('username')->label('Имя / название')->maxLength(100),
                 Forms\Components\TextInput::make('email')->label('Email')->email()->maxLength(255),
                 Forms\Components\TextInput::make('login')->label('Логин / телефон')->maxLength(255),
                 Forms\Components\TextInput::make('pass')->label('Пароль')->password()->revealable()->maxLength(255),
-                Forms\Components\TextInput::make('token')->label('Токен доступа')->password()->revealable()->required()->maxLength(255),
+                Forms\Components\TextInput::make('token')->label('Старый токен доступа')->password()->revealable()->maxLength(255)->helperText('Токены приложений находятся в разделе «Токены».'),
                 Forms\Components\Textarea::make('desc')->label('Заметка')->rows(2)->maxLength(255)->columnSpanFull(),
             ]),
             Section::make('Мониторинг ВКонтакте')->icon('heroicon-o-chart-bar')->columnSpanFull()->columns(['md'=>2,'xl'=>3])
@@ -192,7 +192,7 @@ class VkAccountResource extends Resource
     public static function getRelations(): array
     {
         return [
-            //
+            \App\Filament\Resources\VkAccountResource\RelationManagers\TokensRelationManager::class,
         ];
     }
 

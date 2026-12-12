@@ -1,0 +1,23 @@
+<?php
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToUser;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class VkApplication extends Model
+{
+    use BelongsToUser;
+    protected $guarded = ['id','user_id'];
+    protected $hidden = ['client_secret','service_token'];
+    protected $casts = ['client_secret'=>'encrypted','service_token'=>'encrypted'];
+    public const MODES = ['classic'=>'Классический OAuth','vkid'=>'VK ID / PKCE'];
+    public const CLASSIC_SCOPES = ['notify','friends','photos','audio','video','stories','pages','status','notes','wall','wallmenu','ads','offline','docs','groups','notifications','stats','email','market','messages','offers','questions','+256'];
+    public const VKID_SCOPES = ['vkid.personal_info','email','phone'];
+    public function tokens(): HasMany { return $this->hasMany(VkAccountToken::class); }
+    public function requestedScope(): string
+    {
+        $parts = preg_split('/[\s,]+/', trim((string)$this->scope), -1, PREG_SPLIT_NO_EMPTY);
+        return implode($this->mode === 'vkid' ? ' ' : ',', array_unique($parts));
+    }
+}

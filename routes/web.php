@@ -11,3 +11,10 @@ Route::middleware(['auth', 'throttle:5,1'])->prefix('admin/personal-backup')->gr
     Route::post('/download', [\App\Http\Controllers\PersonalBackupController::class, 'download'])->name('personal-backup.download');
     Route::post('/restore', [\App\Http\Controllers\PersonalBackupController::class, 'restore'])->name('personal-backup.restore');
 });
+
+Route::middleware(['auth','throttle:20,1'])->prefix('oauth/vk')->group(function () {
+    Route::get('/choose', [\App\Http\Controllers\VkOAuthController::class,'choose'])->name('vk.oauth.choose');
+    Route::post('/start', [\App\Http\Controllers\VkOAuthController::class,'start'])->name('vk.oauth.start');
+    Route::get('/callback', [\App\Http\Controllers\VkOAuthController::class,'callback'])->name('vk.oauth.callback');
+    Route::post('/callback', [\App\Http\Controllers\VkOAuthController::class,'legacy'])->name('vk.oauth.legacy');
+});

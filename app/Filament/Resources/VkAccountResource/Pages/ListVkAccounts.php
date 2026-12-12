@@ -13,6 +13,7 @@ class ListVkAccounts extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Actions\Action::make('oauth')->label('Получить токен ВК')->icon('heroicon-o-key')->url(fn()=>route('vk.oauth.choose')),
             Actions\CreateAction::make()->label('Добавить аккаунт')->icon('heroicon-o-plus'),
         ];
     }

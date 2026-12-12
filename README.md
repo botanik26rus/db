@@ -69,3 +69,9 @@ New third-party passwords and integration secrets use Laravel encryption. Panel 
 ### Фоновый мониторинг / Background monitoring
 
 Проверка токенов ВКонтакте, обновление статистики и получение DNS REG.RU. Инструкция по настройке очередей, cron и systemd: [INSTALL.md](INSTALL.md). / VK token checks, profile statistics and REG.RU DNS snapshots; see [INSTALL.md](INSTALL.md) for queue and scheduler setup.
+
+### Приложения и OAuth ВКонтакте / VK applications and OAuth
+
+В разделе «Социальные сети → Приложения ВКонтакте» можно хранить несколько приложений с отдельными ID, ключами, режимом Classic OAuth или VK ID (PKCE) и собственными разрешениями. Кнопка «Получить токен ВК» открывает выбор приложения, после согласия пользователя создаёт или обновляет запись по VK ID в пределах владельца. Старый токен сохраняется; основной для мониторинга выбирается отдельно. Токены приложений и ключи зашифрованы. Срок действия задаёт ВК; VK ID автоматически обновляется через очередь `vk-tokens`, когда провайдер выдал refresh token. Совместимость с VK API и права зависят от типа приложения. См. INSTALL.md.
+
+Multiple VK applications can be registered independently (classic OAuth or VK ID with PKCE). Authorize the currently signed-in VK account with the chosen app; each account can retain tokens for several apps. New secrets are encrypted, legacy tokens remain unchanged, and the primary monitoring token can be selected explicitly. VK ID refresh is handled by the existing token worker where supported. See INSTALL.md for setup and limitations.

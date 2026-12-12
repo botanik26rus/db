@@ -13,6 +13,7 @@ class CreateVkAccount extends CreateInventoryRecord
 
     protected function handleRecordCreation(array $data): Model
     {
+        $data['token']=$data['token']??'';
         return auth()->user()->vkAccounts()->create($data);
     }
 }

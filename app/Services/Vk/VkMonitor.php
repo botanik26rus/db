@@ -1,7 +1,7 @@
 <?php
 namespace App\Services\Vk;
 
-use App\Models\VkAccount;
+use App\Models\{VkAccount,VkAccountToken,VkApplication};
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
 
@@ -11,6 +11,7 @@ final class VkMonitor
 
     public function check(VkAccount $account): void
     {
+        if ($entry=$account->primaryOauthToken()) { $this->checkEntry($entry); return; }
         $fields = ['token_checked_at'=>now(), 'token_error'=>null];
         if (trim((string)$account->token) === '') {
             $fields += ['token_status'=>'missing','check_token'=>false];
@@ -31,10 +32,12 @@ final class VkMonitor
 
     public function stats(VkAccount $account): void
     {
-        if ($account->token_status !== 'valid' || ! $account->check_token || ! $account->token) return;
+        $entry=$account->primaryOauthToken();
+        $token=$account->monitoringToken($entry);
+        if ($account->token_status !== 'valid' || ! $account->check_token || ! $token) return;
         $fields = ['stats_attempted_at'=>now(), 'stats_error'=>null];
         try {
-            $profile = $this->api->profile($account->token);
+            $profile = $this->api->profile($token,true,$entry?->application?->api_version);
             if (! $this->api->matches($account->vkid, $profile)) throw new VkApiException('account_mismatch');
             $fields['vk_online'] = isset($profile['online']) ? (bool)$profile['online'] : null;
             $fields['vk_last_seen_at'] = isset($profile['last_seen']['time']) && is_numeric($profile['last_seen']['time']) && $profile['last_seen']['time'] > 0 ? Carbon::createFromTimestamp((int)$profile['last_seen']['time']) : null;
@@ -47,7 +50,7 @@ final class VkMonitor
             foreach (['friendsget'=>['friends.get','friends'], 'followers'=>['users.getFollowers','followers']] as $column=>[$method,$counter]) {
                 $count = $column === 'followers' ? ($profile['followers_count'] ?? $profile['counters'][$counter] ?? null) : ($profile['counters'][$counter] ?? null);
                 if (! is_int($count) || $count < 0) {
-                    try { $count = $this->api->call($method,$account->token,['user_id'=>$profile['id'],'count'=>1])['count'] ?? null; }
+                    try { $count = $this->api->call($method,$token,['user_id'=>$profile['id'],'count'=>1],$entry?->application?->api_version)['count'] ?? null; }
                     catch (VkApiException $e) {
                         if ($e->apiCode === 5) throw $e;
                         $errors[]=$column.':'.$e->reason; continue;
@@ -60,18 +63,45 @@ final class VkMonitor
             if ($errors) $fields['stats_error']=substr(implode(';',$errors),0,80);
         } catch (VkApiException $e) {
             $fields['stats_error']=$e->reason;
-            if ($e->apiCode === 5 || $e->reason === 'account_mismatch') {
+            if (($e->apiCode === 5 && (!$entry || $entry->application?->mode !== 'vkid')) || $e->reason === 'account_mismatch') {
                 $fields += ['token_status'=>$e->apiCode === 5 ? 'invalid' : 'mismatch','check_token'=>false,'token_error'=>$e->reason,'token_checked_at'=>now()];
             }
         }
-        $this->saveCurrent($account,$fields, true);
+        $this->saveCurrent($account,$fields, true,$entry);
     }
 
-    private function saveCurrent(VkAccount $previous, array $fields, bool $stats = false): void
+    public function checkEntry(VkAccountToken $entry): void
     {
-        DB::transaction(function () use ($previous,$fields,$stats): void {
+        $account=VkAccount::query()->ownedBy($entry->user_id)->find($entry->vk_account_id);
+        $app=VkApplication::query()->ownedBy($entry->user_id)->find($entry->vk_application_id);
+        if (!$account || !$app) return;
+        $status='missing'; $error=null;
+        if ($entry->access_token) {
+            try {
+                if ($entry->expires_at?->isPast()) throw new VkApiException('oauth_expired');
+                $profile=$app->mode==='vkid' ? app(VkOAuth::class)->userInfo($app,$entry->access_token) : $this->api->profile($entry->access_token,false,$app->api_version);
+                $status=$this->api->matches($account->vkid,$profile) ? 'valid' : 'mismatch';
+            } catch (VkApiException $e) {
+                $error=$e->reason;
+                $status=($e->apiCode===5 || in_array($error,['oauth_invalid_token','oauth_invalid_grant','oauth_expired'],true))?'invalid':'error';
+            }
+        }
+        DB::transaction(function () use ($entry,$account,$status,$error) {
+            $current=VkAccount::query()->ownedBy($account->user_id)->lockForUpdate()->find($account->id);
+            $token=VkAccountToken::query()->ownedBy($entry->user_id)->lockForUpdate()->find($entry->id);
+            if (!$current || !$token || $current->vkid!==$account->vkid || $token->getRawOriginal('access_token')!==$entry->getRawOriginal('access_token')) return;
+            $token->forceFill(['status'=>$status,'checked_at'=>now(),'check_error'=>$error])->save();
+            if ($token->is_primary) $current->forceFill(['token_status'=>$status,'token_checked_at'=>now(),'token_error'=>$error,'check_token'=>$status==='valid'])->save();
+        });
+    }
+
+    private function saveCurrent(VkAccount $previous, array $fields, bool $stats = false, ?VkAccountToken $entry = null): void
+    {
+        DB::transaction(function () use ($previous,$fields,$stats,$entry): void {
             $current = VkAccount::query()->ownedBy($previous->user_id)->lockForUpdate()->find($previous->id);
             if (! $current || $current->getRawOriginal('token') !== $previous->getRawOriginal('token') || $current->vkid !== $previous->vkid || ($stats && $current->token_status !== 'valid')) return;
+            $active=$current->primaryOauthToken();
+            if ($active?->id !== $entry?->id || ($active && $active->getRawOriginal('access_token')!==$entry->getRawOriginal('access_token'))) return;
             $current->forceFill($fields)->save();
         }, 3);
     }

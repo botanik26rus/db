@@ -83,6 +83,9 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasMany(Domain::class);
     }
 
+    public function vkApplications(): HasMany { return $this->hasMany(VkApplication::class); }
+    public function vkAccountTokens(): HasMany { return $this->hasMany(VkAccountToken::class); }
+
     public function vkAccounts(): HasMany
     {
         return $this->hasMany(VkAccount::class);

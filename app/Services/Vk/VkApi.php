@@ -6,12 +6,12 @@ use Illuminate\Http\Client\ConnectionException;
 
 final class VkApi
 {
-    public function call(string $method, #[\SensitiveParameter] string $token, array $params = []): array
+    public function call(string $method, #[\SensitiveParameter] string $token, array $params = [], ?string $version = null): array
     {
         try {
             $response = Http::asForm()->acceptJson()->connectTimeout(4)->timeout(10)
                 ->withOptions(['allow_redirects' => false])
-                ->post('https://api.vk.com/method/'.$method, $params + ['access_token'=>$token,'v'=>config('vk_monitor.api_version')]);
+                ->post('https://api.vk.com/method/'.$method, $params + ['access_token'=>$token,'v'=>$version ?? config('vk_monitor.api_version')]);
         } catch (ConnectionException) {
             throw new VkApiException('network');
         }
@@ -24,10 +24,10 @@ final class VkApi
         if (! is_array($body['response'] ?? null)) throw new VkApiException('unexpected_response');
         return $body['response'];
     }
-    public function profile(#[\SensitiveParameter] string $token, bool $stats = true): array
+    public function profile(#[\SensitiveParameter] string $token, bool $stats = true, ?string $version = null): array
     {
         // No user_ids: verify that this is a user token for the account itself.
-        $result = $this->call('users.get', $token, ['fields'=>$stats ? 'screen_name,photo_200,online,last_seen,followers_count,counters' : 'screen_name']);
+        $result = $this->call('users.get', $token, ['fields'=>$stats ? 'screen_name,photo_200,online,last_seen,followers_count,counters' : 'screen_name'], $version);
         $profile = $result[0] ?? null;
         if (! is_array($profile) || ! isset($profile['id']) || ! ctype_digit((string)$profile['id'])) throw new VkApiException('unexpected_profile');
         return $profile;

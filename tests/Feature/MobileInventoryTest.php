@@ -228,7 +228,7 @@ class MobileInventoryTest extends TestCase
         foreach ([1,2] as $version) {
             $legacy = app(PersonalBackup::class)->snapshot($legacyOwner,false);
             $legacy['version'] = $version;
-            foreach ([...BackupSchema::WEBSITE_TABLES, ...BackupSchema::MOBILE_TABLES,...($version===1 ? BackupSchema::VPS_TABLES : [])] as $table) unset($legacy['tables'][$table]);
+            foreach ([...BackupSchema::OAUTH_TABLES, ...BackupSchema::WEBSITE_TABLES, ...BackupSchema::MOBILE_TABLES,...($version===1 ? BackupSchema::VPS_TABLES : [])] as $table) unset($legacy['tables'][$table]);
             foreach (array_keys(BackupSchema::MOBILE_NUMBER_DEFAULTS) as $field) unset($legacy['tables']['phone_numbers'][0][$field]);
             $newOwner = User::factory()->create();
             foreach (BackupSchema::MONITOR_DEFAULTS as $table=>$defaults) { foreach ($legacy['tables'][$table] as &$row) { $row = array_diff_key($row,$defaults); } unset($row); }
