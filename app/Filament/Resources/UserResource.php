@@ -25,9 +25,13 @@ class UserResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('name')->label('Имя')->required()->maxLength(255),
-            TextInput::make('email')->label('Email')->email()->required()->maxLength(255)->unique(),
-            TextInput::make('password')->label('Пароль')->password()->required()->minLength(12)->maxLength(72),
+            \Filament\Schemas\Components\Section::make('Учётная запись')
+                ->description('Данные для входа в панель.')
+                ->icon('heroicon-o-user')->columnSpanFull()->columns(['md' => 2])->schema([
+                    TextInput::make('name')->label('Имя')->required()->maxLength(255),
+                    TextInput::make('email')->label('Email')->email()->required()->maxLength(255)->unique(),
+                    TextInput::make('password')->label('Пароль')->password()->required()->minLength(12)->maxLength(72),
+                ]),
         ]);
     }
 

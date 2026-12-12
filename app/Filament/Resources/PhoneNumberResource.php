@@ -34,25 +34,29 @@ class PhoneNumberResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('number')->label('Номер телефона')->inputMode('tel')->required()->maxLength(64)
-                ->placeholder('+7 900 123-45-67')
-                ->helperText('Введите номер с кодом страны и знаком +. Пробелы, скобки и дефисы допустимы.')
-                ->rule(fn (?PhoneNumber $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
-                    $number = is_string($value) ? Number::normalize($value) : null;
-                    if ($number === null) {
-                        $fail('Введите корректный номер в международном формате.');
-                        return;
-                    }
-                    $query = self::getEloquentQuery()->where('number', $number);
-                    if ($record !== null) {
-                        $query->where('id', '!=', $record->getKey());
-                    }
-                    if ($query->exists()) {
-                        $fail('Этот номер уже добавлен.');
-                    }
-                }),
-            TextInput::make('operator')->label('Оператор')->placeholder('МТС')->maxLength(255),
-        ])->columns(2);
+            \Filament\Schemas\Components\Section::make('Контактный номер')
+                ->description('Номер в международном формате и оператор связи.')
+                ->icon('heroicon-o-device-phone-mobile')->columnSpanFull()->columns(['md' => 2])->schema([
+                    TextInput::make('number')->label('Номер телефона')->inputMode('tel')->required()->maxLength(64)
+                        ->placeholder('+7 900 123-45-67')
+                        ->helperText('Введите номер с кодом страны и знаком +. Пробелы, скобки и дефисы допустимы.')
+                        ->rule(fn (?PhoneNumber $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                            $number = is_string($value) ? Number::normalize($value) : null;
+                            if ($number === null) {
+                                $fail('Введите корректный номер в международном формате.');
+                                return;
+                            }
+                            $query = self::getEloquentQuery()->where('number', $number);
+                            if ($record !== null) {
+                                $query->where('id', '!=', $record->getKey());
+                            }
+                            if ($query->exists()) {
+                                $fail('Этот номер уже добавлен.');
+                            }
+                        }),
+                    TextInput::make('operator')->label('Оператор')->placeholder('МТС')->maxLength(255),
+                ]),
+        ]);
     }
 
     public static function table(Table $table): Table

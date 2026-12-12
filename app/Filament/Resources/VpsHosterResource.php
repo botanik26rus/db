@@ -33,13 +33,13 @@ class VpsHosterResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Хостер')->columns(2)->columnSpanFull()->schema([
+            Section::make('Хостер')->icon('heroicon-o-building-office-2')->columns(['md' => 2])->columnSpanFull()->schema([
                 TextInput::make('name')->label('Название / учётная запись')->required()->maxLength(255)
                     ->helperText('Например: Hetzner — основной. Для другого аккаунта того же хостера создайте отдельную запись.')
                     ->rule(fn (?VpsHoster $record) => Rule::unique('vps_hosters', 'name')->where('user_id', auth()->id())->ignore($record?->id)),
                 TextInput::make('website')->label('Сайт или адрес панели')->url()->rule('regex:/\Ahttps?:\/\//i')->maxLength(2048),
             ]),
-            Section::make('Вход в панель хостера')->description('Доступы к личному кабинету, не к самому серверу.')->columns(2)->columnSpanFull()->schema([
+            Section::make('Вход в панель хостера')->icon('heroicon-o-key')->description('Доступы к личному кабинету, не к самому серверу.')->columns(['md' => 2])->columnSpanFull()->schema([
                 Select::make('email_account_id')->label('E-mail для входа')->placeholder('Не выбран')
                     ->relationship('emailAccount', 'login', fn (Builder $query) => $query->ownedBy(auth()->id())->orderBy('login'))
                     ->searchable()->preload()->rule(fn () => Rule::exists('email_accounts', 'id')->where('user_id', auth()->id())),

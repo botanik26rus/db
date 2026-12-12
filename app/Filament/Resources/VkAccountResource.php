@@ -40,7 +40,7 @@ class VkAccountResource extends Resource
         return $schema
             ->components([
                 // Секция основных данных
-                Section::make('Основная информация')
+                Section::make('Основная информация')->icon('heroicon-o-identification')
                     ->columnSpanFull()
                     ->schema([
                         Forms\Components\TextInput::make('vkid')
@@ -69,10 +69,10 @@ class VkAccountResource extends Resource
                             ->label('Токен доступа')
                             ->required()
                             ->maxLength(255),
-                    ])->columns(2),
+                    ])->columns(['md' => 2]),
 
                 // Секция статистики и статусов
-                Section::make('Статистика и Статусы')
+                Section::make('Статистика и Статусы')->icon('heroicon-o-chart-bar')
                     ->columnSpanFull()
                     ->schema([
                         Forms\Components\TextInput::make('followers')
@@ -100,10 +100,10 @@ class VkAccountResource extends Resource
                         Forms\Components\Toggle::make('eros_rew')
                             ->label('Eros Reward')
                             ->inline(false),
-                    ])->columns(3),
+                    ])->columns(['md' => 2, 'xl' => 3]),
 
                 // Секция медиа и описания
-                Section::make('Дополнительно')
+                Section::make('Дополнительно')->icon('heroicon-o-document-text')
                     ->columnSpanFull()
                     ->schema([
                         Forms\Components\Textarea::make('desc')

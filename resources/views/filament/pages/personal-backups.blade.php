@@ -1,41 +1,4 @@
 <x-filament-panels::page>
-    <style>
-        .pb-layout { display:grid; gap:1.5rem; }
-        .pb-hero { display:flex; align-items:center; gap:1rem; padding:1.25rem 1.5rem; border:1px solid #d1d5db; border-radius:1rem; background:linear-gradient(125deg,#f9fafb,#fff); }
-        .pb-hero-icon { display:grid; place-items:center; flex:none; width:3rem; height:3rem; border-radius:.85rem; background:#fef3c7; color:#92400e; }
-        .pb-hero-icon svg,.pb-format-icon svg { width:1.5rem; height:1.5rem; }
-        .pb-hero h2 { font-size:1.125rem; font-weight:650; }
-        .pb-muted { color:#6b7280; font-size:.875rem; line-height:1.55; }
-        .pb-form { display:grid; gap:1.25rem; }
-        .pb-formats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.85rem; }
-        .pb-choice { position:relative; cursor:pointer; display:flex; flex-direction:column; gap:.65rem; min-width:0; border:1px solid #d1d5db; border-radius:.85rem; padding:1rem; transition:border-color .15s,background .15s; }
-        .pb-choice:has(input:checked) { border-color:#d97706; box-shadow:0 0 0 1px #d97706; background:#fffbeb; }
-        .pb-choice:focus-within { outline:2px solid #d97706; outline-offset:2px; }
-        .pb-choice input { position:absolute; top:1rem; right:1rem; accent-color:#b45309; }
-        .pb-format-icon { width:2.4rem; height:2.4rem; border-radius:.65rem; display:grid; place-items:center; background:#f3f4f6; color:#374151; }
-        .pb-format-icon.excel { background:#dcfce7; color:#166534; }
-        .pb-format-icon.archive { background:#fef3c7; color:#92400e; }
-        .pb-title { font-weight:650; font-size:.95rem; }
-        .pb-label { display:block; font-size:.875rem; font-weight:600; margin-bottom:.45rem; }
-        .pb-options { display:grid; gap:.85rem; padding:1rem; border:1px solid #e5e7eb; border-radius:.75rem; background:#f9fafb; }
-        .pb-notice { display:flex; align-items:flex-start; gap:.65rem; border:1px solid #fcd34d; background:#fffbeb; color:#92400e; padding:.85rem 1rem; border-radius:.75rem; font-size:.875rem; line-height:1.55; }
-        .pb-notice svg { width:1.25rem; height:1.25rem; flex:none; margin-top:.15rem; }
-        .pb-check { display:flex; align-items:flex-start; gap:.65rem; font-size:.875rem; line-height:1.5; }
-        .pb-check input { flex:none; margin-top:.2rem; accent-color:#b45309; }
-        .pb-footer { display:flex; flex-wrap:wrap; align-items:center; gap:1rem; padding-top:.9rem; border-top:1px solid #e5e7eb; }
-        .pb-footer p { flex:1; min-width:12rem; }
-        .pb-file { border:1px dashed #9ca3af; border-radius:.75rem; padding:1rem; }
-        .pb-file input { display:block; width:100%; font-size:.875rem; }
-        .pb-file input::file-selector-button { border:0; border-radius:.4rem; background:#e5e7eb; color:#111827; padding:.45rem .7rem; margin-right:.75rem; cursor:pointer; }
-        .dark .pb-hero { background:#18181b; border-color:#3f3f46; }
-        .dark .pb-muted { color:#a1a1aa; }
-        .dark .pb-choice { border-color:#3f3f46; }
-        .dark .pb-choice:has(input:checked) { background:#422c16; border-color:#f59e0b; }
-        .dark .pb-options { background:#18181b; border-color:#3f3f46; }
-        .dark .pb-notice { background:#422c16; border-color:#92400e; color:#fde68a; }
-        .dark .pb-footer { border-color:#3f3f46; }
-        @media(max-width:700px) { .pb-formats { grid-template-columns:1fr; } .pb-hero { padding:1rem; } .pb-footer { align-items:stretch; } }
-    </style>
     <div class="pb-layout">
         <div class="pb-hero">
             <div class="pb-hero-icon"><x-filament::icon icon="heroicon-o-circle-stack" /></div>
@@ -63,7 +26,7 @@
                     <p class="pb-muted">Если задан пароль (12–128 байт), архив шифруется AES-256 и включает все секреты. Без пароля создаётся обычный ZIP.</p>
                     <div x-show="!hasPassword">
                         <label class="pb-check"><input type="checkbox" name="include_plain_secrets" value="yes" x-bind:disabled="format !== 'zip' || hasPassword"><span><strong>Включить пароли и токены в ZIP без шифрования</strong><br><span class="pb-muted">По умолчанию выключено. Включайте только для хранения на доверенном устройстве.</span></span></label>
-                        <div class="pb-notice" style="margin-top:.75rem"><x-filament::icon icon="heroicon-o-exclamation-triangle" /><span>Незашифрованный ZIP может открыть любой, кто получит файл. Если включены секреты, они будут доступны в открытом виде.</span></div>
+                        <div class="pb-notice pb-notice-spaced"><x-filament::icon icon="heroicon-o-exclamation-triangle" /><span>Незашифрованный ZIP может открыть любой, кто получит файл. Если включены секреты, они будут доступны в открытом виде.</span></div>
                     </div>
                 </div>
                 <div class="pb-footer"><x-filament::button type="submit" icon="heroicon-o-arrow-down-tray">Скачать копию</x-filament::button><p class="pb-muted">Файл скачивается напрямую. Храните резервные копии вне сервера. Внешние аватары сохраняются как ссылки.</p></div>

@@ -14,6 +14,7 @@ final class PanelTable
     public static function apply(Table $table): Table
     {
         return $table
+            ->stackedOnMobile()
             ->recordUrl(fn (): ?string => null)
             ->recordAction(fn (): ?string => null)
             ->recordActionsPosition(RecordActionsPosition::BeforeColumns)

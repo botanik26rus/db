@@ -53,13 +53,17 @@ class RegistrarAccountResource extends Resource
             }
         }
         return $schema->components([
-            Select::make('domain_registrar_id')->label('Регистратор')
-                ->options(fn () => DomainRegistrar::query()->whereIn('api_driver', array_keys(RegistrarDrivers::options()))->orderBy('name')->pluck('name', 'id')->all())
-                ->searchable()->live()->required()->disabled(fn (?RegistrarAccount $record): bool => $record !== null),
-            TextInput::make('label')->label('Название подключения')->placeholder('Мой аккаунт')->required()->maxLength(255)
-                ->rule(fn (Get $get, ?RegistrarAccount $record) => Rule::unique('registrar_accounts', 'label')->where('user_id', auth()->id())->where('domain_registrar_id', $record?->domain_registrar_id ?? $get('domain_registrar_id'))->ignore($record?->id)),
-            ...$fields,
-        ])->columns(2);
+            \Filament\Schemas\Components\Section::make('Подключение регистратора')
+                ->description('Выберите регистратора и настройте личный API-доступ.')
+                ->icon('heroicon-o-key')->columnSpanFull()->columns(['md' => 2])->schema([
+                    Select::make('domain_registrar_id')->label('Регистратор')
+                        ->options(fn () => DomainRegistrar::query()->whereIn('api_driver', array_keys(RegistrarDrivers::options()))->orderBy('name')->pluck('name', 'id')->all())
+                        ->searchable()->live()->required()->disabled(fn (?RegistrarAccount $record): bool => $record !== null),
+                    TextInput::make('label')->label('Название подключения')->placeholder('Мой аккаунт')->required()->maxLength(255)
+                        ->rule(fn (Get $get, ?RegistrarAccount $record) => Rule::unique('registrar_accounts', 'label')->where('user_id', auth()->id())->where('domain_registrar_id', $record?->domain_registrar_id ?? $get('domain_registrar_id'))->ignore($record?->id)),
+                    ...$fields,
+                ]),
+        ]);
     }
 
     private static function driverFor(Get $get, ?RegistrarAccount $record): ?string

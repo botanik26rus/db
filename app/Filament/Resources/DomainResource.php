@@ -54,29 +54,32 @@ class DomainResource extends Resource
         }
 
         return $schema->components([
-            Forms\Components\TextInput::make('name')
-                ->label('Доменное имя')
-                ->placeholder('example.ru')
-                ->helperText('Без https:// и пути. Поддерживаются кириллические домены.')
-                ->required()
-                ->maxLength(253)
-                ->formatStateUsing(fn (?string $state): ?string => DomainName::display($state))
-                ->rule(fn (?Domain $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
-                    $name = is_string($value) ? DomainName::normalize($value) : null;
-                    if ($name === null) {
-                        $fail('Введите корректное доменное имя.');
-                        return;
-                    }
-                    $query = Domain::query()->ownedBy(auth()->id())->where('name', $name);
-                    if ($record !== null) {
-                        $query->where('id', '!=', $record->getKey());
-                    }
-                    if ($query->exists()) {
-                        $fail('Такой домен уже добавлен.');
-                    }
-                }),
-            $registrar,
-            Section::make('Данные регистратора (API)')->columnSpanFull()->columns(3)
+            Section::make('Доменное имя')->description('Основные данные и связь с регистратором.')
+                ->icon('heroicon-o-globe-alt')->columnSpanFull()->columns(['md' => 2])->schema([
+                    Forms\Components\TextInput::make('name')
+                        ->label('Доменное имя')
+                        ->placeholder('example.ru')
+                        ->helperText('Без https:// и пути. Поддерживаются кириллические домены.')
+                        ->required()
+                        ->maxLength(253)
+                        ->formatStateUsing(fn (?string $state): ?string => DomainName::display($state))
+                        ->rule(fn (?Domain $record): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record): void {
+                            $name = is_string($value) ? DomainName::normalize($value) : null;
+                            if ($name === null) {
+                                $fail('Введите корректное доменное имя.');
+                                return;
+                            }
+                            $query = Domain::query()->ownedBy(auth()->id())->where('name', $name);
+                            if ($record !== null) {
+                                $query->where('id', '!=', $record->getKey());
+                            }
+                            if ($query->exists()) {
+                                $fail('Такой домен уже добавлен.');
+                            }
+                        }),
+                    $registrar,
+                ]),
+            Section::make('Данные регистратора (API)')->icon('heroicon-o-cloud')->columnSpanFull()->columns(['md' => 2, 'xl' => 3])
                 ->visible(fn (?Domain $record): bool => $record !== null && $record->api_synced_at !== null)
                 ->schema([
                     TextEntry::make('registrarAccount.label')->state(fn (?Domain $record) => $record?->registrarAccount?->label)->label('API-подключение'),
@@ -89,7 +92,7 @@ class DomainResource extends Resource
                     TextEntry::make('external_uplink_id')->state(fn (?Domain $record) => $record?->external_uplink_id)->label('ID родительской услуги'),
                     TextEntry::make('api_synced_at')->state(fn (?Domain $record) => $record?->api_synced_at)->label('Обновлено из API')->dateTime('d.m.Y H:i'),
                 ]),
-        ])->columns(2);
+        ]);
     }
 
     public static function table(Table $table): Table

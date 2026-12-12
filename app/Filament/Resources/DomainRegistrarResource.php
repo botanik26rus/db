@@ -47,7 +47,10 @@ class DomainRegistrarResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        return $schema->components(static::fields());
+        return $schema->components([
+            \Filament\Schemas\Components\Section::make('Сведения о регистраторе')
+                ->icon('heroicon-o-building-office')->columnSpanFull()->schema(static::fields()),
+        ]);
     }
 
     public static function table(Table $table): Table

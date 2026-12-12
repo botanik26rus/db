@@ -35,14 +35,18 @@ class EmailAccountResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            TextInput::make('login')->label('E-mail (логин)')->email()->required()->maxLength(254)
-                ->rule(fn (?EmailAccount $record) => Rule::unique('email_accounts', 'login')->where('user_id', auth()->id())->ignore($record?->id)),
-            TextInput::make('password')->label('Пароль')->password()->revealable()->maxLength(4096)
-                ->autocomplete('new-password')
-                ->required(fn (string $operation): bool => $operation === 'create')
-                ->saved(fn (?string $state): bool => $state !== null && $state !== '')
-                ->helperText('Хранится в зашифрованном виде. При редактировании оставьте пустым, чтобы сохранить прежний пароль.'),
-        ])->columns(2);
+            \Filament\Schemas\Components\Section::make('Доступ к почте')
+                ->description('Укажите адрес и пароль почтового ящика.')
+                ->icon('heroicon-o-envelope')->columnSpanFull()->columns(['md' => 2])->schema([
+                    TextInput::make('login')->label('E-mail (логин)')->email()->required()->maxLength(254)
+                        ->rule(fn (?EmailAccount $record) => Rule::unique('email_accounts', 'login')->where('user_id', auth()->id())->ignore($record?->id)),
+                    TextInput::make('password')->label('Пароль')->password()->revealable()->maxLength(4096)
+                        ->autocomplete('new-password')
+                        ->required(fn (string $operation): bool => $operation === 'create')
+                        ->saved(fn (?string $state): bool => $state !== null && $state !== '')
+                        ->helperText('Хранится в зашифрованном виде. При редактировании оставьте пустым, чтобы сохранить прежний пароль.'),
+                ]),
+        ]);
     }
 
     public static function table(Table $table): Table

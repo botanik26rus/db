@@ -56,6 +56,7 @@ class PanelUiTest extends TestCase
         $this->actingAs($owner);
         $domain = $owner->domains()->create(['name' => 'own.test', 'domain_registrar_id' => DomainRegistrar::firstOrFail()->id]);
         $table = Livewire::test(ListDomains::class)->instance()->getTable();
+        $this->assertTrue($table->isStackedOnMobile());
         $this->assertSame(RecordActionsPosition::BeforeColumns, $table->getRecordActionsPosition());
         $this->assertSame('start', $table->getRecordActionsAlignment());
         $this->assertNull($table->getRecordUrl($domain));

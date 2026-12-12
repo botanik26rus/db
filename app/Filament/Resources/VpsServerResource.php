@@ -35,7 +35,7 @@ class VpsServerResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Сервер')->columns(2)->columnSpanFull()->schema([
+            Section::make('Сервер')->icon('heroicon-o-server-stack')->columns(['md' => 2])->columnSpanFull()->schema([
                 Select::make('vps_hoster_id')->label('Хостер')->required()
                     ->relationship('hoster', 'name', fn (Builder $query) => $query->ownedBy(auth()->id())->orderBy('name'))
                     ->searchable()->preload()->rule(fn () => Rule::exists('vps_hosters', 'id')->where('user_id', auth()->id()))
@@ -51,12 +51,12 @@ class VpsServerResource extends Resource
                         try { VpsServer::normalizeIps($value); } catch (ValidationException) { $fail('Введите корректные IPv4 или IPv6.'); }
                     }),
             ]),
-            Section::make('Аренда и оплата')->description('Следующая оплата: календарный месяц от последней оплаты.')->columns(3)->columnSpanFull()->schema([
+            Section::make('Аренда и оплата')->icon('heroicon-o-calendar-days')->description('Следующая оплата: календарный месяц от последней оплаты.')->columns(['md' => 2, 'xl' => 3])->columnSpanFull()->schema([
                 TextInput::make('monthly_cost')->label('Стоимость за месяц')->numeric()->minValue(0)->maxValue(9999999999.99)->step(0.01)->rule('decimal:0,2'),
                 TextInput::make('currency')->label('Валюта')->default('RUB')->required()->length(3)->rule('regex:/\A[A-Z]{3}\z/'),
                 DatePicker::make('last_paid_on')->label('Последняя оплата')->displayFormat('d.m.Y')->native(false)->maxDate(today()),
             ]),
-            Section::make('Примечания')->columnSpanFull()->schema([
+            Section::make('Примечания')->icon('heroicon-o-document-text')->columnSpanFull()->schema([
                 Textarea::make('notes')->label('Примечание')->rows(4)->maxLength(16000),
             ]),
         ]);
