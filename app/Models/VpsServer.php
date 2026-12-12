@@ -35,6 +35,7 @@ class VpsServer extends Model
             if (($server->exists && $server->isDirty('user_id')) || ! VpsHoster::query()->ownedBy($server->user_id)->whereKey($server->vps_hoster_id)->exists()) {
                 throw ValidationException::withMessages(['vps_hoster_id' => 'Выберите собственного хостера.']);
             }
+            if ($server->exists && $server->isDirty('vps_hoster_id') && $server->websites()->exists()) throw ValidationException::withMessages(['vps_hoster_id'=>'Сначала отвяжите сайты от сервера.']);
             $server->ip_addresses = self::normalizeIps($server->ip_addresses);
             if (! preg_match('/^[A-Z]{3}$/D', $server->currency ?? 'RUB')) {
                 throw ValidationException::withMessages(['currency' => 'Укажите трёхбуквенный код валюты.']);
@@ -65,4 +66,5 @@ class VpsServer extends Model
             default => 'Через '.$days.' дн.',
         };
     }
+    public function websites(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(Website::class, 'vps_server_id'); }
 }

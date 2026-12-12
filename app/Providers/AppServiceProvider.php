@@ -37,6 +37,10 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(\App\Models\Person::class, \App\Policies\PersonPolicy::class);
         Gate::policy(\App\Models\MobileDevice::class, \App\Policies\MobileDevicePolicy::class);
         Gate::policy(\App\Models\MobileDeviceSlot::class, \App\Policies\MobileDeviceSlotPolicy::class);
+        Gate::policy(\App\Models\Website::class, \App\Policies\WebsitePolicy::class);
+        Gate::policy(\App\Models\WebsiteAccount::class, \App\Policies\WebsiteAccountPolicy::class);
+        Gate::policy(\App\Models\WebsiteDatabase::class, \App\Policies\WebsiteDatabasePolicy::class);
+        Gate::policy(\App\Models\CmsPlatform::class, \App\Policies\CmsPlatformPolicy::class);
         Gate::policy(Domain::class, DomainPolicy::class);
         Gate::policy(VkAccount::class, VkAccountPolicy::class);
         Gate::policy(DomainRegistrar::class, DomainRegistrarPolicy::class);

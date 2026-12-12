@@ -60,4 +60,5 @@ class Domain extends Model
     {
         return $this->belongsTo(DomainRegistrar::class, 'domain_registrar_id');
     }
+    public function websites(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(Website::class, 'domain_id'); }
 }

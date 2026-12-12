@@ -154,6 +154,8 @@ class DomainResource extends Resource
             });
     }
 
+    public static function getRelations(): array { return [\App\Filament\Resources\WebsiteResource\RelationManagers\RelatedWebsitesRelationManager::class]; }
+
     public static function getPages(): array
     {
         return [

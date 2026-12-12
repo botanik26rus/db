@@ -45,6 +45,14 @@ final class BackupRestore
                                 continue;
                             }
                             if (! $user->isSuperAdmin()) throw new RuntimeException('Missing shared registrar');
+                        } elseif ($table === 'cms_platforms') {
+                            $existing = \App\Models\CmsPlatform::query()->where('name', $row['name'])->first();
+                            if ($existing) {
+                                if ($existing->category !== $row['category']) throw new RuntimeException('CMS category conflict');
+                                $map[$table][$old] = $existing->id;
+                                continue;
+                            }
+                            if (! $user->isSuperAdmin()) throw new RuntimeException('Missing shared CMS');
                         } else {
                             $row['user_id'] = $user->id;
                         }
@@ -52,7 +60,7 @@ final class BackupRestore
                             $row['credentials'] = $row['credentials'] ?? [];
                         } elseif ($table === 'email_accounts') {
                             $row['password'] = $row['password'] ?? '';
-                        } elseif (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers'], true)) {
+                        } elseif (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true)) {
                             $row['password'] = $row['password'] ?? null;
                         } elseif ($table === 'vk_accounts') {
                             if (! $data['secrets']) {
@@ -89,24 +97,26 @@ final class BackupRestore
         }
     }
 
-    // v1 predates VPS, v2 predates mobile inventory. Keep exact old schemas.
+    // v1 predates VPS, v2 predates mobile inventory, v3 predates websites.
     private function upgrade(#[\SensitiveParameter] array $data): array
     {
         $version = $data['version'] ?? null;
-        if (! in_array($version, [1, 2], true)) return $data;
-        $added = [...BackupSchema::MOBILE_TABLES, ...($version === 1 ? BackupSchema::VPS_TABLES : [])];
+        if (! in_array($version, [1, 2, 3], true)) return $data;
+        $added = [...BackupSchema::WEBSITE_TABLES, ...($version < 3 ? BackupSchema::MOBILE_TABLES : []), ...($version === 1 ? BackupSchema::VPS_TABLES : [])];
         $legacy = array_diff_key(BackupSchema::MODULES, array_flip($added));
         if (! is_bool($data['secrets'] ?? null) || ! is_array($data['tables'] ?? null) || array_diff_key($legacy, $data['tables']) || array_diff_key($data['tables'], $legacy)
             || ! is_array($data['tables']['phone_numbers']) || ! array_is_list($data['tables']['phone_numbers'])) {
             throw new RuntimeException('Unsupported backup format');
         }
-        $oldFields = array_flip(['id','number','operator','created_at','updated_at']);
-        foreach ($data['tables']['phone_numbers'] as &$row) {
-            if (! is_array($row) || array_diff_key($oldFields, $row) || array_diff_key($row, $oldFields)) throw new RuntimeException('Invalid backup row');
-            $row += BackupSchema::MOBILE_NUMBER_DEFAULTS;
-            if ($data['secrets']) $row['password'] = null;
+        if ($version < 3) {
+            $oldFields = array_flip(['id','number','operator','created_at','updated_at']);
+            foreach ($data['tables']['phone_numbers'] as &$row) {
+                if (! is_array($row) || array_diff_key($oldFields, $row) || array_diff_key($row, $oldFields)) throw new RuntimeException('Invalid backup row');
+                $row += BackupSchema::MOBILE_NUMBER_DEFAULTS;
+                if ($data['secrets']) $row['password'] = null;
+            }
+            unset($row);
         }
-        unset($row);
         foreach ($added as $table) $data['tables'][$table] = [];
         $data['version'] = BackupSchema::VERSION;
         return $data;
@@ -138,13 +148,13 @@ final class BackupRestore
                 }
                 if ($table === 'domain_registrars' && $row['api_driver'] !== null && ! array_key_exists($row['api_driver'], RegistrarDrivers::options())) throw new RuntimeException('Unsupported driver');
                 foreach (match ($table) {
-                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], default=>[],
+                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
                 } as $field) {
                     if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
                 }
                 if ($table === 'phone_numbers' && (! array_key_exists($row['type'], \App\Models\PhoneNumber::TYPES) || ($row['number'] !== null && ! is_string($row['number'])))) throw new RuntimeException('Invalid SIM record');
                 if ($table === 'email_accounts' && $data['secrets'] && ! is_string($row['password'])) throw new RuntimeException('Invalid password');
-                if (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers'], true) && $data['secrets'] && $row['password'] !== null && (! is_string($row['password']) || strlen($row['password']) > 16384)) throw new RuntimeException('Invalid password');
+                if (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true) && $data['secrets'] && $row['password'] !== null && (! is_string($row['password']) || strlen($row['password']) > 16384)) throw new RuntimeException('Invalid password');
                 if ($table === 'vk_accounts' && $data['secrets'] && ! is_string($row['token'])) throw new RuntimeException('Invalid token');
             }
         }

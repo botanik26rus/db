@@ -23,7 +23,7 @@ class VpsServerResource extends Resource
 {
     protected static ?string $model = VpsServer::class;
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-server-stack';
-    protected static string | UnitEnum | null $navigationGroup = 'VPS';
+    protected static string | UnitEnum | null $navigationGroup = 'Веб-инфраструктура';
     protected static ?string $navigationLabel = 'VPS-серверы';
     protected static ?string $modelLabel = 'VPS-сервер';
     protected static ?string $pluralModelLabel = 'VPS-серверы';
@@ -39,7 +39,7 @@ class VpsServerResource extends Resource
                 Select::make('vps_hoster_id')->label('Хостер')->required()
                     ->relationship('hoster', 'name', fn (Builder $query) => $query->ownedBy(auth()->id())->orderBy('name'))
                     ->searchable()->preload()->rule(fn () => Rule::exists('vps_hosters', 'id')->where('user_id', auth()->id()))
-                    ->helperText('Сначала добавьте хостера в разделе VPS-хостеры.'),
+                    ->helperText('Сначала добавьте хостера в разделе «Хостеры».'),
                 TextInput::make('name')->label('Название сервера')->required()->maxLength(255)
                     ->rule(fn (?VpsServer $record, \Filament\Schemas\Components\Utilities\Get $get) => Rule::unique('vps_servers', 'name')->where('user_id', auth()->id())->where('vps_hoster_id', $get('vps_hoster_id'))->ignore($record?->id)),
                 TextInput::make('country')->label('Страна')->maxLength(255),
@@ -84,7 +84,7 @@ class VpsServerResource extends Resource
         ]);
     }
 
-    public static function getRelations(): array { return [AccountsRelationManager::class]; }
+    public static function getRelations(): array { return [AccountsRelationManager::class, \App\Filament\Resources\WebsiteResource\RelationManagers\RelatedWebsitesRelationManager::class]; }
     public static function getPages(): array
     {
         return ['index'=>Pages\ListVpsServers::route('/'), 'create'=>Pages\CreateVpsServer::route('/create'), 'edit'=>Pages\EditVpsServer::route('/{record}/edit')];

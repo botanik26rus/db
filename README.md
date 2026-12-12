@@ -15,7 +15,8 @@
 - Доменные имена, регистраторы и личные учётные записи регистраторов; импорт и обновление доменов через REG.RU.
 - Учёт аккаунтов ВКонтакте.
 - Электронная почта, телефоны и их слоты с IMEI, физические SIM, eSIM, виртуальные номера, адаптеры eSIM с профилями и персоны.
-- VPS-хостеры, серверы, IP-адреса, серверные доступы и сроки оплаты.
+- Хостеры, VPS-серверы, IP-адреса, серверные доступы и сроки оплаты.
+- Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями.
 - Многопользовательская панель с изоляцией личных записей и общими справочниками.
 - Экспорт Excel с гиперссылками и связями, JSON и ZIP; восстановление из JSON/ZIP. Секреты включаются в ZIP при выбранном режиме; пароль архива необязателен. Незащищённый архив с секретами требует осторожного хранения.
 - Единый адаптивный интерфейс на Filament, светлая и тёмная темы.
@@ -47,7 +48,8 @@ The project is being developed gradually around practical personal needs. It is 
 - Domains, registrars, and personal registrar accounts; domain import and refresh through REG.RU.
 - VK account inventory.
 - Email accounts, phones and slots with IMEI, physical SIMs, eSIM profiles, virtual numbers, eSIM adapters with profiles, and persons.
-- VPS providers, servers, IP addresses, server credentials, and payment dates.
+- Hosting providers, VPS servers, IP addresses, server credentials, and payment dates.
+- Websites: domains, CMS/platforms, hosting, user accounts and databases with encrypted passwords.
 - Multi-user panel with owner-scoped records and shared reference data.
 - Excel export with hyperlinks and relationships, JSON and ZIP export, and JSON/ZIP restore. Secrets are included in ZIP only in the selected mode; an archive password is optional. Unencrypted archives containing secrets must be stored carefully.
 - Unified responsive Filament interface with light and dark themes.

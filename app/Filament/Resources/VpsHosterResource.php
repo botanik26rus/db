@@ -21,12 +21,12 @@ class VpsHosterResource extends Resource
 {
     protected static ?string $model = VpsHoster::class;
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-building-office-2';
-    protected static string | UnitEnum | null $navigationGroup = 'VPS';
-    protected static ?string $navigationLabel = 'VPS-хостеры';
-    protected static ?string $modelLabel = 'VPS-хостер';
-    protected static ?string $pluralModelLabel = 'VPS-хостеры';
+    protected static string | UnitEnum | null $navigationGroup = 'Веб-инфраструктура';
+    protected static ?string $navigationLabel = 'Хостеры';
+    protected static ?string $modelLabel = 'хостер';
+    protected static ?string $pluralModelLabel = 'Хостеры';
     protected static ?string $recordTitleAttribute = 'name';
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 3;
 
     public static function getEloquentQuery(): Builder { return parent::getEloquentQuery()->ownedBy(auth()->id()); }
 
@@ -34,6 +34,8 @@ class VpsHosterResource extends Resource
     {
         return $schema->components([
             Section::make('Хостер')->icon('heroicon-o-building-office-2')->columns(['md' => 2])->columnSpanFull()->schema([
+                Select::make('provider_template')->label('Популярные хостеры (необязательно)')->options(\App\Models\VpsHoster::TEMPLATES)->searchable()->live()->saved(false)->visibleOn('create')
+                    ->afterStateUpdated(function (\Filament\Schemas\Components\Utilities\Set $set, $state): void { if (isset(\App\Models\VpsHoster::TEMPLATES[$state])) { $set('name',\App\Models\VpsHoster::TEMPLATES[$state]); $set('website','https://'.$state); } }),
                 TextInput::make('name')->label('Название / учётная запись')->required()->maxLength(255)
                     ->helperText('Например: Hetzner — основной. Для другого аккаунта того же хостера создайте отдельную запись.')
                     ->rule(fn (?VpsHoster $record) => Rule::unique('vps_hosters', 'name')->where('user_id', auth()->id())->ignore($record?->id)),
@@ -58,6 +60,7 @@ class VpsHosterResource extends Resource
             TextColumn::make('website')->label('Сайт / панель')->searchable()->placeholder('—')->limit(55),
             TextColumn::make('emailAccount.login')->label('E-mail')->searchable()->placeholder('—'),
             TextColumn::make('login')->label('Пользователь')->searchable()->placeholder('—'),
+            TextColumn::make('websites_count')->label('Сайтов')->counts(['websites'=>fn (Builder $query) => $query->ownedBy(auth()->id())])->sortable(),
             TextColumn::make('servers_count')->label('Серверов')->counts(['servers' => fn (Builder $query) => $query->ownedBy(auth()->id())])->badge()->color('gray')->sortable(),
         ])->defaultSort('name')->recordActions([
             self::revealPasswordAction(),
@@ -77,6 +80,8 @@ class VpsHosterResource extends Resource
                 return view('filament.email-accounts.reveal-password', ['password' => $hoster->password ?? 'Пароль не задан']);
             });
     }
+
+    public static function getRelations(): array { return [\App\Filament\Resources\VpsHosterResource\RelationManagers\ServersRelationManager::class, \App\Filament\Resources\WebsiteResource\RelationManagers\RelatedWebsitesRelationManager::class]; }
 
     public static function getPages(): array
     {

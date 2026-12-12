@@ -2,7 +2,6 @@
 
 namespace App\Filament\Support;
 
-use App\Models\DomainRegistrar;
 use App\Models\User;
 use App\Models\VkAccount;
 use App\Services\Backups\BackupSchema;
@@ -32,12 +31,16 @@ final class InventoryCounts
             'vps_hosters' => 'heroicon-o-building-office-2',
             'vps_servers' => 'heroicon-o-server-stack',
             'vps_server_accounts' => 'heroicon-o-lock-closed',
+            'cms_platforms' => 'heroicon-o-code-bracket',
+            'websites' => 'heroicon-o-globe-alt',
+            'website_accounts' => 'heroicon-o-users',
+            'website_databases' => 'heroicon-o-circle-stack',
         ];
         foreach (BackupSchema::MODULES as $table => [$model, $label]) {
             if (! Gate::forUser($owner)->allows('viewAny', $model)) {
                 continue;
             }
-            $shared = $model === DomainRegistrar::class;
+            $shared = in_array($table, BackupSchema::SHARED_TABLES, true);
             $query = $model::query();
             if (! $shared) {
                 $query->where('user_id', $owner->getKey());

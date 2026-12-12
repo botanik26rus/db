@@ -2,14 +2,16 @@
 
 namespace App\Services\Backups;
 
-use App\Models\{Domain, DomainRegistrar, EmailAccount, PhoneNumber, Person, MobileDevice, MobileDeviceSlot, RegistrarAccount, User, VkAccount, VpsHoster, VpsServer, VpsServerAccount};
+use App\Models\{Domain, DomainRegistrar, EmailAccount, PhoneNumber, Person, MobileDevice, MobileDeviceSlot, RegistrarAccount, User, VkAccount, VpsHoster, VpsServer, VpsServerAccount, CmsPlatform, Website, WebsiteAccount, WebsiteDatabase};
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 3;
+    public const VERSION = 4;
+    public const WEBSITE_TABLES = ['cms_platforms', 'websites', 'website_accounts', 'website_databases'];
+    public const SHARED_TABLES = ['domain_registrars', 'cms_platforms'];
     public const MOBILE_TABLES = ['persons', 'mobile_devices', 'mobile_device_slots'];
     public const MOBILE_NUMBER_DEFAULTS = ['type'=>'unknown', 'description'=>null, 'mobile_device_slot_id'=>null, 'adapter_id'=>null, 'contract_number'=>null, 'contract_signed_on'=>null, 'cabinet_url'=>null, 'person_id'=>null];
     public const VPS_TABLES = ['vps_hosters', 'vps_servers', 'vps_server_accounts'];
@@ -25,14 +27,20 @@ final class BackupSchema
         'mobile_device_slots' => [MobileDeviceSlot::class, 'Слоты телефонов', ['mobile_device_id','slot_number','imei'], [], ['mobile_device_id'=>'mobile_devices']],
         'phone_numbers' => [PhoneNumber::class, 'SIM-карты и номера', ['number','operator','type','description','mobile_device_slot_id','adapter_id','contract_number','contract_signed_on','cabinet_url','person_id'], ['password'], ['mobile_device_slot_id'=>'mobile_device_slots','adapter_id'=>'phone_numbers','person_id'=>'persons']],
         'vk_accounts' => [VkAccount::class, 'Аккаунты ВКонтакте', ['vkid','username','login','email','desc','time','friends','friendsget','followers','price','mess','check_token','mobile','eros_rew','image','private_image','deleted_at'], ['pass','token'], []],
-        'vps_hosters' => [VpsHoster::class, 'VPS-хостеры', ['name','website','email_account_id','login'], ['password'], ['email_account_id'=>'email_accounts']],
+        'vps_hosters' => [VpsHoster::class, 'Хостеры', ['name','website','email_account_id','login'], ['password'], ['email_account_id'=>'email_accounts']],
         'vps_servers' => [VpsServer::class, 'VPS-серверы', ['vps_hoster_id','name','country','city','ip_addresses','monthly_cost','currency','last_paid_on','notes'], [], ['vps_hoster_id'=>'vps_hosters']],
         'vps_server_accounts' => [VpsServerAccount::class, 'Доступы VPS', ['vps_server_id','login'], ['password'], ['vps_server_id'=>'vps_servers']],
+        'cms_platforms' => [CmsPlatform::class, 'CMS и платформы', ['name','category'], [], []],
+        'websites' => [Website::class, 'Сайты', ['domain_id','cms_platform_id','vps_hoster_id','vps_server_id','name','url','admin_url','platform_version','hosting_type','status','file_path','repository_url','started_on','notes'], [], ['domain_id'=>'domains','cms_platform_id'=>'cms_platforms','vps_hoster_id'=>'vps_hosters','vps_server_id'=>'vps_servers']],
+        'website_accounts' => [WebsiteAccount::class, 'Пользователи сайтов', ['website_id','email_account_id','login','role','login_url','notes'], ['password'], ['website_id'=>'websites','email_account_id'=>'email_accounts']],
+        'website_databases' => [WebsiteDatabase::class, 'Базы данных сайтов', ['website_id','name','engine','host','port','login','admin_url','notes'], ['password'], ['website_id'=>'websites']],
     ];
 
     public static function nullableLink(string $table, string $field): bool
     {
-        return ($table === 'domains' && $field === 'registrar_account_id')
+        return ($table === 'websites' && in_array($field, ['domain_id','cms_platform_id','vps_hoster_id','vps_server_id'], true))
+            || ($table === 'website_accounts' && $field === 'email_account_id')
+            || ($table === 'domains' && $field === 'registrar_account_id')
             || ($table === 'vps_hosters' && $field === 'email_account_id')
             || ($table === 'phone_numbers' && in_array($field, ['mobile_device_slot_id','adapter_id','person_id'], true));
     }
@@ -47,7 +55,7 @@ final class BackupSchema
     {
         foreach (self::MODULES as $table => $module) {
             $expected = self::columns($table, true);
-            if ($table !== 'domain_registrars') {
+            if (! in_array($table, self::SHARED_TABLES, true)) {
                 $expected[] = 'user_id';
             }
             $actual = Schema::getColumnListing($table);

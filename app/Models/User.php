@@ -87,4 +87,5 @@ class User extends Authenticatable implements FilamentUser
     {
         return $this->hasMany(VkAccount::class);
     }
+    public function websites(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(Website::class, 'user_id'); }
 }

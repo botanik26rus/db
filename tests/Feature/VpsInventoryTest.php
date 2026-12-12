@@ -125,10 +125,11 @@ class VpsInventoryTest extends TestCase
                 app(\App\Services\Backups\BackupWorkbook::class)->write($plain, $path);
                 $zip = new \ZipArchive;
                 $this->assertTrue($zip->open($path));
-                $this->assertStringContainsString('Электронная почта', $zip->getFromName('xl/worksheets/sheet8.xml'));
-                $this->assertStringContainsString('VPS-хостеры', $zip->getFromName('xl/worksheets/sheet9.xml'));
-                $this->assertStringContainsString('VPS-серверы', $zip->getFromName('xl/worksheets/sheet10.xml'));
-                $this->assertStringNotContainsString('synthetic-server', $zip->getFromName('xl/worksheets/sheet10.xml'));
+                $sheet = fn (string $table) => $zip->getFromName('xl/worksheets/sheet'.(array_search($table, array_keys(BackupSchema::MODULES), true)+2).'.xml');
+                $this->assertStringContainsString('Электронная почта', $sheet('vps_hosters'));
+                $this->assertStringContainsString('Хостеры', $sheet('vps_servers'));
+                $this->assertStringContainsString('VPS-серверы', $sheet('vps_server_accounts'));
+                $this->assertStringNotContainsString('synthetic-server', $sheet('vps_server_accounts'));
                 $zip->close();
             } finally { @unlink($path); }
         }
@@ -151,7 +152,7 @@ class VpsInventoryTest extends TestCase
         $this->assertNull($plainTarget->vpsServerAccounts()->sole()->password);
         $legacy = $plain;
         $legacy['version'] = 1;
-        foreach ([...BackupSchema::VPS_TABLES, ...BackupSchema::MOBILE_TABLES] as $table) unset($legacy['tables'][$table]);
+        foreach ([...BackupSchema::WEBSITE_TABLES, ...BackupSchema::VPS_TABLES, ...BackupSchema::MOBILE_TABLES] as $table) unset($legacy['tables'][$table]);
         foreach ($legacy['tables']['phone_numbers'] as &$row) { foreach (array_keys(BackupSchema::MOBILE_NUMBER_DEFAULTS) as $field) unset($row[$field]); }
         unset($row);
         $legacyTarget = User::factory()->create();

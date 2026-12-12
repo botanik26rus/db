@@ -31,7 +31,7 @@ class AdminPanelProvider extends PanelProvider
             ->maxContentWidth(Width::Full)
             ->sidebarWidth('16rem')
             ->sidebarCollapsibleOnDesktop()
-            ->navigationGroups(['Домены', 'VPS', 'Социальные сети', 'Контактные данные', 'Мобильная связь', 'Данные', 'Администрирование'])
+            ->navigationGroups(['Домены', 'Веб-инфраструктура', 'Социальные сети', 'Контактные данные', 'Мобильная связь', 'Данные', 'Администрирование'])
             ->colors([
                 'primary' => Color::Indigo,
             ])

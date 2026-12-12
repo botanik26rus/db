@@ -19,7 +19,7 @@ final class PersonalBackup
             $total = 0;
             foreach (BackupSchema::MODULES as $table => [$model]) {
                 $query = $model::query();
-                if ($table !== 'domain_registrars') {
+                if (! in_array($table, BackupSchema::SHARED_TABLES, true)) {
                     $query->ownedBy($user);
                 }
                 if ($table === 'vk_accounts') {
@@ -73,6 +73,9 @@ final class PersonalBackup
                     }
                     if ($table === 'phone_numbers' && $field === 'adapter_id' && ($row['type'] !== 'esim' || $ids[$target][$ref]['type'] !== 'adapter' || $row['mobile_device_slot_id'] !== null)) {
                         throw new RuntimeException('Invalid backup relation');
+                    }
+                    if ($table === 'websites' && $field === 'vps_server_id' && ((string) $ids[$target][$ref]['vps_hoster_id'] !== (string) $row['vps_hoster_id'] || $row['hosting_type'] !== 'vps')) {
+                        throw new RuntimeException('Inconsistent website server relation');
                     }
                     if ($field === 'registrar_account_id' && (string) $ids[$target][$ref]['domain_registrar_id'] !== (string) $row['domain_registrar_id']) {
                         throw new RuntimeException('Inconsistent registrar relation');
