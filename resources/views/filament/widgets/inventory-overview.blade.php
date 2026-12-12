@@ -2,7 +2,7 @@
     <div class="personal-overview">
         <section class="personal-welcome" aria-labelledby="personal-welcome-title">
             <div class="personal-welcome-content">
-                <div class="personal-eyebrow">Личное пространство</div>
+                <div class="personal-eyebrow">Цифровые ресурсы</div>
                 <h2 id="personal-welcome-title">Добро пожаловать, {{ $ownerName }}!</h2>
                 <p>Ваши цифровые данные, связи и доступы — в одном месте.</p>
             </div>

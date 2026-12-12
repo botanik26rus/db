@@ -1,4 +1,4 @@
-# Персональная база цифровых данных / Personal Digital Inventory
+# База цифровых данных / Digital Inventory
 
 [Русский](#русский) · [English](#english)
 
@@ -6,24 +6,24 @@
 
 ### О проекте
 
-Персональная self-hosted система учёта и хранения собственных цифровых данных. Это не просто менеджер паролей: записи представляют самостоятельные сущности и могут связываться друг с другом. Например, домен связан с учётной записью регистратора, VPS — с хостером, SIM-карта — с телефоном, его слотом и владельцем. Цель — держать собственную информацию под контролем и не зависеть от стороннего облачного сервиса.
+Многопользовательская система учёта, организации и хранения цифровых данных с самостоятельным размещением (self-hosted). Это не просто менеджер паролей: записи представляют самостоятельные сущности и могут связываться друг с другом. Например, домен связан с учётной записью регистратора, VPS — с хостером, SIM-карта — с телефоном, его слотом и владельцем. Цель — централизовать учёт цифровых ресурсов и инфраструктуры без зависимости от стороннего облачного сервиса.
 
-Проект развивается постепенно под реальные личные потребности. Он публично доступен для самостоятельного использования на условиях [лицензии](LICENSE), без коммерческого использования без отдельного разрешения.
+Проект развивается с учётом практических задач управления цифровыми ресурсами и инфраструктурой. Он публично доступен для самостоятельного использования на условиях [лицензии](LICENSE), без коммерческого использования без отдельного разрешения.
 
 ### Текущие возможности
 
-- Доменные имена, регистраторы и личные учётные записи регистраторов; импорт и обновление доменов через REG.RU.
+- Доменные имена, регистраторы и учётные записи регистраторов; импорт и обновление доменов через REG.RU.
 - Учёт аккаунтов ВКонтакте.
 - Электронная почта, телефоны и их слоты с IMEI, физические SIM, eSIM, виртуальные номера, адаптеры eSIM с профилями и персоны.
 - Хостеры, VPS-серверы, IP-адреса, серверные доступы и сроки оплаты.
 - Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями.
-- Многопользовательская панель с изоляцией личных записей и общими справочниками.
+- Многопользовательская панель с разграничением доступа к записям пользователей и общими справочниками.
 - Экспорт Excel с гиперссылками и связями, JSON и ZIP; восстановление из JSON/ZIP. Секреты включаются в ZIP при выбранном режиме; пароль архива необязателен. Незащищённый архив с секретами требует осторожного хранения.
 - Единый адаптивный интерфейс на Filament, светлая и тёмная темы.
 
 ### Безопасность
 
-Новые пароли сторонних сервисов и секреты интеграций хранятся с шифрованием Laravel. Пароли входа в панель хешируются. Унаследованные секреты ВКонтакте пока не переведены на новый стандарт. Сохраняйте резервные копии базы и ключ `APP_KEY` отдельно в защищённом месте; используйте HTTPS и закрывайте доступ к `.env`, журналам и непубличным каталогам. Не публикуйте личные данные и не считайте шифрование базы защитой от полного компрометирования сервера.
+Новые пароли сторонних сервисов и секреты интеграций хранятся с шифрованием Laravel. Пароли входа в панель хешируются. Унаследованные секреты ВКонтакте пока не переведены на новый стандарт. Сохраняйте резервные копии базы и ключ `APP_KEY` отдельно в защищённом месте; используйте HTTPS и закрывайте доступ к `.env`, журналам и непубличным каталогам. Не публикуйте конфиденциальные данные и не считайте шифрование базы защитой от полного компрометирования сервера.
 
 ### Установка
 
@@ -31,7 +31,7 @@
 
 ### Лицензия
 
-[LICENSE](LICENSE): личное и некоммерческое использование. Сторонние компоненты сохраняют собственные лицензии.
+[LICENSE](LICENSE): некоммерческое использование; коммерческое — с отдельного письменного разрешения правообладателя. Сторонние компоненты сохраняют собственные лицензии.
 
 ---
 
@@ -39,13 +39,13 @@
 
 ### About the project
 
-A personal, self-hosted system for organizing and storing your own digital information. It is not just a password manager: records are independent entities with meaningful relationships. A domain can reference a registrar account, a VPS can reference its hosting provider, and a SIM can reference a phone, its slot, and its holder. The goal is to keep personal information under the user's control without depending on an external cloud service.
+A multi-user, self-hosted system for tracking, organizing, and storing digital data. It is not just a password manager: records are independent entities with meaningful relationships. A domain can reference a registrar account, a VPS can reference its hosting provider, and a SIM can reference a phone, its slot, and its holder. The goal is to centralize the management of digital resources and infrastructure without depending on an external cloud service.
 
-The project is being developed gradually around practical personal needs. It is publicly available for self-hosted use under the [license](LICENSE); commercial use requires separate permission.
+The project is being developed around practical digital resource and infrastructure management needs. It is publicly available for self-hosted use under the [license](LICENSE); commercial use requires separate permission.
 
 ### Current features
 
-- Domains, registrars, and personal registrar accounts; domain import and refresh through REG.RU.
+- Domains, registrars, and registrar accounts; domain import and refresh through REG.RU.
 - VK account inventory.
 - Email accounts, phones and slots with IMEI, physical SIMs, eSIM profiles, virtual numbers, eSIM adapters with profiles, and persons.
 - Hosting providers, VPS servers, IP addresses, server credentials, and payment dates.
@@ -56,7 +56,7 @@ The project is being developed gradually around practical personal needs. It is 
 
 ### Security
 
-New third-party passwords and integration secrets use Laravel encryption. Panel authentication passwords are hashed. Legacy VK secrets have not yet been migrated to the new storage standard. Keep database backups and `APP_KEY` separately in secure storage, use HTTPS, and restrict access to `.env`, logs, and non-public directories. Never publish personal information. Database encryption does not protect against full server compromise.
+New third-party passwords and integration secrets use Laravel encryption. Panel authentication passwords are hashed. Legacy VK secrets have not yet been migrated to the new storage standard. Keep database backups and `APP_KEY` separately in secure storage, use HTTPS, and restrict access to `.env`, logs, and non-public directories. Never publish confidential information. Database encryption does not protect against full server compromise.
 
 ### Installation
 
@@ -64,4 +64,4 @@ New third-party passwords and integration secrets use Laravel encryption. Panel 
 
 ### License
 
-[LICENSE](LICENSE): personal and non-commercial use. Third-party components retain their own licenses.
+[LICENSE](LICENSE): non-commercial use; commercial use requires separate written permission from the copyright holder. Third-party components retain their own licenses.

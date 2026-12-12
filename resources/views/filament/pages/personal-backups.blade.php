@@ -2,7 +2,7 @@
     <div class="pb-layout">
         <div class="pb-hero">
             <div class="pb-hero-icon"><x-filament::icon icon="heroicon-o-circle-stack" /></div>
-            <div><h2>Ваши данные — у вас</h2><p class="pb-muted">Скачайте личную копию данных модулей панели, связей и доступных вложений. Сторонние таблицы базы не включаются. Для скачивания и восстановления достаточно действующей авторизованной сессии.</p></div>
+            <div><h2>Ваши данные — у вас</h2><p class="pb-muted">Скачайте резервную копию доступных вам данных модулей панели, связей и доступных вложений. Сторонние таблицы базы не включаются. Для скачивания и восстановления достаточно действующей авторизованной сессии.</p></div>
         </div>
         @if (session('backup_success'))
             <div role="status" class="rounded-xl bg-success-50 p-4 text-success-800 dark:bg-success-950 dark:text-success-200">{{ session('backup_success') }}</div>

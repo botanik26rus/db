@@ -34,7 +34,7 @@ final class BackupArchive
                 $this->add($zip, 'data.xlsx', $content, $password);
                 unset($content);
                 $notice = $password !== '' ? 'AES-256 encrypted. Keep the password separately.' : 'NOT ENCRYPTED. '.($data['secrets'] ? 'Contains readable passwords and tokens. Restrict access immediately.' : 'No passwords or tokens included.');
-                $this->add($zip, 'README.txt', "Personal data backup v{$data['version']}\nOpen data.xlsx for viewing. Restore this ZIP through the application.\nAll contents are confidential. ".$notice."\n", $password);
+                $this->add($zip, 'README.txt', "Digital data backup v{$data['version']}\nOpen data.xlsx for viewing. Restore this ZIP through the application.\nAll contents are confidential. ".$notice."\n", $password);
                 foreach ($data['attachments'] as $a) {
                     $this->add($zip, 'files/'.$a['name'], base64_decode($a['base64'], true), $password);
                 }

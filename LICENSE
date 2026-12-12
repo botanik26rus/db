@@ -1,5 +1,5 @@
-ЛИЦЕНЗИЯ НА ЛИЧНОЕ И НЕКОММЕРЧЕСКОЕ ИСПОЛЬЗОВАНИЕ
-Версия 1.0
+ЛИЦЕНЗИЯ НА НЕКОММЕРЧЕСКОЕ ИСПОЛЬЗОВАНИЕ
+Версия 1.1
 
 1. Область действия. Настоящая лицензия применяется к оригинальному коду и
 материалам данного проекта, в отношении которых его правообладатель вправе
@@ -11,7 +11,7 @@ Filament и их зависимости, сохраняют свои собст�
 2. Разрешение. Правообладатель бесплатно предоставляет каждому получателю
 неисключительное право использовать, устанавливать, запускать, копировать,
 изучать, изменять и распространять проект и его модификации исключительно
-для личных или некоммерческих целей, при соблюдении настоящих условий.
+для некоммерческих целей, при соблюдении настоящих условий.
 
 3. Ограничение коммерческого использования. Без предварительного отдельного
 письменного разрешения правообладателя запрещены коммерческое использование,
@@ -19,7 +19,7 @@ Filament и их зависимости, сохраняют свои собст�
 услуги, включение в коммерческие продукты или услуги и использование проекта
 в коммерческой деятельности для получения прямой или косвенной экономической
 выгоды. Оплата обычных расходов на собственный сервер или инфраструктуру для
-личного некоммерческого использования сама по себе не нарушает этот запрет.
+некоммерческого использования сама по себе не нарушает этот запрет.
 
 4. Распространение. При передаче копий оригинального или изменённого проекта
 необходимо сохранить настоящую лицензию, существующие уведомления об авторских
@@ -47,8 +47,8 @@ Filament и их зависимости, сохраняют свои собст�
 
 ----------------------------------------------------------------------
 
-PERSONAL AND NON-COMMERCIAL USE LICENSE
-Version 1.0
+NON-COMMERCIAL USE LICENSE
+Version 1.1
 
 1. Scope. This license applies to the project's original code and materials
 for which its copyright holder is entitled to grant rights. Third-party
@@ -59,7 +59,7 @@ granted.
 
 2. Permission. The copyright holder grants each recipient, free of charge,
 a non-exclusive right to use, install, run, copy, study, modify, and distribute
-the project and its modifications solely for personal or non-commercial
+the project and its modifications solely for non-commercial
 purposes, subject to these terms.
 
 3. Commercial use restriction. Without the copyright holder's separate prior
@@ -67,7 +67,7 @@ written permission, commercial use, sale, paid access, commercial hosting of
 the project as a service, incorporation into commercial products or services,
 and use of the project in commercial activities for direct or indirect economic
 benefit are prohibited. Paying ordinary expenses for one's own server or
-infrastructure for personal non-commercial use does not by itself violate this
+infrastructure for non-commercial use does not by itself violate this
 restriction.
 
 4. Distribution. When distributing copies of the original or modified project,
