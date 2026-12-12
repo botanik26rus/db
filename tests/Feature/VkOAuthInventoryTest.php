@@ -52,6 +52,37 @@ class VkOAuthInventoryTest extends TestCase
         $this->post(route('vk.oauth.legacy'),['state'=>'wrong','access_token'=>'fake','user_id'=>123])->assertRedirect();
         Http::assertNothingSent();$this->assertSame(0,VkAccountToken::count());
     }
+    public function test_token_relation_manager_uses_relationship_query_and_owner_scope(): void
+    {
+        $user=User::factory()->create(); $other=User::factory()->create();
+        $app=$this->application($user,'111'); $foreignApp=$this->application($other,'222');
+        $account=app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'fake'],['id'=>'123'],null);
+        $entry=$account->primaryOauthToken();
+        $foreign=new VkAccountToken;
+        $foreign->forceFill(['user_id'=>$other->id,'vk_account_id'=>$account->id,'vk_application_id'=>$foreignApp->id,'access_token'=>'foreign-secret'])->save();
+        $otherAccount=app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'second'],['id'=>'456'],null);
+        $this->actingAs($user);
+        \Livewire\Livewire::test(\App\Filament\Resources\VkAccountResource\RelationManagers\TokensRelationManager::class,[
+            'ownerRecord'=>$account,'pageClass'=>\App\Filament\Resources\VkAccountResource\Pages\EditVkAccount::class,
+        ])->assertCanSeeTableRecords([$entry])->assertCanNotSeeTableRecords([$foreign,$otherAccount->primaryOauthToken()]);
+    }
+    public function test_oauth_forms_use_relative_paths_and_callback_uses_public_https_url(): void
+    {
+        $user=User::factory()->create(); $app=$this->application($user,'111');
+        config(['app.url'=>'https://inventory.example.test']);
+        $this->actingAs($user)->get('http://inventory.example.test/oauth/vk/choose')->assertOk()->assertSee('action="/oauth/vk/start"',false);
+        $this->get('http://inventory.example.test/oauth/vk/callback')->assertOk()->assertSee('action="/oauth/vk/callback"',false);
+        $response=$this->post('http://inventory.example.test/oauth/vk/start',['application'=>$app->id])->assertRedirect();
+        parse_str(parse_url($response->headers->get('Location'),PHP_URL_QUERY),$query);
+        $this->assertSame('https://inventory.example.test/oauth/vk/callback',$query['redirect_uri']);
+        config(['app.url'=>'http://inventory.example.test']);
+        $this->app->instance('env','production');
+        try {
+            $this->withSession(['_token'=>str_repeat('a',40)])->post('http://inventory.example.test/oauth/vk/start',['application'=>$app->id,'_token'=>str_repeat('a',40)])->assertStatus(400);
+        } finally {
+            $this->app->instance('env','testing');
+        }
+    }
     public function test_backup_round_trip_encrypts_secrets_and_v5_restores(): void
     {
         $user=User::factory()->create();$app=$this->application($user,'111');app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'fake','expires_in'=>0],['id'=>'123'],null);

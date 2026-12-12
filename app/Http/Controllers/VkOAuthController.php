@@ -15,7 +15,7 @@ final class VkOAuthController
         $data=$request->validate(['account'=>'nullable|integer']);
         $target=isset($data['account']) ? VkAccount::query()->ownedBy($request->user()->id)->findOrFail($data['account']) : null;
         if ($target) Gate::authorize('update',$target); else Gate::authorize('create',VkAccount::class);
-        return response()->view('vk.oauth-choose',['target'=>$target,'applications'=>VkApplication::query()->ownedBy($request->user()->id)->orderBy('name')->get(['id','name','mode','client_id']),'back'=>VkAccountResource::getUrl('index',panel:'admin'),'create'=>\App\Filament\Resources\VkApplicationResource::getUrl('create',panel:'admin')])->header('Cache-Control','no-store');
+        return response()->view('vk.oauth-choose',['target'=>$target,'applications'=>VkApplication::query()->ownedBy($request->user()->id)->orderBy('name')->get(['id','name','mode','client_id']),'back'=>VkAccountResource::getUrl('index',isAbsolute:false,panel:'admin'),'create'=>\App\Filament\Resources\VkApplicationResource::getUrl('create',isAbsolute:false,panel:'admin')])->header('Cache-Control','no-store');
     }
     public function start(Request $request,VkOAuth $oauth)
     {
@@ -24,7 +24,7 @@ final class VkOAuthController
         Gate::authorize('view',$app);
         $target=isset($data['account']) ? VkAccount::query()->ownedBy($request->user()->id)->findOrFail($data['account']) : null;
         if ($target) Gate::authorize('update',$target); else Gate::authorize('create',VkAccount::class);
-        abort_unless(str_starts_with(VkOAuth::callback(),'https://') || app()->environment('local','testing'),400,'Для OAuth требуется HTTPS.');
+        abort_unless(str_starts_with(VkOAuth::callback(),'https://') || app()->environment('local','testing'),400,'Для OAuth требуется HTTPS: укажите публичный HTTPS-адрес проекта в APP_URL (.env) и очистите кеш конфигурации Laravel.');
         $state=VkOAuth::random(); $verifier=VkOAuth::random();
         // Bound to the authenticated session; no application secret is sent to browser.
         $request->session()->put('vk_oauth',['state'=>$state,'verifier'=>$verifier,'owner'=>$request->user()->id,'application'=>$app->id,'client_id'=>$app->client_id,'mode'=>$app->mode,'target'=>$target?->id,'primary'=>(bool)($data['primary']??false),'expires'=>now()->addMinutes(10)->timestamp]);
@@ -65,12 +65,12 @@ final class VkOAuthController
                 $entry=$account->oauthTokens()->ownedBy($account->user_id)->where('vk_application_id',$app->id)->first();
                 if ($entry) \App\Jobs\MonitorVkApplicationToken::dispatch((int)$account->user_id,(int)$account->id,(int)$entry->id);
             }
-            return redirect(VkAccountResource::getUrl('edit',['record'=>$account],panel:'admin'))->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
+            return redirect()->away(VkAccountResource::getUrl('edit',['record'=>$account],isAbsolute:false,panel:'admin'))->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
         } catch (\Throwable $e) {
             // Never flash input, report provider bodies, or log request/SQL exceptions here.
             $reason=$e instanceof VkApiException ? $e->reason : 'oauth_failed';
             Notification::make()->title('Не удалось сохранить токен ВК')->body($reason)->danger()->send();
-            return redirect(VkAccountResource::getUrl('index',panel:'admin'))->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
+            return redirect()->away(VkAccountResource::getUrl('index',isAbsolute:false,panel:'admin'))->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');
         }
     }
 }

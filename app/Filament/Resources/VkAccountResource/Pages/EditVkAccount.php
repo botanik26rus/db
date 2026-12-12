@@ -23,7 +23,7 @@ class EditVkAccount extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
-            Actions\Action::make('oauth')->label('Получить токен ВК')->icon('heroicon-o-key')->url(fn()=>route('vk.oauth.choose',['account'=>$this->record->id]))->visible(fn()=>!$this->record->trashed()),
+            Actions\Action::make('oauth')->label('Получить токен ВК')->icon('heroicon-o-key')->url(fn()=>route('vk.oauth.choose',['account'=>$this->record->id], absolute:false))->visible(fn()=>!$this->record->trashed()),
             Actions\Action::make('legacyPrimary')->label('Использовать старый токен')->requiresConfirmation()->visible(fn()=>!$this->record->trashed() && filled($this->record->token) && $this->record->primaryOauthToken()!==null)->action(function(){
                 \Illuminate\Support\Facades\DB::transaction(function(){
                     $account=\App\Models\VkAccount::query()->ownedBy(auth()->id())->lockForUpdate()->findOrFail($this->record->id); \Illuminate\Support\Facades\Gate::authorize('update',$account);

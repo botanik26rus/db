@@ -114,3 +114,17 @@ php artisan vk:monitor-dispatch
 9. Формат резервных копий v6 включает приложения и связанные токены; v1–v5 по-прежнему восстанавливаются. Секреты включаются только в явно разрешённый защищённый экспорт; после восстановления проверяются заново. Refresh token может быть уже использован и потребовать нового входа. Защищайте APP_KEY и резервные архивы. Старое поле token остаётся в прежнем формате — не считайте его зашифрованным.
 
 Документация: https://github.com/VKCOM/vkid-web-sdk (PKCE, exchange, refresh), https://github.com/VKCOM/vk-php-sdk (классический VK API и scopes). Реальные разрешения и работа callback требуют проверки с собственными приложениями.
+
+### Диагностика HTTPS при авторизации ВК
+
+Если `POST /oauth/vk/start` возвращает «Для OAuth требуется HTTPS», проверьте фактическое значение `config('app.url')`: контроллер проверяет HTTPS именно у callback, сформированного из APP_URL, а не у URL в адресной строке браузера.
+
+```bash
+php artisan tinker --execute='echo config("app.url"), PHP_EOL;'
+```
+
+Не публикуйте полный вывод конфигурации (он может содержать APP_KEY).
+
+В `.env` задайте `APP_URL=https://ВАШ-ДОМЕН`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true`, `SESSION_SAME_SITE=lax`. Затем от пользователя приложения выполните `php artisan optimize:clear` и `php artisan queue:restart`. Если PHP CLI имеет версионное имя (например, `/usr/bin/php8.4`), используйте его вместо `php`.
+
+Ссылки и формы внутри OAuth используют относительные маршруты, а публичный callback ВК — фиксированный APP_URL. Это предотвращает генерацию HTTP-ссылок в OAuth при HTTPS-терминации на прокси. HTTPS должен действительно обеспечиваться веб-сервером; перенаправляйте HTTP на HTTPS. Для остальных URL Laravel при необходимости настройте доверенные прокси по их реальным IP и передачу X-Forwarded-Proto от прокси. Не доверяйте всем клиентским заголовкам и не отключайте проверку HTTPS. См. https://laravel.com/docs/13.x/requests#configuring-trusted-proxies.

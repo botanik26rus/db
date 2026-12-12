@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Авторизация ВКонтакте</title></head>
 <body><p id="status">Проверка результата авторизации…</p><noscript>Для классической авторизации необходимо включить JavaScript.</noscript>
-<form id="callback" action="{{ route('vk.oauth.legacy') }}" method="post">@csrf</form>
+<form id="callback" action="{{ route('vk.oauth.legacy', absolute: false) }}" method="post">@csrf</form>
 <script>
 (() => {
     const params = new URLSearchParams(location.hash.slice(1));

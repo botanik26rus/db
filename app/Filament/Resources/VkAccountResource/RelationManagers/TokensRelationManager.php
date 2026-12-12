@@ -27,7 +27,7 @@ class TokensRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         Gate::authorize('view',$this->getOwnerRecord());
-        return \App\Filament\Support\PanelTable::apply($table)->modifyQueryUsing(fn(Builder $q)=>$q->ownedBy(auth()->id())->whereHas('application',fn($a)=>$a->ownedBy(auth()->id())))->columns([
+        return \App\Filament\Support\PanelTable::apply($table)->modifyQueryUsing(fn (Builder $query) => $query->ownedBy(auth()->id())->whereHas('application', fn (Builder $applicationQuery) => $applicationQuery->ownedBy(auth()->id())))->columns([
             TextColumn::make('application.name')->label('Приложение')->searchable(),
             TextColumn::make('application.mode')->label('Авторизация')->formatStateUsing(fn($state)=>\App\Models\VkApplication::MODES[$state]??$state),
             IconColumn::make('is_primary')->label('Основной')->boolean(),
@@ -38,7 +38,7 @@ class TokensRelationManager extends RelationManager
             TextColumn::make('refresh_error')->label('Ошибка обновления')->placeholder('—'),
             TextColumn::make('granted_scope')->label('Разрешения')->limit(55)->toggleable(isToggledHiddenByDefault:true),
         ])->headerActions([
-            Action::make('getToken')->label('Получить токен')->url(fn()=>route('vk.oauth.choose',['account'=>$this->account()->id]))->icon('heroicon-o-key'),
+            Action::make('getToken')->label('Получить токен')->url(fn()=>route('vk.oauth.choose',['account'=>$this->account()->id], absolute:false))->icon('heroicon-o-key'),
         ])->recordActions([
             Action::make('check')->label('Проверить')->icon('heroicon-o-arrow-path')->action(fn(VkAccountToken $record)=>app(VkMonitor::class)->checkEntry($this->entry($record))),
             Action::make('primary')->label('Основной')->icon('heroicon-o-star')->visible(fn(VkAccountToken $record)=>!$record->is_primary)->requiresConfirmation()->action(function(VkAccountToken $record){
