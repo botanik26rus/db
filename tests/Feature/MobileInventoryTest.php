@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\MobileDeviceResource;
 use App\Filament\Resources\MobileDeviceResource\Pages\CreateMobileDevice;
+use App\Filament\Resources\PersonResource;
+use App\Filament\Resources\PersonResource\Pages\ListPersons;
 use App\Filament\Resources\PhoneNumberResource;
 use App\Filament\Resources\PhoneNumberResource\Pages\CreatePhoneNumber;
 use App\Filament\Resources\PhoneNumberResource\Pages\EditPhoneNumber;
 use App\Filament\Resources\PhoneNumberResource\Pages\ListPhoneNumbers;
-use App\Models\{MobileDevice, PhoneNumber, User};
+use App\Models\{MobileDevice, Person, PhoneNumber, User};
 use App\Services\Backups\{BackupArchive, BackupRestore, BackupSchema, BackupWorkbook, PersonalBackup};
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,6 +29,32 @@ class MobileInventoryTest extends TestCase
         parent::setUp();
         config(['app.key'=>'base64:'.base64_encode(str_repeat('m', 32))]);
         Filament::setCurrentPanel(Filament::getPanel('admin'));
+    }
+
+    public function test_person_model_table_matches_backup_schema_and_person_list(): void
+    {
+        $this->assertSame('persons', (new Person)->getTable());
+        foreach (BackupSchema::MODULES as $table => [$model]) {
+            $this->assertSame($table, (new $model)->getTable(), $model);
+        }
+
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $this->actingAs($owner);
+        $this->get(PersonResource::getUrl('index', panel: 'admin'))->assertOk();
+
+        $person = $owner->persons()->create(['name' => 'Own person']);
+        $foreign = $other->persons()->create(['name' => 'Foreign person']);
+        $number = $owner->phoneNumbers()->create([
+            'type' => 'physical', 'number' => '+79000000031', 'person_id' => $person->id,
+        ]);
+        $this->assertSame($person->id, $number->person->id);
+        $this->assertSame($number->id, $person->simCards()->sole()->id);
+        $this->get(PersonResource::getUrl('index', panel: 'admin'))->assertOk();
+        Livewire::test(ListPersons::class)
+            ->assertCanSeeTableRecords([$person])
+            ->assertCanNotSeeTableRecords([$foreign]);
+        BackupSchema::assertCoverage();
     }
 
     public function test_sim_list_renders_and_filters_only_owned_records(): void

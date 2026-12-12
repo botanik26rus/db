@@ -11,6 +11,9 @@ class Person extends Model
 {
     use BelongsToUser;
 
+    // The schema deliberately uses persons, not Eloquent's default people.
+    protected $table = 'persons';
+
     protected $fillable = ['name', 'notes'];
 
     protected static function booted(): void
