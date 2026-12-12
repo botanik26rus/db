@@ -118,7 +118,8 @@ class PersonalBackupTest extends TestCase
             $this->assertSame('synthetic-mail-secret', $service->read($path, $password)['tables']['email_accounts'][0]['password']);
             $this->assertTrue($zip->open($xlsxPath));
             $this->assertStringContainsString('location=', $zip->getFromName('xl/worksheets/sheet4.xml'));
-            $vkSheet = $zip->getFromName('xl/worksheets/sheet7.xml');
+            $vkIndex = array_search('vk_accounts', array_keys(BackupSchema::MODULES), true) + 2;
+            $vkSheet = $zip->getFromName('xl/worksheets/sheet'.$vkIndex.'.xml');
             $this->assertStringContainsString('=1+1', $vkSheet);
             $this->assertStringNotContainsString('<f>', $vkSheet);
             $zip->close();

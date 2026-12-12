@@ -74,6 +74,10 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasMany(VpsServerAccount::class);
     }
 
+    public function persons(): HasMany { return $this->hasMany(Person::class); }
+    public function mobileDevices(): HasMany { return $this->hasMany(MobileDevice::class); }
+    public function mobileDeviceSlots(): HasMany { return $this->hasMany(MobileDeviceSlot::class); }
+
     public function domains(): HasMany
     {
         return $this->hasMany(Domain::class);

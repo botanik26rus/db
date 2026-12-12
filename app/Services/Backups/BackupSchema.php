@@ -2,14 +2,16 @@
 
 namespace App\Services\Backups;
 
-use App\Models\{Domain, DomainRegistrar, EmailAccount, PhoneNumber, RegistrarAccount, User, VkAccount, VpsHoster, VpsServer, VpsServerAccount};
+use App\Models\{Domain, DomainRegistrar, EmailAccount, PhoneNumber, Person, MobileDevice, MobileDeviceSlot, RegistrarAccount, User, VkAccount, VpsHoster, VpsServer, VpsServerAccount};
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 2;
+    public const VERSION = 3;
+    public const MOBILE_TABLES = ['persons', 'mobile_devices', 'mobile_device_slots'];
+    public const MOBILE_NUMBER_DEFAULTS = ['type'=>'unknown', 'description'=>null, 'mobile_device_slot_id'=>null, 'adapter_id'=>null, 'contract_number'=>null, 'contract_signed_on'=>null, 'cabinet_url'=>null, 'person_id'=>null];
     public const VPS_TABLES = ['vps_hosters', 'vps_servers', 'vps_server_accounts'];
     // Parent tables must precede dependent tables. Explicit classification is intentional:
     // a new database column must not accidentally disclose a new secret.
@@ -18,7 +20,10 @@ final class BackupSchema
         'registrar_accounts' => [RegistrarAccount::class, 'Учётные записи регистраторов', ['domain_registrar_id','label'], ['credentials'], ['domain_registrar_id'=>'domain_registrars']],
         'domains' => [Domain::class, 'Домены', ['name','domain_registrar_id','registrar_account_id','external_service_id','external_state','external_service_type','external_subtype','external_uplink_id','registered_on','expires_on','api_synced_at'], [], ['domain_registrar_id'=>'domain_registrars','registrar_account_id'=>'registrar_accounts']],
         'email_accounts' => [EmailAccount::class, 'Электронная почта', ['login'], ['password'], []],
-        'phone_numbers' => [PhoneNumber::class, 'Телефонные номера', ['number','operator'], [], []],
+        'persons' => [Person::class, 'Персоны', ['name','notes'], [], []],
+        'mobile_devices' => [MobileDevice::class, 'Телефоны', ['name','notes'], [], []],
+        'mobile_device_slots' => [MobileDeviceSlot::class, 'Слоты телефонов', ['mobile_device_id','slot_number','imei'], [], ['mobile_device_id'=>'mobile_devices']],
+        'phone_numbers' => [PhoneNumber::class, 'SIM-карты и номера', ['number','operator','type','description','mobile_device_slot_id','adapter_id','contract_number','contract_signed_on','cabinet_url','person_id'], ['password'], ['mobile_device_slot_id'=>'mobile_device_slots','adapter_id'=>'phone_numbers','person_id'=>'persons']],
         'vk_accounts' => [VkAccount::class, 'Аккаунты ВКонтакте', ['vkid','username','login','email','desc','time','friends','friendsget','followers','price','mess','check_token','mobile','eros_rew','image','private_image','deleted_at'], ['pass','token'], []],
         'vps_hosters' => [VpsHoster::class, 'VPS-хостеры', ['name','website','email_account_id','login'], ['password'], ['email_account_id'=>'email_accounts']],
         'vps_servers' => [VpsServer::class, 'VPS-серверы', ['vps_hoster_id','name','country','city','ip_addresses','monthly_cost','currency','last_paid_on','notes'], [], ['vps_hoster_id'=>'vps_hosters']],
@@ -28,7 +33,8 @@ final class BackupSchema
     public static function nullableLink(string $table, string $field): bool
     {
         return ($table === 'domains' && $field === 'registrar_account_id')
-            || ($table === 'vps_hosters' && $field === 'email_account_id');
+            || ($table === 'vps_hosters' && $field === 'email_account_id')
+            || ($table === 'phone_numbers' && in_array($field, ['mobile_device_slot_id','adapter_id','person_id'], true));
     }
 
     public static function columns(string $table, bool $secrets): array

@@ -40,9 +40,17 @@ final class PersonalBackup
                     $data['tables'][$table][] = $row;
                 }
             }
+            $data['tables']['phone_numbers'] = self::adaptersFirst($data['tables']['phone_numbers']);
             $this->checkLinks($data);
             return $data;
         });
+    }
+
+    public static function adaptersFirst(array $rows): array
+    {
+        // Adapters may be added after a profile; their original IDs are not necessarily lower.
+        usort($rows, static fn (array $a, array $b): int => (int) ($b['type'] === 'adapter') <=> (int) ($a['type'] === 'adapter'));
+        return $rows;
     }
 
     public function checkLinks(#[\SensitiveParameter] array $data): void
@@ -61,6 +69,9 @@ final class PersonalBackup
                         continue;
                     }
                     if (! isset($ids[$target][$ref])) {
+                        throw new RuntimeException('Invalid backup relation');
+                    }
+                    if ($table === 'phone_numbers' && $field === 'adapter_id' && ($row['type'] !== 'esim' || $ids[$target][$ref]['type'] !== 'adapter' || $row['mobile_device_slot_id'] !== null)) {
                         throw new RuntimeException('Invalid backup relation');
                     }
                     if ($field === 'registrar_account_id' && (string) $ids[$target][$ref]['domain_registrar_id'] !== (string) $row['domain_registrar_id']) {

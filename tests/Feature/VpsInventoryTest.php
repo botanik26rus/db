@@ -151,7 +151,9 @@ class VpsInventoryTest extends TestCase
         $this->assertNull($plainTarget->vpsServerAccounts()->sole()->password);
         $legacy = $plain;
         $legacy['version'] = 1;
-        foreach (BackupSchema::VPS_TABLES as $table) unset($legacy['tables'][$table]);
+        foreach ([...BackupSchema::VPS_TABLES, ...BackupSchema::MOBILE_TABLES] as $table) unset($legacy['tables'][$table]);
+        foreach ($legacy['tables']['phone_numbers'] as &$row) { foreach (array_keys(BackupSchema::MOBILE_NUMBER_DEFAULTS) as $field) unset($row[$field]); }
+        unset($row);
         $legacyTarget = User::factory()->create();
         app(BackupRestore::class)->restore($legacyTarget,$legacy,false);
         $this->assertSame(1,$legacyTarget->emailAccounts()->count());

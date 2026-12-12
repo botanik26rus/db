@@ -1,0 +1,92 @@
+ЛИЦЕНЗИЯ НА ЛИЧНОЕ И НЕКОММЕРЧЕСКОЕ ИСПОЛЬЗОВАНИЕ
+Версия 1.0
+
+1. Область действия. Настоящая лицензия применяется к оригинальному коду и
+материалам данного проекта, в отношении которых его правообладатель вправе
+предоставлять права. Сторонние компоненты и материалы, включая Laravel,
+Filament и их зависимости, сохраняют свои собственные лицензии и уведомления.
+Настоящая лицензия не ограничивает права, уже предоставленные по таким
+лицензиям, и не отменяет ранее правомерно предоставленные права.
+
+2. Разрешение. Правообладатель бесплатно предоставляет каждому получателю
+неисключительное право использовать, устанавливать, запускать, копировать,
+изучать, изменять и распространять проект и его модификации исключительно
+для личных или некоммерческих целей, при соблюдении настоящих условий.
+
+3. Ограничение коммерческого использования. Без предварительного отдельного
+письменного разрешения правообладателя запрещены коммерческое использование,
+продажа, платное предоставление доступа, коммерческий хостинг проекта как
+услуги, включение в коммерческие продукты или услуги и использование проекта
+в коммерческой деятельности для получения прямой или косвенной экономической
+выгоды. Оплата обычных расходов на собственный сервер или инфраструктуру для
+личного некоммерческого использования сама по себе не нарушает этот запрет.
+
+4. Распространение. При передаче копий оригинального или изменённого проекта
+необходимо сохранить настоящую лицензию, существующие уведомления об авторских
+правах и лицензии сторонних компонентов. Изменённые версии должны быть
+обозначены как изменённые. Нельзя предоставлять получателям права на
+коммерческое использование охраняемых настоящей лицензией материалов без
+отдельного разрешения правообладателя.
+
+5. Отказ от гарантий. Проект предоставляется «как есть», без каких-либо
+явных или подразумеваемых гарантий, включая гарантии пригодности для конкретной
+цели, безопасности, доступности и отсутствия нарушений прав третьих лиц.
+В пределах, допустимых применимым законодательством, правообладатель и
+участники разработки не несут ответственности за убытки, потерю данных,
+утечку информации или иные последствия использования либо невозможности
+использования проекта. Пользователь отвечает за свою установку, безопасность,
+резервные копии и соблюдение законодательства.
+
+6. Прекращение прав. При нарушении условий предоставленные настоящей
+лицензией права прекращаются. Ограничения ответственности и права,
+предоставленные независимыми сторонними лицензиями, сохраняются в допустимой
+законом мере.
+
+7. Языковые версии. Русский и английский тексты описывают одинаковые условия.
+При расхождениях применяется русский текст.
+
+----------------------------------------------------------------------
+
+PERSONAL AND NON-COMMERCIAL USE LICENSE
+Version 1.0
+
+1. Scope. This license applies to the project's original code and materials
+for which its copyright holder is entitled to grant rights. Third-party
+components and materials, including Laravel, Filament, and their dependencies,
+retain their own licenses and notices. This license does not restrict rights
+already granted under those licenses or revoke rights previously lawfully
+granted.
+
+2. Permission. The copyright holder grants each recipient, free of charge,
+a non-exclusive right to use, install, run, copy, study, modify, and distribute
+the project and its modifications solely for personal or non-commercial
+purposes, subject to these terms.
+
+3. Commercial use restriction. Without the copyright holder's separate prior
+written permission, commercial use, sale, paid access, commercial hosting of
+the project as a service, incorporation into commercial products or services,
+and use of the project in commercial activities for direct or indirect economic
+benefit are prohibited. Paying ordinary expenses for one's own server or
+infrastructure for personal non-commercial use does not by itself violate this
+restriction.
+
+4. Distribution. When distributing copies of the original or modified project,
+retain this license, existing copyright notices, and third-party licenses.
+Modified versions must be identified as modified. Recipients may not be granted
+commercial-use rights in materials covered by this license without separate
+permission from the copyright holder.
+
+5. Disclaimer. The project is provided "AS IS", without warranties of any
+kind, express or implied, including fitness for a particular purpose, security,
+availability, and non-infringement. To the extent permitted by applicable law,
+the copyright holder and contributors are not liable for losses, data loss,
+information disclosure, or other consequences arising from the use of, or
+inability to use, the project. Users are responsible for their own installation,
+security, backups, and compliance with applicable law.
+
+6. Termination. Rights granted under this license terminate upon breach of its
+terms. Liability limitations and rights granted by independent third-party
+licenses survive to the extent permitted by law.
+
+7. Language versions. The Russian and English texts describe the same terms.
+In the event of a discrepancy, the Russian text prevails.

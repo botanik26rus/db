@@ -9,9 +9,5 @@ use Filament\Resources\Pages\ListRecords;
 class ListPhoneNumbers extends ListRecords
 {
     protected static string $resource = PhoneNumberResource::class;
-
-    protected function getHeaderActions(): array
-    {
-        return [CreateAction::make()->label('Добавить телефонный номер')->icon('heroicon-o-plus')];
-    }
+    protected function getHeaderActions(): array { return [CreateAction::make()->label('Добавить SIM-карту')->icon('heroicon-o-plus')]; }
 }

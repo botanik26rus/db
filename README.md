@@ -1,58 +1,65 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Персональная база цифровых данных / Personal Digital Inventory
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+[Русский](#русский) · [English](#english)
 
-## About Laravel
+## Русский
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+### О проекте
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Персональная self-hosted система учёта и хранения собственных цифровых данных. Это не просто менеджер паролей: записи представляют самостоятельные сущности и могут связываться друг с другом. Например, домен связан с учётной записью регистратора, VPS — с хостером, SIM-карта — с телефоном, его слотом и владельцем. Цель — держать собственную информацию под контролем и не зависеть от стороннего облачного сервиса.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Проект развивается постепенно под реальные личные потребности. Он публично доступен для самостоятельного использования на условиях [лицензии](LICENSE), без коммерческого использования без отдельного разрешения.
 
-## Learning Laravel
+### Текущие возможности
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+- Доменные имена, регистраторы и личные учётные записи регистраторов; импорт и обновление доменов через REG.RU.
+- Учёт аккаунтов ВКонтакте.
+- Электронная почта, телефоны и их слоты с IMEI, физические SIM, eSIM, виртуальные номера, адаптеры eSIM с профилями и персоны.
+- VPS-хостеры, серверы, IP-адреса, серверные доступы и сроки оплаты.
+- Многопользовательская панель с изоляцией личных записей и общими справочниками.
+- Экспорт Excel с гиперссылками и связями, JSON и ZIP; восстановление из JSON/ZIP. Секреты включаются в ZIP при выбранном режиме; пароль архива необязателен. Незащищённый архив с секретами требует осторожного хранения.
+- Единый адаптивный интерфейс на Filament, светлая и тёмная темы.
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### Безопасность
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+Новые пароли сторонних сервисов и секреты интеграций хранятся с шифрованием Laravel. Пароли входа в панель хешируются. Унаследованные секреты ВКонтакте пока не переведены на новый стандарт. Сохраняйте резервные копии базы и ключ `APP_KEY` отдельно в защищённом месте; используйте HTTPS и закрывайте доступ к `.env`, журналам и непубличным каталогам. Не публикуйте личные данные и не считайте шифрование базы защитой от полного компрометирования сервера.
 
-## Agentic Development
+### Установка
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+**В разработке.** Проект находится в активной разработке. Полная инструкция по чистой установке, проверке исходных миграций и настройке production будет опубликована после проверки. Для обновлений существующей установки используйте совместимые миграции и предварительную резервную копию. Технологии: PHP 8.4, Laravel 13, Filament 5.
 
-```bash
-composer require laravel/boost --dev
+### Лицензия
 
-php artisan boost:install
-```
+[LICENSE](LICENSE): личное и некоммерческое использование. Сторонние компоненты сохраняют собственные лицензии.
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+---
 
-## Contributing
+## English
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+### About the project
 
-## Code of Conduct
+A personal, self-hosted system for organizing and storing your own digital information. It is not just a password manager: records are independent entities with meaningful relationships. A domain can reference a registrar account, a VPS can reference its hosting provider, and a SIM can reference a phone, its slot, and its holder. The goal is to keep personal information under the user's control without depending on an external cloud service.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+The project is being developed gradually around practical personal needs. It is publicly available for self-hosted use under the [license](LICENSE); commercial use requires separate permission.
 
-## Security Vulnerabilities
+### Current features
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+- Domains, registrars, and personal registrar accounts; domain import and refresh through REG.RU.
+- VK account inventory.
+- Email accounts, phones and slots with IMEI, physical SIMs, eSIM profiles, virtual numbers, eSIM adapters with profiles, and persons.
+- VPS providers, servers, IP addresses, server credentials, and payment dates.
+- Multi-user panel with owner-scoped records and shared reference data.
+- Excel export with hyperlinks and relationships, JSON and ZIP export, and JSON/ZIP restore. Secrets are included in ZIP only in the selected mode; an archive password is optional. Unencrypted archives containing secrets must be stored carefully.
+- Unified responsive Filament interface with light and dark themes.
 
-## License
+### Security
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+New third-party passwords and integration secrets use Laravel encryption. Panel authentication passwords are hashed. Legacy VK secrets have not yet been migrated to the new storage standard. Keep database backups and `APP_KEY` separately in secure storage, use HTTPS, and restrict access to `.env`, logs, and non-public directories. Never publish personal information. Database encryption does not protect against full server compromise.
+
+### Installation
+
+**Work in progress.** The project is under active development. Complete clean-install instructions, legacy migration checks, and production configuration guidance will be published after verification. For existing installations, use compatible migrations and back up your data first. Stack: PHP 8.4, Laravel 13, Filament 5.
+
+### License
+
+[LICENSE](LICENSE): personal and non-commercial use. Third-party components retain their own licenses.
