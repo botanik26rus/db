@@ -28,13 +28,7 @@ final class VkOAuthController
         $state=VkOAuth::random(); $verifier=VkOAuth::random();
         // Bound to the authenticated session; no application secret is sent to browser.
         $request->session()->put('vk_oauth',['state'=>$state,'verifier'=>$verifier,'owner'=>$request->user()->id,'application'=>$app->id,'client_id'=>$app->client_id,'mode'=>$app->mode,'requested_scope'=>$app->requestedScope(),'target'=>$target?->id,'primary'=>(bool)($data['primary']??false),'expires'=>now()->addMinutes(10)->timestamp]);
-        $url=$oauth->authorizeUrl($app,$state,$verifier);
-        if ($app->usesBlankRedirect()) {
-            // VK's standalone redirect is on VK's origin; the owner completes the flow manually.
-            return response()->view('vk.oauth-classic-blank',['authorizeUrl'=>$url,'back'=>VkAccountResource::getUrl('index',isAbsolute:false,panel:'admin')])
-                ->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer')->header('X-Frame-Options','DENY');
-        }
-        return redirect()->away($url)->header('Referrer-Policy','no-referrer')->header('Cache-Control','no-store');
+        return redirect()->away($oauth->authorizeUrl($app,$state,$verifier))->header('Referrer-Policy','no-referrer')->header('Cache-Control','no-store');
     }
     public function callback(Request $request,VkOAuth $oauth)
     {

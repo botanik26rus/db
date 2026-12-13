@@ -19,13 +19,6 @@ class VkApplication extends Model
     {
         return $mode === 'vkid' ? array_values(array_unique(array_merge(self::VKID_SCOPES, array_diff(self::CLASSIC_SCOPES, ['+256'])))) : self::CLASSIC_SCOPES;
     }
-    public function usesBlankRedirect(): bool
-    {
-        if ($this->mode !== 'classic') return false;
-        $parts = explode(',', $this->requestedScope());
-        return in_array('messages', $parts, true)
-            || (count($parts) === 1 && ctype_digit($parts[0]) && (((int)$parts[0] & 4096) !== 0));
-    }
     public function tokens(): HasMany { return $this->hasMany(VkAccountToken::class); }
     public function requestedScope(): string
     {

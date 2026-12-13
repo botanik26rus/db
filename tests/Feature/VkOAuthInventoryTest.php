@@ -85,15 +85,18 @@ class VkOAuthInventoryTest extends TestCase
             $this->app->instance('env','testing');
         }
     }
-    public function test_classic_messages_uses_vk_blank_and_preserves_state_and_scope(): void
+    public function test_classic_uses_original_callback_and_preserves_state_and_scope(): void
     {
         $user=User::factory()->create(); $app=$this->application($user,'111');
         $app->update(['scope'=>'friends,messages,email']);
         config(['app.url'=>'https://inventory.example.test','vk_monitor.enabled'=>false]);
-        $response=$this->actingAs($user)->post(route('vk.oauth.start'),['application'=>$app->id])->assertOk()->assertViewIs('vk.oauth-classic-blank');
-        $url=$response->viewData('authorizeUrl');
+        $response=$this->actingAs($user)->post(route('vk.oauth.start'),['application'=>$app->id])->assertRedirect();
+        $url=$response->headers->get('Location');
         parse_str(parse_url($url,PHP_URL_QUERY),$query);
-        $this->assertSame(VkOAuth::CLASSIC_BLANK,$query['redirect_uri']);
+        $this->assertSame('https://oauth.vk.com/authorize',strtok($url,'?'));
+        $this->assertSame('https://inventory.example.test/oauth/vk/callback',$query['redirect_uri']);
+        $this->assertSame('popup',$query['display']);
+        $this->assertSame('5.199',$query['v']);
         $this->assertSame('friends,messages,email',$query['scope']);
         $this->assertSame('token',$query['response_type']);
         $this->assertSame(session('vk_oauth.state'),$query['state']);
@@ -101,6 +104,8 @@ class VkOAuthInventoryTest extends TestCase
         $this->post(route('vk.oauth.legacy'),['state'=>$query['state'],'access_token'=>'fake-token','user_id'=>'123','scope'=>'friends,email'])->assertRedirect();
         $entry=$user->vkAccountTokens()->sole();
         $this->assertSame('friends,email',$entry->granted_scope);
+        $this->assertSame('friends,messages,email',$entry->requested_scope);
+        $this->assertSame('classic',$entry->auth_mode);
         $this->post(route('vk.oauth.legacy'),['state'=>$query['state'],'access_token'=>'replay','user_id'=>'123'])->assertRedirect();
         Http::assertSentCount(1);
         $this->assertSame('fake-token',$entry->fresh()->access_token);
@@ -120,11 +125,16 @@ class VkOAuthInventoryTest extends TestCase
         $this->assertSame('code',$query['response_type']);
         $this->assertSame(VkOAuth::challenge('verifier'),$query['code_challenge']);
     }
-    public function test_numeric_classic_messages_permission_uses_blank(): void
+    public function test_numeric_classic_scope_uses_original_callback(): void
     {
-        $app=new VkApplication(['mode'=>'classic','scope'=>'4098']);
-        $this->assertTrue($app->usesBlankRedirect());
-        $app->scope='2'; $this->assertFalse($app->usesBlankRedirect());
+        $app=new VkApplication(['mode'=>'classic','scope'=>'4098','client_id'=>'111','api_version'=>'5.37']);
+        config(['app.url'=>'https://inventory.example.test']);
+        foreach (['4098','2'] as $scope) {
+            $app->scope=$scope;
+            parse_str(parse_url(app(VkOAuth::class)->authorizeUrl($app,'state','verifier'),PHP_URL_QUERY),$query);
+            $this->assertSame($scope,$query['scope']);
+            $this->assertSame('https://inventory.example.test/oauth/vk/callback',$query['redirect_uri']);
+        }
     }
     public function test_backup_round_trip_encrypts_secrets_and_v5_restores(): void
     {
