@@ -23,12 +23,10 @@ class EditVkApplication extends EditRecord
         });
     }
     protected function afterSave(): void { $this->data['client_secret']=$this->data['service_token']=null; }
-    private function owned(): VkApplication { $app=VkApplication::query()->ownedBy(auth()->id())->findOrFail($this->record->id); Gate::authorize('view',$app); return $app; }
     protected function getHeaderActions(): array
     {
         return [
-            Actions\Action::make('revealSecret')->label('Показать защищённый ключ')->icon('heroicon-o-eye')->modalSubmitAction(false)->modalCancelActionLabel('Закрыть')->modalContent(fn()=>view('filament.email-accounts.reveal-password',['password'=>$this->owned()->client_secret??'Не задан'])),
-            Actions\Action::make('revealService')->label('Показать сервисный ключ')->icon('heroicon-o-eye')->modalSubmitAction(false)->modalCancelActionLabel('Закрыть')->modalContent(fn()=>view('filament.email-accounts.reveal-password',['password'=>$this->owned()->service_token??'Не задан'])),
+            VkApplicationResource::revealKeysAction(),
             Actions\DeleteAction::make()->visible(fn()=>!$this->record->tokens()->exists())->using(function(Model $record){return DB::transaction(function()use($record){$app=VkApplication::query()->ownedBy(auth()->id())->lockForUpdate()->findOrFail($record->id);Gate::authorize('delete',$app);abort_if($app->tokens()->exists(),409);return $app->delete();});}),
         ];
     }

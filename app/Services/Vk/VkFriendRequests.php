@@ -4,7 +4,7 @@ namespace App\Services\Vk;
 
 use App\Models\{VkAccount, VkAccountToken};
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\{Cache, DB};
 
 final class VkFriendRequests
 {
@@ -56,9 +56,14 @@ final class VkFriendRequests
     public static function statusLabel(VkAccount $account): string
     {
         if ($account->trashed() || !self::enabled() || !in_array((int)$account->user_id, self::owners(), true)) return 'Выключено';
-        if (Cache::has(self::PAUSE_KEY)) return 'Пауза ВК: '.Cache::get(self::PAUSE_KEY);
         $result = Cache::get(self::key($account->user_id, $account->id).':result', []);
         $status = $result['status'] ?? null;
+        // Preserve the affected account's specific error even during the global pause.
+        if ($phone = self::phoneLabel($status)) return $phone;
+        if (Cache::has(self::PAUSE_KEY)) {
+            $reason = Cache::get(self::PAUSE_KEY);
+            return 'Пауза ВК: '.(self::phoneLabel($reason) ?? $reason);
+        }
         return match ($status) {
             null => 'Ожидает проверки',
             'accepted' => 'Заявка принята',
@@ -69,6 +74,15 @@ final class VkFriendRequests
             'changed' => 'Данные изменились',
             'disabled' => 'Приостановлено',
             default => 'Ошибка: '.$status,
+        };
+    }
+
+    private static function phoneLabel(?string $status): ?string
+    {
+        return match ($status) {
+            'phone_missing' => 'Номер телефона не указан (VK 146)',
+            'phone_validation_required' => 'Требуется подтверждение телефона (VK 3301)',
+            default => null,
         };
     }
 
@@ -106,9 +120,9 @@ final class VkFriendRequests
         $offset = max(0, (int)Cache::get($key.':offset', 0));
         $profile = $this->api->profile($token, false, $version);
         if (!$this->api->matches($account->vkid, $profile) || !empty($profile['deactivated'])) return 'account_mismatch';
-        $requests = $this->api->call('friends.getRequests', $token, [
+        $requests = $this->withPhoneTracking($account, $entry, fn () => $this->api->call('friends.getRequests', $token, [
             'out'=>0, 'suggested'=>0, 'need_viewed'=>1, 'need_mutual'=>0, 'extended'=>0, 'offset'=>$offset, 'count'=>self::PAGE_SIZE,
-        ], $version);
+        ], $version));
         $items = $requests['items'] ?? null;
         $count = $requests['count'] ?? null;
         if (!is_array($items) || !is_int($count) || $count < 0 || count($items) > self::PAGE_SIZE) throw new VkApiException('unexpected_requests');
@@ -131,16 +145,44 @@ final class VkFriendRequests
             // Revalidate the local record and credential immediately before the write.
             $current = self::eligible()->ownedBy($ownerId)->find($accountId);
             if (!$current || $current->vkid !== $account->vkid || !self::enabled() || Cache::has(self::PAUSE_KEY)) return 'changed';
-            $fresh = $this->entry($current);
-            if ($entry) {
-                if (!$fresh || $fresh->id !== $entry->id || $fresh->getRawOriginal('access_token') !== $entry->getRawOriginal('access_token') || $fresh->application?->api_version !== $version) return 'changed';
-            } elseif ($fresh || $current->primaryOauthToken() || !$current->check_token || $current->token_status !== 'valid' || $current->getRawOriginal('token') !== $account->getRawOriginal('token')) return 'changed';
-            $this->api->acceptFriend($token, $user['id'], $version);
+            if (!$this->sameCredential($account, $entry, $current, $version)) return 'changed';
+            $this->withPhoneTracking($account, $entry, fn () => $this->api->acceptFriend($token, $user['id'], $version));
             // Revisit this page after removal, to avoid skipping a shifted item.
             Cache::put($key.':offset', $offset, now()->addDay());
             return 'accepted';
         }
         Cache::put($key.':offset', $next, now()->addDay());
         return 'skipped';
+    }
+
+    private function sameCredential(VkAccount $previous, ?VkAccountToken $entry, VkAccount $current, ?string $version): bool
+    {
+        $fresh = $this->entry($current);
+        if ($entry) {
+            return $fresh && $fresh->id === $entry->id
+                && $fresh->getRawOriginal('access_token') === $entry->getRawOriginal('access_token')
+                && $fresh->application?->api_version === $version;
+        }
+        return !$fresh && !$current->primaryOauthToken() && $current->check_token
+            && $current->token_status === 'valid' && $current->getRawOriginal('token') === $previous->getRawOriginal('token');
+    }
+
+    private function withPhoneTracking(VkAccount $account, ?VkAccountToken $entry, callable $operation): mixed
+    {
+        try {
+            return $operation();
+        } catch (VkApiException $error) {
+            if ($error->phoneStatus() !== null) {
+                // Only account-level operations, after the token's identity was verified.
+                // Never infer phone status from the applicant's profile or generic errors.
+                DB::transaction(function () use ($account, $entry): void {
+                    $current = self::eligible()->ownedBy($account->user_id)->lockForUpdate()->find($account->id);
+                    if (!$current || $current->vkid !== $account->vkid || $current->mobile !== $account->mobile
+                        || !$this->sameCredential($account, $entry, $current, $entry?->application?->api_version)) return;
+                    if ($current->mobile) $current->forceFill(['mobile'=>false])->save();
+                }, 3);
+            }
+            throw $error;
+        }
     }
 }

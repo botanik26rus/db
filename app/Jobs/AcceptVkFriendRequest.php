@@ -40,10 +40,11 @@ final class AcceptVkFriendRequest implements ShouldQueue, ShouldBeUnique
         try {
             $status = $service->run($this->ownerId, $this->accountId);
         } catch (VkApiException $e) {
-            $status = $e->reason;
-            if (in_array($e->apiCode, [6,9,14,17,24,25,29,32], true) || in_array($e->reason, ['http_429','friend_not_approved'], true)) {
+            $status = $e->phoneStatus() ?? $e->reason;
+            if (in_array($e->apiCode, [6,9,14,17,24,25,29,32,146,3300,3301,3302,3303,3304,11500], true) || in_array($e->reason, ['http_429','friend_not_approved'], true)) {
                 // Stop all acceptance attempts, including across accounts; do not rotate tokens.
                 Cache::put(VkFriendRequests::PAUSE_KEY, $status, now()->addDay());
+                if ($e->phoneStatus() !== null) Cache::put($key.':cooldown', 1, now()->addDay());
             } elseif (in_array($e->apiCode, [5,7,15,18,20,21,23,37,242], true)) {
                 Cache::put($key.':cooldown', 1, now()->addDay());
             } else {

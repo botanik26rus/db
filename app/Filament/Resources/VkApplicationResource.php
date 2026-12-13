@@ -71,7 +71,23 @@ class VkApplicationResource extends Resource
             TextColumn::make('has_client_secret')->label('Защищённый ключ')->state(fn (VkApplication $record) => self::keyPresent($record, 'client_secret') ? 'Есть' : 'Нет')->badge()->color(fn ($state) => $state === 'Есть' ? 'success' : 'gray'),
             TextColumn::make('has_service_token')->label('Сервисный ключ')->state(fn (VkApplication $record) => self::keyPresent($record, 'service_token') ? 'Есть' : 'Нет')->badge()->color(fn ($state) => $state === 'Есть' ? 'success' : 'gray'),
             TextColumn::make('tokens_count')->label('Токены')->counts(['tokens'=>fn($q)=>$q->ownedBy(auth()->id())]),
-        ])->recordActions([Actions\EditAction::make()]);
+        ])->recordActions([self::revealKeysAction(), Actions\EditAction::make()]);
+    }
+    public static function revealKeysAction(): Actions\Action
+    {
+        return Actions\Action::make('revealKeys')->label('Показать ключи')->icon('heroicon-o-eye')->color('gray')
+            ->authorize(fn (VkApplication $record): bool => Gate::allows('view', $record))
+            ->modalHeading('Ключи приложения ВКонтакте')
+            ->modalSubmitAction(false)->modalCancelActionLabel('Закрыть')
+            ->modalContent(function (VkApplication $record): \Illuminate\Contracts\View\View {
+                // Decrypt only inside an explicitly opened, owner-authorized modal.
+                $app = self::getEloquentQuery()->findOrFail($record->getKey());
+                Gate::authorize('view', $app);
+                return view('filament.vk-applications.reveal-keys', ['keys'=>[
+                    'Защищённый ключ'=>$app->client_secret,
+                    'Сервисный ключ'=>$app->service_token,
+                ]]);
+            });
     }
     public static function getPages(): array { return ['index'=>Pages\ListVkApplications::route('/'),'create'=>Pages\CreateVkApplication::route('/create'),'edit'=>Pages\EditVkApplication::route('/{record}/edit')]; }
 }

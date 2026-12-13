@@ -73,7 +73,7 @@ class VkAccountResource extends Resource
                 Forms\Components\TextInput::make('friends')->label('Друзья (старое поле)')->maxLength(255),
                 Forms\Components\TextInput::make('mess')->label('Сообщения (вручную)')->numeric()->default(0),
                 Forms\Components\TextInput::make('price')->label('Цена аккаунта')->maxLength(11),
-                Forms\Components\Toggle::make('mobile')->label('Мобильный прокси / привязка'),
+                Forms\Components\Toggle::make('mobile')->label('Телефон привязан и подтверждён')->helperText('Снимется при явной ошибке номера в VK API. Установите вручную после проверки в ВК.'),
                 Forms\Components\Toggle::make('eros_rew')->label('Eros Reward'),
                 Forms\Components\FileUpload::make('private_image')->label('Свой аватар')->image()->disk('local')->visibility('private')
                     ->directory(fn (): string => 'vk-avatars/'.auth()->id())->preventFilePathTampering(),
@@ -141,12 +141,12 @@ class VkAccountResource extends Resource
                                 $notification->send();
                             }),
                     ),
-                Tables\Columns\TextColumn::make('friend_requests_status')->label('Автоприём заявок')->state(fn (VkAccount $record) => VkFriendRequests::statusLabel($record))->toggleable(isToggledHiddenByDefault: true),
+                Tables\Columns\TextColumn::make('friend_requests_status')->label('Автоприём заявок')->state(fn (VkAccount $record) => VkFriendRequests::statusLabel($record))->toggleable(),
                 Tables\Columns\TextColumn::make('friendsget')->label('Друзья')->sortable(),
                 Tables\Columns\TextColumn::make('vk_last_seen_at')->label('Последний онлайн')->dateTime('d.m.Y H:i')->sortable(),
                 Tables\Columns\TextColumn::make('token_checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\IconColumn::make('mobile')
-                    ->label('Мобильный')
+                    ->label('Телефон подтверждён')
                     ->boolean()
                     ->sortable(),
 

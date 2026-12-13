@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
-use App\Filament\Resources\VkApplicationResource\Pages\ListVkApplications;
+use App\Filament\Resources\VkApplicationResource;
+use App\Filament\Resources\VkApplicationResource\Pages\{ListVkApplications, EditVkApplication};
+use Filament\Actions\Testing\TestAction;
 use App\Jobs\AcceptVkFriendRequest;
 use App\Models\{User, VkAccount, VkAccountToken};
 use App\Services\Vk\VkFriendRequests;
@@ -56,6 +58,116 @@ class VkFriendRequestsTest extends TestCase
             ->assertTableColumnStateSet('has_client_secret','Есть',$a)->assertTableColumnStateSet('has_service_token','Нет',$a)
             ->assertTableColumnStateSet('has_client_secret','Нет',$b)->assertTableColumnStateSet('has_service_token','Есть',$b)
             ->assertDontSee('test-private-value')->assertDontSee('test-service-value');
+    }
+
+    public function test_saved_keys_are_revealed_only_in_owner_modal_from_list_or_edit(): void
+    {
+        $owner=User::factory()->create(); $other=User::factory()->create();
+        $app=$owner->vkApplications()->create(['name'=>'A','mode'=>'classic','client_id'=>'1','client_secret'=>'synthetic-protected-key','service_token'=>'synthetic-service-key']);
+        $foreign=$other->vkApplications()->create(['name'=>'Foreign','mode'=>'classic','client_id'=>'2','client_secret'=>'synthetic-foreign-key']);
+        $this->actingAs($owner);
+        $this->get(VkApplicationResource::getUrl('edit',['record'=>$foreign],panel:'admin'))->assertNotFound();
+        Livewire::test(ListVkApplications::class)->assertDontSee('synthetic-protected-key')->assertDontSee('synthetic-service-key')
+            ->assertCanNotSeeTableRecords([$foreign])
+            ->mountAction(TestAction::make('revealKeys')->table($app))
+            ->assertMountedActionModalSee('synthetic-protected-key')->assertMountedActionModalSee('synthetic-service-key')
+            ->assertMountedActionModalSee('Скопировать')->assertDontSee('synthetic-foreign-key');
+        Livewire::test(EditVkApplication::class,['record'=>$app->getRouteKey()])
+            ->assertDontSee('synthetic-protected-key')->assertDontSee('synthetic-service-key')
+            ->mountAction('revealKeys')->assertMountedActionModalSee('synthetic-protected-key')->assertMountedActionModalSee('synthetic-service-key');
+        $this->assertSame('synthetic-protected-key',$app->fresh()->client_secret);
+        $this->assertNotSame('synthetic-protected-key',$app->getRawOriginal('client_secret'));
+    }
+
+    private function fakePhoneError(int $code, string $method='friends.add', ?callable $beforeError=null): void
+    {
+        $users=[['id'=>201,'blacklisted'=>0,'blacklisted_by_me'=>0,'friend_status'=>2]];
+        Http::fake(function ($request) use ($code,$method,$beforeError,$users) {
+            if (str_ends_with($request->url(),'/'.$method)) {
+                if ($beforeError) $beforeError();
+                return Http::response(['error'=>['error_code'=>$code,'error_msg'=>'synthetic-private-error-text']]);
+            }
+            if (str_ends_with($request->url(),'/users.get')) return Http::response(['response'=>isset($request['user_ids']) ? $users : [['id'=>123]]]);
+            if (str_ends_with($request->url(),'/friends.getRequests')) return Http::response(['response'=>['count'=>1,'items'=>[201]]]);
+            throw new \LogicException('Unexpected method');
+        });
+    }
+
+    public function test_missing_phone_clears_only_the_verified_accounts_mobile_flag(): void
+    {
+        $owner=User::factory()->create(); $this->enable($owner); $account=$this->account($owner);
+        $other=$this->account($owner,'456');
+        $account->update(['mobile'=>true]); $other->update(['mobile'=>true]);
+        $this->fakePhoneError(146);
+        (new AcceptVkFriendRequest($owner->id,$account->id))->handle(app(VkFriendRequests::class));
+        $this->assertFalse($account->fresh()->mobile); $this->assertTrue($other->fresh()->mobile);
+        $this->assertSame('valid',$account->fresh()->token_status);
+        $this->assertSame('phone_missing',Cache::get(VkFriendRequests::PAUSE_KEY));
+        $this->assertSame('Номер телефона не указан (VK 146)',VkFriendRequests::statusLabel($account->fresh()));
+        $result=Cache::get(VkFriendRequests::key($owner->id,$account->id).':result');
+        $this->assertSame('phone_missing',$result['status']);
+        $this->assertStringNotContainsString('synthetic-private-error-text',json_encode($result));
+        Http::assertSentCount(4);
+        $this->travel(20)->minutes();
+        (new AcceptVkFriendRequest($owner->id,$other->id))->handle(app(VkFriendRequests::class));
+        Http::assertSentCount(4);
+    }
+
+    public function test_phone_validation_required_clears_confirmation_flag_and_stops_before_acceptance(): void
+    {
+        $owner=User::factory()->create(); $this->enable($owner); $account=$this->account($owner);
+        $account->update(['mobile'=>true]);
+        $this->fakePhoneError(3301,'friends.getRequests');
+        (new AcceptVkFriendRequest($owner->id,$account->id))->handle(app(VkFriendRequests::class));
+        $this->assertFalse($account->fresh()->mobile);
+        $this->assertSame('phone_validation_required',Cache::get(VkFriendRequests::PAUSE_KEY));
+        $this->assertSame('Требуется подтверждение телефона (VK 3301)',VkFriendRequests::statusLabel($account->fresh()));
+        Http::assertSentCount(2);
+    }
+
+    public function test_generic_validation_does_not_change_phone_flag(): void
+    {
+        $owner=User::factory()->create(); $this->enable($owner); $account=$this->account($owner);
+        $account->update(['mobile'=>true]);
+        $this->fakePhoneError(17);
+        (new AcceptVkFriendRequest($owner->id,$account->id))->handle(app(VkFriendRequests::class));
+        $this->assertTrue($account->fresh()->mobile);
+        $this->assertSame('vk_17',Cache::get(VkFriendRequests::PAUSE_KEY));
+    }
+
+    public function test_phone_error_before_identity_verification_does_not_change_phone_flag(): void
+    {
+        $owner=User::factory()->create(); $this->enable($owner); $account=$this->account($owner);
+        $account->update(['mobile'=>true]);
+        $this->fakePhoneError(3301,'users.get');
+        (new AcceptVkFriendRequest($owner->id,$account->id))->handle(app(VkFriendRequests::class));
+        $this->assertTrue($account->fresh()->mobile);
+        $this->assertSame('phone_validation_required',Cache::get(VkFriendRequests::PAUSE_KEY));
+        Http::assertSentCount(1);
+    }
+
+    public function test_stale_token_cannot_clear_phone_flag(): void
+    {
+        $owner=User::factory()->create(); $this->enable($owner); $account=$this->account($owner);
+        $account->update(['mobile'=>true]);
+        $this->fakePhoneError(146,'friends.add',function () use ($account) {
+            $account->fresh()->update(['token'=>'new-synthetic-token']);
+        });
+        (new AcceptVkFriendRequest($owner->id,$account->id))->handle(app(VkFriendRequests::class));
+        $this->assertTrue($account->fresh()->mobile);
+        $this->assertSame('new-synthetic-token',$account->fresh()->token);
+    }
+
+    public function test_phone_error_with_verified_classic_oauth_token_clears_flag(): void
+    {
+        $owner=User::factory()->create(); $this->enable($owner); $account=$this->account($owner);
+        $account->update(['mobile'=>true]);
+        $app=$owner->vkApplications()->create(['name'=>'App','mode'=>'classic','client_id'=>'1']);
+        (new VkAccountToken)->forceFill(['user_id'=>$owner->id,'vk_account_id'=>$account->id,'vk_application_id'=>$app->id,'access_token'=>'synthetic-oauth-token','status'=>'valid','granted_scope'=>'friends','is_primary'=>true])->save();
+        $this->fakePhoneError(3301);
+        (new AcceptVkFriendRequest($owner->id,$account->id))->handle(app(VkFriendRequests::class));
+        $this->assertFalse($account->fresh()->mobile);
+        $this->assertSame('phone_validation_required',Cache::get(VkFriendRequests::PAUSE_KEY));
     }
 
     public function test_only_one_current_unblocked_incoming_request_is_accepted_and_cooldown_is_enforced(): void
