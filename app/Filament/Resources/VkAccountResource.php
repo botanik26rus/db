@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\VkAccountResource\Pages;
 use App\Models\VkAccount;
 use App\Services\Vk\VkMonitor;
+use App\Services\Vk\VkFriendRequests;
 use Filament\Notifications\Notification;
 use Filament\Support\Enums\IconPosition;
 use Illuminate\Support\Facades\Gate;
@@ -64,6 +65,7 @@ class VkAccountResource extends Resource
                     \Filament\Infolists\Components\TextEntry::make('vk_screen_name')->state(fn (?VkAccount $record) => $record?->vk_screen_name)->label('Короткий адрес'),
                     \Filament\Infolists\Components\TextEntry::make('vk_profile_status')->state(fn (?VkAccount $record) => $record?->vk_profile_status)->label('Состояние профиля')->formatStateUsing(fn ($state) => ['active'=>'Активен','deleted'=>'Удалён','banned'=>'Заблокирован'][$state ?? ''] ?? $state),
                     \Filament\Infolists\Components\TextEntry::make('token_error')->state(fn (?VkAccount $record) => $record?->token_error)->label('Ошибка токена'),
+                    \Filament\Infolists\Components\TextEntry::make('friend_requests_status')->label('Автоприём заявок')->state(fn (?VkAccount $record) => $record ? VkFriendRequests::statusLabel($record) : null)->badge(),
                     \Filament\Infolists\Components\TextEntry::make('stats_error')->state(fn (?VkAccount $record) => $record?->stats_error)->label('Ошибка статистики'),
                     \Filament\Infolists\Components\ImageEntry::make('vk_photo_url')->state(fn (?VkAccount $record) => $record?->vk_photo_url)->label('Фото из ВК')->circular()->imageSize(64),
                 ]),
@@ -139,6 +141,7 @@ class VkAccountResource extends Resource
                                 $notification->send();
                             }),
                     ),
+                Tables\Columns\TextColumn::make('friend_requests_status')->label('Автоприём заявок')->state(fn (VkAccount $record) => VkFriendRequests::statusLabel($record))->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('friendsget')->label('Друзья')->sortable(),
                 Tables\Columns\TextColumn::make('vk_last_seen_at')->label('Последний онлайн')->dateTime('d.m.Y H:i')->sortable(),
                 Tables\Columns\TextColumn::make('token_checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->toggleable(isToggledHiddenByDefault: true),

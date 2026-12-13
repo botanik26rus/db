@@ -8,6 +8,20 @@ final class VkApi
 {
     public function call(string $method, #[\SensitiveParameter] string $token, array $params = [], ?string $version = null): array
     {
+        $result = $this->request($method, $token, $params, $version);
+        if (!is_array($result)) throw new VkApiException('unexpected_response');
+        return $result;
+    }
+
+    public function acceptFriend(#[\SensitiveParameter] string $token, int $userId, ?string $version = null): void
+    {
+        $result = $this->request('friends.add', $token, ['user_id'=>$userId], $version);
+        // 2 = accepted; 1/4 = sent/resent, not an accepted incoming request.
+        if ($result !== 2) throw new VkApiException('friend_not_approved');
+    }
+
+    private function request(string $method, #[\SensitiveParameter] string $token, array $params, ?string $version): mixed
+    {
         try {
             $response = Http::asForm()->acceptJson()->connectTimeout(4)->timeout(10)
                 ->withOptions(['allow_redirects' => false])
@@ -21,7 +35,7 @@ final class VkApi
             $code = (int) ($body['error']['error_code'] ?? 0);
             throw new VkApiException('vk_'.$code, $code);
         }
-        if (! is_array($body['response'] ?? null)) throw new VkApiException('unexpected_response');
+        if (!is_array($body) || !array_key_exists('response', $body)) throw new VkApiException('unexpected_response');
         return $body['response'];
     }
     public function profile(#[\SensitiveParameter] string $token, bool $stats = true, ?string $version = null): array

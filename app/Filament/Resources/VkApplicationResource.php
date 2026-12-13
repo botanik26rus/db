@@ -38,8 +38,8 @@ class VkApplicationResource extends Resource
                 TextInput::make('client_id')->label('ID приложения')->required()->maxLength(32)->rule('regex:/^[0-9]+$/')->disabled(fn (?VkApplication $record)=>$record?->tokens()->exists()??false),
                 TextInput::make('api_version')->label('Версия VK API')->default('5.199')->required()->maxLength(16)->rule('regex:/^[0-9]+\.[0-9]+$/'),
                 TextEntry::make('redirect_uri')->label('Redirect URI (указать в ВК)')->state(fn()=>VkOAuth::callback())->copyable()->columnSpanFull(),
-                TextInput::make('client_secret')->label('Защищённый ключ')->password()->revealable()->autocomplete('new-password')->maxLength(4096)->saved(fn($state)=>filled($state)),
-                TextInput::make('service_token')->label('Сервисный ключ')->password()->revealable()->autocomplete('new-password')->maxLength(4096)->saved(fn($state)=>filled($state)),
+                TextInput::make('client_secret')->label('Защищённый ключ')->password()->revealable()->autocomplete('new-password')->maxLength(4096)->helperText(fn (?VkApplication $record) => self::keyPresent($record, 'client_secret') ? 'Ключ сохранён. Оставьте поле пустым, чтобы не менять его.' : 'Ключ не задан.')->saved(fn($state)=>filled($state)),
+                TextInput::make('service_token')->label('Сервисный ключ')->password()->revealable()->autocomplete('new-password')->maxLength(4096)->helperText(fn (?VkApplication $record) => self::keyPresent($record, 'service_token') ? 'Ключ сохранён. Оставьте поле пустым, чтобы не менять его.' : 'Ключ не задан.')->saved(fn($state)=>filled($state)),
             ]),
             Section::make('Разрешения')->columnSpanFull()->schema([
                 CheckboxList::make('scope_selection')->label('Известные разрешения')->options(fn(Get $get)=>self::scopeOptions($get('mode')))->columns(['sm'=>2,'lg'=>4])->bulkToggleable()->saved(false)->live()
@@ -58,12 +58,18 @@ class VkApplicationResource extends Resource
         $scopes=$mode==='vkid'?VkApplication::VKID_SCOPES:VkApplication::CLASSIC_SCOPES;
         return array_combine($scopes,$scopes);
     }
+    private static function keyPresent(?VkApplication $record, string $field): bool
+    {
+        return filled($record?->getRawOriginal($field));
+    }
     public static function table(Table $table): Table
     {
         return \App\Filament\Support\PanelTable::apply($table)->columns([
             TextColumn::make('name')->label('Название')->searchable()->sortable(),
             TextColumn::make('client_id')->label('ID')->searchable()->sortable(),
             TextColumn::make('mode')->label('Авторизация')->formatStateUsing(fn($state)=>VkApplication::MODES[$state]??$state)->sortable(),
+            TextColumn::make('has_client_secret')->label('Защищённый ключ')->state(fn (VkApplication $record) => self::keyPresent($record, 'client_secret') ? 'Есть' : 'Нет')->badge()->color(fn ($state) => $state === 'Есть' ? 'success' : 'gray'),
+            TextColumn::make('has_service_token')->label('Сервисный ключ')->state(fn (VkApplication $record) => self::keyPresent($record, 'service_token') ? 'Есть' : 'Нет')->badge()->color(fn ($state) => $state === 'Есть' ? 'success' : 'gray'),
             TextColumn::make('tokens_count')->label('Токены')->counts(['tokens'=>fn($q)=>$q->ownedBy(auth()->id())]),
         ])->recordActions([Actions\EditAction::make()]);
     }
