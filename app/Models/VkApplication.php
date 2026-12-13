@@ -14,6 +14,18 @@ class VkApplication extends Model
     public const MODES = ['classic'=>'Классический OAuth','vkid'=>'VK ID / PKCE'];
     public const CLASSIC_SCOPES = ['notify','friends','photos','audio','video','stories','pages','status','notes','wall','wallmenu','ads','offline','docs','groups','notifications','stats','email','market','messages','offers','questions','+256'];
     public const VKID_SCOPES = ['vkid.personal_info','email','phone'];
+    // Extra VK API scopes are request candidates, not a guarantee of VK ID access.
+    public static function scopeOptionsFor(?string $mode): array
+    {
+        return $mode === 'vkid' ? array_values(array_unique(array_merge(self::VKID_SCOPES, array_diff(self::CLASSIC_SCOPES, ['+256'])))) : self::CLASSIC_SCOPES;
+    }
+    public function usesBlankRedirect(): bool
+    {
+        if ($this->mode !== 'classic') return false;
+        $parts = explode(',', $this->requestedScope());
+        return in_array('messages', $parts, true)
+            || (count($parts) === 1 && ctype_digit($parts[0]) && (((int)$parts[0] & 4096) !== 0));
+    }
     public function tokens(): HasMany { return $this->hasMany(VkAccountToken::class); }
     public function requestedScope(): string
     {

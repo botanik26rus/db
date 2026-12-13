@@ -83,6 +83,47 @@ class VkOAuthInventoryTest extends TestCase
             $this->app->instance('env','testing');
         }
     }
+    public function test_classic_messages_uses_vk_blank_and_preserves_state_and_scope(): void
+    {
+        $user=User::factory()->create(); $app=$this->application($user,'111');
+        $app->update(['scope'=>'friends,messages,email']);
+        config(['app.url'=>'https://inventory.example.test','vk_monitor.enabled'=>false]);
+        $response=$this->actingAs($user)->post(route('vk.oauth.start'),['application'=>$app->id])->assertOk()->assertViewIs('vk.oauth-classic-blank');
+        $url=$response->viewData('authorizeUrl');
+        parse_str(parse_url($url,PHP_URL_QUERY),$query);
+        $this->assertSame(VkOAuth::CLASSIC_BLANK,$query['redirect_uri']);
+        $this->assertSame('friends,messages,email',$query['scope']);
+        $this->assertSame('token',$query['response_type']);
+        $this->assertSame(session('vk_oauth.state'),$query['state']);
+        Http::fake(['https://api.vk.com/method/users.get'=>Http::response(['response'=>[['id'=>123]]])]);
+        $this->post(route('vk.oauth.legacy'),['state'=>$query['state'],'access_token'=>'fake-token','user_id'=>'123','scope'=>'friends,email'])->assertRedirect();
+        $entry=$user->vkAccountTokens()->sole();
+        $this->assertSame('friends,email',$entry->granted_scope);
+        $this->post(route('vk.oauth.legacy'),['state'=>$query['state'],'access_token'=>'replay','user_id'=>'123'])->assertRedirect();
+        Http::assertSentCount(1);
+        $this->assertSame('fake-token',$entry->fresh()->access_token);
+    }
+    public function test_pkce_extended_scope_is_requested_without_claiming_it_is_granted(): void
+    {
+        $user=User::factory()->create(); $app=$this->application($user,'111','vkid');
+        $app->update(['scope'=>'vkid.personal_info,email friends,wall,messages,phone']);
+        $options=VkApplication::scopeOptionsFor('vkid');
+        foreach (['vkid.personal_info','email','phone','friends','wall','messages'] as $scope) $this->assertContains($scope,$options);
+        config(['app.url'=>'https://inventory.example.test']);
+        $url=app(VkOAuth::class)->authorizeUrl($app,'state','verifier');
+        parse_str(parse_url($url,PHP_URL_QUERY),$query);
+        $this->assertSame('https://id.vk.ru/authorize',strtok($url,'?'));
+        $this->assertSame('https://inventory.example.test/oauth/vk/callback',$query['redirect_uri']);
+        $this->assertSame('vkid.personal_info email friends wall messages phone',$query['scope']);
+        $this->assertSame('code',$query['response_type']);
+        $this->assertSame(VkOAuth::challenge('verifier'),$query['code_challenge']);
+    }
+    public function test_numeric_classic_messages_permission_uses_blank(): void
+    {
+        $app=new VkApplication(['mode'=>'classic','scope'=>'4098']);
+        $this->assertTrue($app->usesBlankRedirect());
+        $app->scope='2'; $this->assertFalse($app->usesBlankRedirect());
+    }
     public function test_backup_round_trip_encrypts_secrets_and_v5_restores(): void
     {
         $user=User::factory()->create();$app=$this->application($user,'111');app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'fake','expires_in'=>0],['id'=>'123'],null);

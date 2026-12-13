@@ -36,7 +36,7 @@ class TokensRelationManager extends RelationManager
             TextColumn::make('checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->sortable(),
             IconColumn::make('auto_refresh')->label('Автообновление')->boolean(),
             TextColumn::make('refresh_error')->label('Ошибка обновления')->placeholder('—'),
-            TextColumn::make('granted_scope')->label('Разрешения')->limit(55)->toggleable(isToggledHiddenByDefault:true),
+            TextColumn::make('granted_scope')->label('Выданные права (scope)')->limit(55)->placeholder('ВК не сообщил')->tooltip(fn(VkAccountToken $record)=>$record->granted_scope)->toggleable(),
         ])->headerActions([
             Action::make('getToken')->label('Получить токен')->url(fn()=>route('vk.oauth.choose',['account'=>$this->account()->id], absolute:false))->icon('heroicon-o-key'),
         ])->recordActions([

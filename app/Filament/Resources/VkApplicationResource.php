@@ -37,17 +37,17 @@ class VkApplicationResource extends Resource
                 Select::make('mode')->label('Авторизация')->options(VkApplication::MODES)->default('classic')->required()->live()->afterStateUpdated(function(Set $set,$state){ $values=$state==='vkid'?['vkid.personal_info','email','phone']:['friends','email']; $set('scope',implode($state==='vkid'?' ':',',$values)); $set('scope_selection',$values); })->disabled(fn (?VkApplication $record)=>$record?->tokens()->exists()??false),
                 TextInput::make('client_id')->label('ID приложения')->required()->maxLength(32)->rule('regex:/^[0-9]+$/')->disabled(fn (?VkApplication $record)=>$record?->tokens()->exists()??false),
                 TextInput::make('api_version')->label('Версия VK API')->default('5.199')->required()->maxLength(16)->rule('regex:/^[0-9]+\.[0-9]+$/'),
-                TextEntry::make('redirect_uri')->label('Redirect URI (указать в ВК)')->state(fn()=>VkOAuth::callback())->copyable()->columnSpanFull(),
+                TextEntry::make('redirect_uri')->label('Redirect URI (указать в ВК)')->state(fn(Get $get)=>VkOAuth::redirectUri(new VkApplication(['mode'=>$get('mode'),'scope'=>$get('scope')])))->copyable()->columnSpanFull(),
                 TextInput::make('client_secret')->label('Защищённый ключ')->password()->revealable()->autocomplete('new-password')->maxLength(4096)->helperText(fn (?VkApplication $record) => self::keyPresent($record, 'client_secret') ? 'Ключ сохранён. Оставьте поле пустым, чтобы не менять его.' : 'Ключ не задан.')->saved(fn($state)=>filled($state)),
                 TextInput::make('service_token')->label('Сервисный ключ')->password()->revealable()->autocomplete('new-password')->maxLength(4096)->helperText(fn (?VkApplication $record) => self::keyPresent($record, 'service_token') ? 'Ключ сохранён. Оставьте поле пустым, чтобы не менять его.' : 'Ключ не задан.')->saved(fn($state)=>filled($state)),
             ]),
             Section::make('Разрешения')->columnSpanFull()->schema([
-                CheckboxList::make('scope_selection')->label('Известные разрешения')->options(fn(Get $get)=>self::scopeOptions($get('mode')))->columns(['sm'=>2,'lg'=>4])->bulkToggleable()->saved(false)->live()
+                CheckboxList::make('scope_selection')->label('Известные разрешения (можно выбрать все)')->options(fn(Get $get)=>self::scopeOptions($get('mode')))->columns(['sm'=>2,'lg'=>4])->bulkToggleable()->saved(false)->live()
                     ->afterStateHydrated(function(CheckboxList $component,?VkApplication $record,Get $get){$component->state(array_values(array_intersect(self::scopeParts($record?->scope??'friends,email'),array_keys(self::scopeOptions($get('mode'))))));})
                     ->afterStateUpdated(function(Get $get,Set $set,$state){$extra=array_diff(self::scopeParts($get('scope')),array_keys(self::scopeOptions($get('mode'))));$set('scope',implode($get('mode')==='vkid'?' ':',',array_unique(array_merge((array)$state,$extra))));}),
                 TextInput::make('scope')->label('Scope — полный редактируемый список')->maxLength(8192)->default('friends,email')->rule('regex:/^[a-zA-Z0-9_.+,\s-]*$/')->live(onBlur:true)
                     ->afterStateUpdated(fn(Get $get,Set $set,$state)=>$set('scope_selection',array_values(array_intersect(self::scopeParts($state),array_keys(self::scopeOptions($get('mode')))))))
-                    ->helperText('Можно добавить другие scope вручную. ВК выдаёт только разрешённые ему права.'),
+                    ->helperText(fn(Get $get)=>$get('mode')==='vkid' ? 'VK ID: vkid.personal_info, email, phone — базовые права. Остальные — дополнительные права VK API, запрашивайте только если они разрешены для вашего приложения. VK может их проигнорировать или вернуть invalid_scope. Запрошенные права не равны выданным.' : 'Можно добавить другие scope вручную. Для messages используется blank.html и ручное завершение авторизации. VK выдаёт только разрешённые ему права.'),
                 Textarea::make('notes')->label('Заметка')->rows(2)->maxLength(4096),
             ]),
         ]);
@@ -55,7 +55,7 @@ class VkApplicationResource extends Resource
     private static function scopeParts(?string $scope): array { return preg_split('/[\s,]+/',trim((string)$scope),-1,PREG_SPLIT_NO_EMPTY); }
     private static function scopeOptions(?string $mode): array
     {
-        $scopes=$mode==='vkid'?VkApplication::VKID_SCOPES:VkApplication::CLASSIC_SCOPES;
+        $scopes=VkApplication::scopeOptionsFor($mode);
         return array_combine($scopes,$scopes);
     }
     private static function keyPresent(?VkApplication $record, string $field): bool

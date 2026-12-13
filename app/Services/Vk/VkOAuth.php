@@ -6,12 +6,14 @@ use Illuminate\Support\Facades\{DB,Http};
 
 final class VkOAuth
 {
+    public const CLASSIC_BLANK = 'https://oauth.vk.com/blank.html';
+    public static function redirectUri(VkApplication $app): string { return $app->usesBlankRedirect() ? self::CLASSIC_BLANK : self::callback(); }
     public static function callback(): string { return rtrim((string)config('app.url'),'/').'/oauth/vk/callback'; }
     public static function random(): string { return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='); }
     public static function challenge(string $verifier): string { return rtrim(strtr(base64_encode(hash('sha256',$verifier,true)), '+/', '-_'), '='); }
     public function authorizeUrl(VkApplication $app,string $state,string $verifier): string
     {
-        $params = ['client_id'=>$app->client_id,'redirect_uri'=>self::callback(),'state'=>$state,'scope'=>$app->requestedScope()];
+        $params = ['client_id'=>$app->client_id,'redirect_uri'=>self::redirectUri($app),'state'=>$state,'scope'=>$app->requestedScope()];
         if ($app->mode === 'vkid') {
             $url = 'https://id.vk.ru/authorize';
             $params += ['response_type'=>'code','code_challenge'=>self::challenge($verifier),'code_challenge_method'=>'s256'];
