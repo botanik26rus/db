@@ -163,7 +163,7 @@ class VkFriendRequestsTest extends TestCase
         $owner=User::factory()->create(); $this->enable($owner); $account=$this->account($owner);
         $account->update(['mobile'=>true]);
         $app=$owner->vkApplications()->create(['name'=>'App','mode'=>'classic','client_id'=>'1']);
-        (new VkAccountToken)->forceFill(['user_id'=>$owner->id,'vk_account_id'=>$account->id,'vk_application_id'=>$app->id,'access_token'=>'synthetic-oauth-token','status'=>'valid','granted_scope'=>'friends','is_primary'=>true])->save();
+        (new VkAccountToken)->forceFill(['user_id'=>$owner->id,'vk_account_id'=>$account->id,'vk_application_id'=>$app->id,'auth_mode'=>'classic','access_token'=>'synthetic-oauth-token','status'=>'valid','granted_scope'=>'friends','is_primary'=>true])->save();
         $this->fakePhoneError(3301);
         (new AcceptVkFriendRequest($owner->id,$account->id))->handle(app(VkFriendRequests::class));
         $this->assertFalse($account->fresh()->mobile);
@@ -199,7 +199,7 @@ class VkFriendRequestsTest extends TestCase
         $foreign=$this->account($other,'456'); $deleted=$this->account($owner,'789'); $deleted->delete();
         $expired=$this->account($owner,'123'); $expired->forceFill(['token_status'=>null,'check_token'=>false])->save();
         $app=$owner->vkApplications()->create(['name'=>'App','mode'=>'classic','client_id'=>'1']);
-        (new VkAccountToken)->forceFill(['user_id'=>$owner->id,'vk_account_id'=>$expired->id,'vk_application_id'=>$app->id,'access_token'=>'expired','status'=>'valid','expires_at'=>now()->subMinute(),'is_primary'=>true])->save();
+        (new VkAccountToken)->forceFill(['user_id'=>$owner->id,'vk_account_id'=>$expired->id,'vk_application_id'=>$app->id,'auth_mode'=>'classic','access_token'=>'expired','status'=>'valid','expires_at'=>now()->subMinute(),'is_primary'=>true])->save();
         Http::fake(); Queue::fake();
         $this->artisan('vk:friends-dispatch')->assertSuccessful(); Queue::assertNothingPushed();
         foreach ([$foreign,$deleted,$expired] as $account) {
@@ -213,8 +213,9 @@ class VkFriendRequestsTest extends TestCase
         $owner=User::factory()->create(); $this->enable($owner); $account=$this->account($owner);
         $primaryApp=$owner->vkApplications()->create(['name'=>'Primary','mode'=>'vkid','client_id'=>'1']);
         $app=$owner->vkApplications()->create(['name'=>'Classic','mode'=>'classic','client_id'=>'2']);
-        $primary=(new VkAccountToken); $primary->forceFill(['user_id'=>$owner->id,'vk_account_id'=>$account->id,'vk_application_id'=>$primaryApp->id,'access_token'=>'vkid-test','status'=>'valid','is_primary'=>true])->save();
-        (new VkAccountToken)->forceFill(['user_id'=>$owner->id,'vk_account_id'=>$account->id,'vk_application_id'=>$app->id,'access_token'=>'classic-test','status'=>'valid','granted_scope'=>'friends,email'])->save();
+        $primary=(new VkAccountToken); $primary->forceFill(['user_id'=>$owner->id,'vk_account_id'=>$account->id,'vk_application_id'=>$primaryApp->id,'auth_mode'=>'vkid','access_token'=>'vkid-test','status'=>'valid','is_primary'=>true])->save();
+        (new VkAccountToken)->forceFill(['user_id'=>$owner->id,'vk_account_id'=>$account->id,'vk_application_id'=>$app->id,'auth_mode'=>'classic','access_token'=>'classic-test','status'=>'valid','granted_scope'=>'friends,email'])->save();
+        $app->update(['mode'=>'vkid']);
         $this->fakeIncoming([['id'=>201,'blacklisted'=>0,'blacklisted_by_me'=>0,'friend_status'=>2]]);
         $this->assertSame('accepted',app(VkFriendRequests::class)->run($owner->id,$account->id));
         Http::assertSentCount(4);
@@ -263,5 +264,23 @@ class VkFriendRequestsTest extends TestCase
         Cache::put(VkFriendRequests::key($owner->id,$a->id).':cooldown',1,900);
         $this->artisan('vk:friends-dispatch')->assertSuccessful();
         Queue::assertPushed(AcceptVkFriendRequest::class,fn ($job)=>$job->accountId===$b->id);
+    }
+    public function test_friend_request_icons_and_russian_tooltips(): void
+    {
+        $owner=User::factory()->create(); $this->enable($owner); $a=$this->account($owner); $b=$this->account($owner,'456');
+        $key=VkFriendRequests::key($owner->id,$a->id).':result';
+        $this->assertSame('waiting',VkFriendRequests::status($a));
+        Cache::put($key,['status'=>'accepted'],60);
+        $this->assertSame('heroicon-o-check-circle',VkFriendRequests::statusIcon(VkFriendRequests::status($a)));
+        $this->assertSame('Заявка принята',VkFriendRequests::statusLabel($a));
+        Cache::put($key,['status'=>'vk_7'],60);
+        $this->assertSame('danger',VkFriendRequests::statusColor(VkFriendRequests::status($a)));
+        $this->assertSame('Недостаточно прав для действия (VK 7)',VkFriendRequests::statusLabel($a));
+        Cache::put(VkFriendRequests::PAUSE_KEY,'vk_29',60);
+        $this->assertSame('paused',VkFriendRequests::status($b));
+        $this->assertStringContainsString('Превышен лимит',VkFriendRequests::statusLabel($b));
+        $this->assertSame('vk_7',VkFriendRequests::status($a));
+        $this->assertSame('Неизвестная ошибка автоприёма',VkFriendRequests::reasonLabel('secret-like text'));
+        $this->assertSame('ВКонтакте отклонил запрос (VK 9876)',VkFriendRequests::reasonLabel('vk_9876'));
     }
 }

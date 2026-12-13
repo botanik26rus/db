@@ -9,6 +9,7 @@ class VkAccountToken extends Model
 {
     use BelongsToUser;
     protected $guarded = ['id','user_id','vk_account_id','vk_application_id','is_primary'];
+    public const AUTH_MODES = ['classic'=>'Классический OAuth','vkid'=>'VK ID / PKCE','unknown'=>'Неизвестно'];
     protected $hidden = ['access_token','refresh_token','device_id'];
     protected $casts = ['access_token'=>'encrypted','refresh_token'=>'encrypted','device_id'=>'encrypted','checked_at'=>'datetime','obtained_at'=>'datetime','expires_at'=>'datetime','refresh_attempted_at'=>'datetime','auto_refresh'=>'boolean','is_primary'=>'boolean'];
     public function account(): BelongsTo { return $this->belongsTo(VkAccount::class,'vk_account_id'); }

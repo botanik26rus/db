@@ -63,7 +63,7 @@ final class VkMonitor
             if ($errors) $fields['stats_error']=substr(implode(';',$errors),0,80);
         } catch (VkApiException $e) {
             $fields['stats_error']=$e->reason;
-            if (($e->apiCode === 5 && (!$entry || $entry->application?->mode !== 'vkid')) || $e->reason === 'account_mismatch') {
+            if (($e->apiCode === 5 && (!$entry || $entry->auth_mode !== 'vkid')) || $e->reason === 'account_mismatch') {
                 $fields += ['token_status'=>$e->apiCode === 5 ? 'invalid' : 'mismatch','check_token'=>false,'token_error'=>$e->reason,'token_checked_at'=>now()];
             }
         }
@@ -79,7 +79,8 @@ final class VkMonitor
         if ($entry->access_token) {
             try {
                 if ($entry->expires_at?->isPast()) throw new VkApiException('oauth_expired');
-                $profile=$app->mode==='vkid' ? app(VkOAuth::class)->userInfo($app,$entry->access_token) : $this->api->profile($entry->access_token,false,$app->api_version);
+                if (!in_array($entry->auth_mode,['classic','vkid'],true)) throw new VkApiException('oauth_unknown_mode');
+                $profile=$entry->auth_mode==='vkid' ? app(VkOAuth::class)->userInfo($app,$entry->access_token) : $this->api->profile($entry->access_token,false,$app->api_version);
                 $status=$this->api->matches($account->vkid,$profile) ? 'valid' : 'mismatch';
             } catch (VkApiException $e) {
                 $error=$e->reason;

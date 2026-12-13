@@ -29,6 +29,13 @@ final class AcceptVkFriendRequest implements ShouldQueue, ShouldBeUnique
         return [(new WithoutOverlapping('vk-account:'.$this->ownerId.':'.$this->accountId))->shared()->dontRelease()->expireAfter(60)];
     }
 
+    public function failed(?\Throwable $exception): void
+    {
+        if (!VkFriendRequests::enabled() || !in_array($this->ownerId, VkFriendRequests::owners(), true)) return;
+        $key = VkFriendRequests::key($this->ownerId, $this->accountId);
+        Cache::put($key.':result', ['status'=>'internal_error','at'=>now()->toIso8601String()], now()->addDays(7));
+    }
+
     public function handle(VkFriendRequests $service): void
     {
         if (!VkFriendRequests::enabled() || !in_array($this->ownerId, VkFriendRequests::owners(), true) || Cache::has(VkFriendRequests::PAUSE_KEY)) return;

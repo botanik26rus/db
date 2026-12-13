@@ -66,10 +66,10 @@ final class VkOAuth
         $seconds=filter_var($body['expires_in']??null,FILTER_VALIDATE_INT);
         return $seconds>0 && $seconds<=315360000 ? now()->addSeconds($seconds) : null;
     }
-    public function store(int $owner,VkApplication $app,?int $target,bool $primary,#[\SensitiveParameter] array $body,array $profile,?string $device): VkAccount
+    public function store(int $owner,VkApplication $app,?int $target,bool $primary,#[\SensitiveParameter] array $body,array $profile,?string $device,?string $requestedScope=null): VkAccount
     {
         $this->requireToken($body);
-        return DB::transaction(function () use ($owner,$app,$target,$primary,$body,$profile,$device) {
+        return DB::transaction(function () use ($owner,$app,$target,$primary,$body,$profile,$device,$requestedScope) {
             // Serialize account discovery/creation and token switches per owner.
             \App\Models\User::query()->whereKey($owner)->lockForUpdate()->firstOrFail();
             $current=VkApplication::query()->ownedBy($owner)->lockForUpdate()->findOrFail($app->id);
@@ -88,7 +88,7 @@ final class VkOAuth
             if (!$entry) $entry=new VkAccountToken;
             $activate=$primary || $entry->is_primary || (!$account->primaryOauthToken() && !$account->token);
             if ($activate) $account->oauthTokens()->ownedBy($owner)->where('is_primary',true)->when($entry->exists,fn($q)=>$q->where('id','!=',$entry->id))->update(['is_primary'=>null]);
-            $entry->forceFill(['user_id'=>$owner,'vk_account_id'=>$account->id,'vk_application_id'=>$app->id,'access_token'=>$body['access_token'],'refresh_token'=>$app->mode==='vkid' ? ($body['refresh_token']??null) : null,'device_id'=>$device,'granted_scope'=>is_string($body['scope']??null)?mb_substr($body['scope'],0,8192):null,'obtained_at'=>now(),'expires_at'=>$this->expiry($body),'refresh_attempted_at'=>null,'refresh_error'=>null,'status'=>null,'checked_at'=>null,'check_error'=>null,'auto_refresh'=>$entry->exists ? $entry->auto_refresh : true,'is_primary'=>$activate?true:null])->save();
+            $entry->forceFill(['user_id'=>$owner,'vk_account_id'=>$account->id,'vk_application_id'=>$app->id,'auth_mode'=>$app->mode,'requested_scope'=>$requestedScope ?? $app->requestedScope(),'access_token'=>$body['access_token'],'refresh_token'=>$app->mode==='vkid' ? ($body['refresh_token']??null) : null,'device_id'=>$device,'granted_scope'=>is_string($body['scope']??null)?mb_substr($body['scope'],0,8192):null,'obtained_at'=>now(),'expires_at'=>$this->expiry($body),'refresh_attempted_at'=>null,'refresh_error'=>null,'status'=>null,'checked_at'=>null,'check_error'=>null,'auto_refresh'=>$entry->exists ? $entry->auto_refresh : true,'is_primary'=>$activate?true:null])->save();
             if (!$account->email && filter_var($profile['email']??($app->mode==='classic'?($body['email']??null):null),FILTER_VALIDATE_EMAIL)) $account->email=$profile['email']??$body['email'];
             if (!$account->vk_photo_url && isset($profile['photo_200'])) $account->vk_photo_url=$profile['photo_200'];
             if ($activate) $account->forceFill(['token_status'=>null,'token_checked_at'=>null,'token_error'=>null,'stats_attempted_at'=>null,'check_token'=>false]);
@@ -106,7 +106,7 @@ final class VkOAuth
             if (!$token || !$token->auto_refresh || !$token->refresh_token || !$token->device_id || !$token->expires_at || $token->expires_at->gt(now()->addMinutes(max(1,(int)config('vk_monitor.refresh_before_minutes',10))))) return;
             if ($token->refresh_attempted_at?->gt(now()->subMinutes(5)) || in_array($token->refresh_error,['oauth_invalid_grant','oauth_invalid_token','oauth_identity'],true)) return;
             $app=VkApplication::query()->ownedBy($token->user_id)->find($token->vk_application_id);
-            if (!$app || $app->mode!=='vkid') return;
+            if (!$app || $token->auth_mode!=='vkid') return;
             $token->refresh_attempted_at=now();
             try {
                 $state=self::random();

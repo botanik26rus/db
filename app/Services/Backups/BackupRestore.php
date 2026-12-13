@@ -106,6 +106,22 @@ final class BackupRestore
     private function upgrade(#[\SensitiveParameter] array $data): array
     {
         $version = $data['version'] ?? null;
+        if ($version === 6) {
+            if (!is_array($data['tables']['vk_applications'] ?? null) || !is_array($data['tables']['vk_account_tokens'] ?? null)) throw new RuntimeException('Invalid VK backup');
+            $modes = [];
+            foreach ($data['tables']['vk_applications'] as $row) {
+                if (!is_array($row) || !$this->id($row['id'] ?? null) || !in_array($row['mode'] ?? null,['classic','vkid'],true)) throw new RuntimeException('Invalid VK application');
+                $modes[$row['id']] = $row['mode'];
+            }
+            foreach ($data['tables']['vk_account_tokens'] as &$row) {
+                if (!is_array($row) || !$this->id($row['vk_application_id'] ?? null) || array_key_exists('auth_mode',$row) || array_key_exists('requested_scope',$row)) throw new RuntimeException('Invalid VK token');
+                $row['auth_mode'] = $modes[$row['vk_application_id']] ?? 'unknown';
+                $row['requested_scope'] = null;
+            }
+            unset($row);
+            $data['version'] = BackupSchema::VERSION;
+            return $data;
+        }
         if (! in_array($version, [1, 2, 3, 4, 5], true)) return $data;
         $added = [...BackupSchema::OAUTH_TABLES, ...($version < 4 ? BackupSchema::WEBSITE_TABLES : []), ...($version < 3 ? BackupSchema::MOBILE_TABLES : []), ...($version === 1 ? BackupSchema::VPS_TABLES : [])];
         $legacy = array_diff_key(BackupSchema::MODULES, array_flip($added));
@@ -170,6 +186,7 @@ final class BackupRestore
                 if ($table === 'email_accounts' && $data['secrets'] && ! is_string($row['password'])) throw new RuntimeException('Invalid password');
                 if (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true) && $data['secrets'] && $row['password'] !== null && (! is_string($row['password']) || strlen($row['password']) > 16384)) throw new RuntimeException('Invalid password');
                 if ($table === 'vk_applications' && (!in_array($row['mode'],['classic','vkid'],true) || !ctype_digit((string)$row['client_id']))) throw new RuntimeException('Invalid VK application');
+                if ($table === 'vk_account_tokens' && (!array_key_exists((string)$row['auth_mode'], \App\Models\VkAccountToken::AUTH_MODES) || ($row['requested_scope'] !== null && !is_string($row['requested_scope'])))) throw new RuntimeException('Invalid VK token metadata');
                 if ($table === 'vk_account_tokens' && !in_array($row['is_primary'],[null,true,1,'1'],true)) throw new RuntimeException('Invalid primary token');
                 if ($table === 'vk_accounts' && $data['secrets'] && ! is_string($row['token'])) throw new RuntimeException('Invalid token');
             }

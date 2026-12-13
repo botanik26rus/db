@@ -27,7 +27,7 @@ final class VkOAuthController
         abort_unless(str_starts_with(VkOAuth::callback(),'https://') || app()->environment('local','testing'),400,'Для OAuth требуется HTTPS: укажите публичный HTTPS-адрес проекта в APP_URL (.env) и очистите кеш конфигурации Laravel.');
         $state=VkOAuth::random(); $verifier=VkOAuth::random();
         // Bound to the authenticated session; no application secret is sent to browser.
-        $request->session()->put('vk_oauth',['state'=>$state,'verifier'=>$verifier,'owner'=>$request->user()->id,'application'=>$app->id,'client_id'=>$app->client_id,'mode'=>$app->mode,'target'=>$target?->id,'primary'=>(bool)($data['primary']??false),'expires'=>now()->addMinutes(10)->timestamp]);
+        $request->session()->put('vk_oauth',['state'=>$state,'verifier'=>$verifier,'owner'=>$request->user()->id,'application'=>$app->id,'client_id'=>$app->client_id,'mode'=>$app->mode,'requested_scope'=>$app->requestedScope(),'target'=>$target?->id,'primary'=>(bool)($data['primary']??false),'expires'=>now()->addMinutes(10)->timestamp]);
         $url=$oauth->authorizeUrl($app,$state,$verifier);
         if ($app->usesBlankRedirect()) {
             // VK's standalone redirect is on VK's origin; the owner completes the flow manually.
@@ -65,7 +65,7 @@ final class VkOAuthController
             } else {
                 [$body,$profile,$device]=$oauth->legacy($app,$request->only(['access_token','user_id','email','expires_in','scope']));
             }
-            $account=$oauth->store($pending['owner'],$app,$pending['target'],$pending['primary'],$body,$profile,$device);
+            $account=$oauth->store($pending['owner'],$app,$pending['target'],$pending['primary'],$body,$profile,$device,$pending['requested_scope']??null);
             Notification::make()->title('Токен ВКонтакте сохранён')->success()->send();
             if (config('vk_monitor.enabled')) {
                 $entry=$account->oauthTokens()->ownedBy($account->user_id)->where('vk_application_id',$app->id)->first();

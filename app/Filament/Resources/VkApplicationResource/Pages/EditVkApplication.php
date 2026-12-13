@@ -15,7 +15,7 @@ class EditVkApplication extends EditRecord
     {
         return DB::transaction(function () use ($record,$data) {
             $app=VkApplication::query()->ownedBy(auth()->id())->lockForUpdate()->findOrFail($record->id); Gate::authorize('update',$app);
-            if ($app->tokens()->exists()) unset($data['client_id'],$data['mode']);
+            if ($app->tokens()->exists()) unset($data['client_id']);
             foreach (['client_secret','service_token'] as $field) if (empty($data[$field])) unset($data[$field]);
             $data += ['client_id'=>$app->client_id,'mode'=>$app->mode];
             Validator::make($data,['mode'=>['required',Rule::in(array_keys(VkApplication::MODES))],'client_id'=>['required','regex:/^[0-9]+$/',Rule::unique('vk_applications','client_id')->where('user_id',auth()->id())->where('mode',$data['mode'])->ignore($app->id)]])->validate();

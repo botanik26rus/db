@@ -17,7 +17,7 @@ final class DispatchVkMonitoring extends Command
             $legacy=VkAccount::query()->whereNotNull('token')->where('token','!=','')->whereDoesntHave('oauthTokens',fn($q)=>$q->where('is_primary',true))->where(fn($q)=>$q->whereNull('token_checked_at')->orWhere('token_checked_at','<=',$cutoff))->orderByRaw('CASE WHEN token_checked_at IS NULL THEN 0 ELSE 1 END')->orderBy('token_checked_at')->orderBy('id');
             $oauth=VkAccountToken::query()->whereNotNull('access_token')->whereHas('account')->whereHas('application')->where(function($q)use($cutoff){
                 $q->whereNull('checked_at')->orWhere('checked_at','<=',$cutoff)->orWhere(function($q){$q->where('is_primary',true)->whereHas('account',fn($a)=>$a->whereNull('token_checked_at'));})->orWhere(function($q){
-                    $q->where('auto_refresh',true)->whereNotNull('refresh_token')->whereNotNull('device_id')->where('expires_at','<=',now()->addMinutes(max(1,(int)config('vk_monitor.refresh_before_minutes',10))))
+                    $q->where('auth_mode','vkid')->where('auto_refresh',true)->whereNotNull('refresh_token')->whereNotNull('device_id')->where('expires_at','<=',now()->addMinutes(max(1,(int)config('vk_monitor.refresh_before_minutes',10))))
                         ->where(fn($q)=>$q->whereNull('refresh_attempted_at')->orWhere('refresh_attempted_at','<=',now()->subMinutes(5)))
                         ->where(fn($q)=>$q->whereNull('refresh_error')->orWhereNotIn('refresh_error',['oauth_invalid_grant','oauth_invalid_token','oauth_identity']));
                 });

@@ -37,6 +37,8 @@ class VkOAuthInventoryTest extends TestCase
         parse_str(parse_url($service->authorizeUrl($app,'state','verifier'),PHP_URL_QUERY),$query);
         $this->assertSame('code',$query['response_type']); $this->assertSame(VkOAuth::challenge('verifier'),$query['code_challenge']); $this->assertArrayNotHasKey('client_secret',$query);
         $account=$service->store($user->id,$app,null,true,['access_token'=>'old','refresh_token'=>'old-refresh','expires_in'=>20],['id'=>'123'],'device');
+        $app->update(['mode'=>'classic']);
+        $this->assertSame('vkid',$account->primaryOauthToken()->auth_mode);
         Http::fake(['https://id.vk.ru/oauth2/auth'=>function($request){$this->assertSame('old-refresh',$request['refresh_token']);$this->assertSame('refresh_token',$request['grant_type']);return Http::response(['access_token'=>'new','refresh_token'=>'new-refresh','expires_in'=>3600,'state'=>$request['state'],'user_id'=>123]);},'https://id.vk.ru/oauth2/user_info'=>Http::response(['user'=>['user_id'=>'123']])]);
         $service->refresh($account->primaryOauthToken()); $entry=$account->primaryOauthToken();
         $this->assertSame('new',$entry->access_token);$this->assertSame('new-refresh',$entry->refresh_token);$this->assertTrue($entry->expires_at->isFuture());
@@ -128,9 +130,41 @@ class VkOAuthInventoryTest extends TestCase
     {
         $user=User::factory()->create();$app=$this->application($user,'111');app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'fake','expires_in'=>0],['id'=>'123'],null);
         $snapshot=app(PersonalBackup::class);$restore=app(BackupRestore::class);$plain=$snapshot->snapshot($user,false);$full=$snapshot->snapshot($user,true);
-        $this->assertSame(6,$full['version']);$this->assertArrayNotHasKey('access_token',$plain['tables']['vk_account_tokens'][0]);$this->assertSame('fake',$full['tables']['vk_account_tokens'][0]['access_token']);
+        $this->assertSame(7,$full['version']);$this->assertArrayNotHasKey('access_token',$plain['tables']['vk_account_tokens'][0]);$this->assertSame('fake',$full['tables']['vk_account_tokens'][0]['access_token']);
         $target=User::factory()->create();$restore->restore($target,$full,true);$entry=$target->vkAccountTokens()->sole();$this->assertSame('fake',$entry->access_token);$this->assertNotSame($user->vkAccountTokens()->sole()->getRawOriginal('access_token'),$entry->getRawOriginal('access_token'));$this->assertNull($entry->checked_at);
         $empty=User::factory()->create();$restore->restore($empty,$plain,false);$this->assertNull($empty->vkAccountTokens()->sole()->access_token);$this->assertNull($empty->vkAccountTokens()->sole()->is_primary);
         $legacy=$plain;$legacy['version']=5;foreach(BackupSchema::OAUTH_TABLES as $table)unset($legacy['tables'][$table]);$old=User::factory()->create();$restore->restore($old,$legacy,false);$this->assertSame(1,$old->vkAccounts()->count());$this->assertSame(0,$old->vkApplications()->count());
+    }
+    public function test_v6_backup_restores_auth_mode_without_guessing_requested_scope(): void
+    {
+        $user=User::factory()->create(); $app=$this->application($user,'111','vkid');
+        app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'fake'],['id'=>'123'],'device');
+        $full=app(PersonalBackup::class)->snapshot($user,true);
+        $this->assertSame('vkid',$full['tables']['vk_account_tokens'][0]['auth_mode']);
+        $full['version']=6;
+        unset($full['tables']['vk_account_tokens'][0]['auth_mode'],$full['tables']['vk_account_tokens'][0]['requested_scope']);
+        $target=User::factory()->create(); app(BackupRestore::class)->restore($target,$full,true);
+        $entry=$target->vkAccountTokens()->sole();
+        $this->assertSame('vkid',$entry->auth_mode); $this->assertNull($entry->requested_scope);
+    }
+    public function test_changing_application_mode_preserves_token_and_scope(): void
+    {
+        $user=User::factory()->create(); $app=$this->application($user,'111');
+        $app->update(['scope'=>'friends,wall,email']);
+        $account=app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'original','scope'=>'friends,email'],['id'=>'123'],null);
+        $entry=$account->primaryOauthToken();
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+        $this->actingAs($user);
+        \Livewire\Livewire::test(\App\Filament\Resources\VkApplicationResource\Pages\EditVkApplication::class,['record'=>$app->getRouteKey()])
+            ->fillForm(['mode'=>'vkid','scope'=>'vkid.personal_info friends wall email'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame('vkid',$app->fresh()->mode);
+        $this->assertSame('classic',$entry->fresh()->auth_mode);
+        $this->assertSame('friends,wall,email',$entry->fresh()->requested_scope);
+        $this->assertSame('friends,email',$entry->fresh()->granted_scope);
+        $this->assertSame('original',$entry->fresh()->access_token);
+        Http::fake(['https://api.vk.com/method/users.get'=>Http::response(['response'=>[['id'=>123]]])]);
+        app(VkMonitor::class)->checkEntry($entry->fresh());
+        $this->assertSame('valid',$entry->fresh()->status);
+        Http::assertSentCount(1);
     }
 }

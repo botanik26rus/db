@@ -45,7 +45,8 @@ final class VkFriendRequests
     {
         return $query->where('status', 'valid')->whereNotNull('access_token')
             ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-            ->whereHas('application', fn ($q) => $q->whereColumn('vk_applications.user_id', 'vk_account_tokens.user_id')->where('mode', 'classic'));
+            ->where('auth_mode', 'classic')
+            ->whereHas('application', fn ($q) => $q->whereColumn('vk_applications.user_id', 'vk_account_tokens.user_id'));
     }
 
     public static function key(int $ownerId, int $accountId): string
@@ -53,37 +54,88 @@ final class VkFriendRequests
         return 'vk-friend-requests:'.$ownerId.':'.$accountId;
     }
 
+    public static function status(VkAccount $account): string
+    {
+        if ($account->trashed() || !self::enabled() || !in_array((int)$account->user_id, self::owners(), true)) return 'off';
+        $result = Cache::get(self::key($account->user_id, $account->id).':result', []);
+        $status = is_string($result['status'] ?? null) ? $result['status'] : 'waiting';
+        // Keep the affected account's error visible even if a global pause is active.
+        if (!in_array($status, ['waiting','accepted','no_requests','skipped','disabled','changed'], true)) return $status;
+        if (Cache::has(self::PAUSE_KEY)) return 'paused';
+        return $status;
+    }
+
     public static function statusLabel(VkAccount $account): string
     {
-        if ($account->trashed() || !self::enabled() || !in_array((int)$account->user_id, self::owners(), true)) return 'Выключено';
-        $result = Cache::get(self::key($account->user_id, $account->id).':result', []);
-        $status = $result['status'] ?? null;
-        // Preserve the affected account's specific error even during the global pause.
-        if ($phone = self::phoneLabel($status)) return $phone;
-        if (Cache::has(self::PAUSE_KEY)) {
+        $status = self::status($account);
+        if ($status === 'paused') {
             $reason = Cache::get(self::PAUSE_KEY);
-            return 'Пауза ВК: '.(self::phoneLabel($reason) ?? $reason);
+            return 'Общая пауза автоприёма: '.self::reasonLabel(is_string($reason) ? $reason : 'unknown').' (на одном из аккаунтов)';
         }
+        return self::reasonLabel($status);
+    }
+
+    public static function statusIcon(string $status): string
+    {
         return match ($status) {
-            null => 'Ожидает проверки',
-            'accepted' => 'Заявка принята',
-            'no_requests' => 'Нет заявок на проверенной странице',
-            'skipped' => 'Нет подходящих заявок на странице',
-            'no_token' => 'Нет подходящего токена',
-            'account_mismatch' => 'Профиль не подтверждён',
-            'changed' => 'Данные изменились',
-            'disabled' => 'Приостановлено',
-            default => 'Ошибка: '.$status,
+            'accepted' => 'heroicon-o-check-circle',
+            'no_requests' => 'heroicon-o-inbox',
+            'skipped' => 'heroicon-o-minus-circle',
+            'waiting' => 'heroicon-o-clock',
+            'off' => 'heroicon-o-power',
+            'paused', 'disabled' => 'heroicon-o-pause-circle',
+            'phone_missing', 'phone_validation_required' => 'heroicon-o-device-phone-mobile',
+            'no_token' => 'heroicon-o-key',
+            'changed' => 'heroicon-o-arrow-path',
+            default => 'heroicon-o-exclamation-circle',
         };
     }
 
-    private static function phoneLabel(?string $status): ?string
+    public static function statusColor(string $status): string
     {
         return match ($status) {
-            'phone_missing' => 'Номер телефона не указан (VK 146)',
-            'phone_validation_required' => 'Требуется подтверждение телефона (VK 3301)',
+            'accepted' => 'success',
+            'waiting','changed' => 'info',
+            'off','no_requests','skipped' => 'gray',
+            'paused','disabled','no_token','phone_missing','phone_validation_required' => 'warning',
+            default => 'danger',
+        };
+    }
+
+    public static function reasonLabel(string $status): string
+    {
+        $label = match ($status) {
+            'off' => 'Автоприём выключен',
+            'waiting' => 'Ожидает проверки',
+            'accepted' => 'Заявка принята',
+            'no_requests' => 'Нет заявок на проверенной странице',
+            'skipped' => 'Нет подходящих заявок на проверенной странице',
+            'no_token' => 'Нет подходящего токена с доступом к друзьям',
+            'account_mismatch' => 'Не удалось подтвердить принадлежность токена аккаунту',
+            'changed' => 'Данные изменились во время проверки',
+            'disabled' => 'Автоприём приостановлен',
+            'phone_missing', 'vk_146' => 'Номер телефона не указан (VK 146)',
+            'phone_validation_required', 'vk_3301' => 'Требуется подтверждение телефона (VK 3301)',
+            'network' => 'Не удалось связаться с ВКонтакте',
+            'unexpected_response', 'unexpected_requests', 'unexpected_profile' => 'ВКонтакте вернул неожиданный ответ',
+            'friend_not_approved' => 'ВКонтакте не подтвердил принятие заявки. Автоприём приостановлен',
+            'vk_5' => 'Токен недействителен или авторизация отозвана (VK 5)',
+            'vk_6' => 'Слишком много запросов к ВКонтакте (VK 6)',
+            'vk_7' => 'Недостаточно прав для действия (VK 7)',
+            'vk_9' => 'Ограничение частоты действий ВКонтакте (VK 9)',
+            'vk_14' => 'Требуется пройти CAPTCHA в ВКонтакте (VK 14)',
+            'vk_15' => 'Доступ запрещён (VK 15)',
+            'vk_17' => 'Требуется дополнительная проверка аккаунта (VK 17)',
+            'vk_18' => 'Профиль удалён или заблокирован (VK 18)',
+            'vk_29' => 'Превышен лимит запросов ВКонтакте (VK 29)',
+            'http_429' => 'Превышен лимит HTTP-запросов (HTTP 429)',
+            'internal_error' => 'Внутренняя ошибка обработки заявки',
             default => null,
         };
+        if ($label !== null) return $label;
+        if (preg_match('/^vk_([0-9]{1,10})$/D', $status, $m)) return 'ВКонтакте отклонил запрос (VK '.$m[1].')';
+        if (preg_match('/^http_([0-9]{3})$/D', $status, $m)) return 'Ошибка связи с ВКонтакте (HTTP '.$m[1].')';
+        return 'Неизвестная ошибка автоприёма';
     }
 
     public static function interval(): int

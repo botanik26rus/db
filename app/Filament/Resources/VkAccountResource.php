@@ -141,7 +141,12 @@ class VkAccountResource extends Resource
                                 $notification->send();
                             }),
                     ),
-                Tables\Columns\TextColumn::make('friend_requests_status')->label('Автоприём заявок')->state(fn (VkAccount $record) => VkFriendRequests::statusLabel($record))->toggleable(),
+                Tables\Columns\IconColumn::make('friend_requests_status')->label('Автоприём заявок')
+                    ->state(fn (VkAccount $record): string => VkFriendRequests::status($record))
+                    ->icon(fn (string $state): string => VkFriendRequests::statusIcon($state))
+                    ->color(fn (string $state): string => VkFriendRequests::statusColor($state))
+                    ->tooltip(fn (VkAccount $record): string => VkFriendRequests::statusLabel($record))
+                    ->alignment('center')->toggleable(),
                 Tables\Columns\TextColumn::make('friendsget')->label('Друзья')->sortable(),
                 Tables\Columns\TextColumn::make('vk_last_seen_at')->label('Последний онлайн')->dateTime('d.m.Y H:i')->sortable(),
                 Tables\Columns\TextColumn::make('token_checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->toggleable(isToggledHiddenByDefault: true),
