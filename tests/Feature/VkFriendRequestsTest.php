@@ -103,7 +103,7 @@ class VkFriendRequestsTest extends TestCase
         $this->assertFalse($account->fresh()->mobile); $this->assertTrue($other->fresh()->mobile);
         $this->assertSame('valid',$account->fresh()->token_status);
         $this->assertSame('phone_missing',Cache::get(VkFriendRequests::PAUSE_KEY));
-        $this->assertSame('Номер телефона не указан (VK 146)',VkFriendRequests::statusLabel($account->fresh()));
+        $this->assertStringStartsWith('Номер телефона не указан (VK 146)',VkFriendRequests::statusLabel($account->fresh()));
         $result=Cache::get(VkFriendRequests::key($owner->id,$account->id).':result');
         $this->assertSame('phone_missing',$result['status']);
         $this->assertStringNotContainsString('synthetic-private-error-text',json_encode($result));
@@ -121,7 +121,7 @@ class VkFriendRequestsTest extends TestCase
         (new AcceptVkFriendRequest($owner->id,$account->id))->handle(app(VkFriendRequests::class));
         $this->assertFalse($account->fresh()->mobile);
         $this->assertSame('phone_validation_required',Cache::get(VkFriendRequests::PAUSE_KEY));
-        $this->assertSame('Требуется подтверждение телефона (VK 3301)',VkFriendRequests::statusLabel($account->fresh()));
+        $this->assertStringStartsWith('Требуется подтверждение телефона (VK 3301)',VkFriendRequests::statusLabel($account->fresh()));
         Http::assertSentCount(2);
     }
 

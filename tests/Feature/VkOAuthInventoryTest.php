@@ -140,10 +140,10 @@ class VkOAuthInventoryTest extends TestCase
     {
         $user=User::factory()->create();$app=$this->application($user,'111');app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'fake','expires_in'=>0],['id'=>'123'],null);
         $snapshot=app(PersonalBackup::class);$restore=app(BackupRestore::class);$plain=$snapshot->snapshot($user,false);$full=$snapshot->snapshot($user,true);
-        $this->assertSame(7,$full['version']);$this->assertArrayNotHasKey('access_token',$plain['tables']['vk_account_tokens'][0]);$this->assertSame('fake',$full['tables']['vk_account_tokens'][0]['access_token']);
+        $this->assertSame(8,$full['version']);$this->assertArrayNotHasKey('access_token',$plain['tables']['vk_account_tokens'][0]);$this->assertSame('fake',$full['tables']['vk_account_tokens'][0]['access_token']);
         $target=User::factory()->create();$restore->restore($target,$full,true);$entry=$target->vkAccountTokens()->sole();$this->assertSame('fake',$entry->access_token);$this->assertNotSame($user->vkAccountTokens()->sole()->getRawOriginal('access_token'),$entry->getRawOriginal('access_token'));$this->assertNull($entry->checked_at);
         $empty=User::factory()->create();$restore->restore($empty,$plain,false);$this->assertNull($empty->vkAccountTokens()->sole()->access_token);$this->assertNull($empty->vkAccountTokens()->sole()->is_primary);
-        $legacy=$plain;$legacy['version']=5;foreach(BackupSchema::OAUTH_TABLES as $table)unset($legacy['tables'][$table]);$old=User::factory()->create();$restore->restore($old,$legacy,false);$this->assertSame(1,$old->vkAccounts()->count());$this->assertSame(0,$old->vkApplications()->count());
+        $legacy=$plain;$legacy['version']=5;foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) foreach($legacy['tables'][$table] as &$row) { $row=array_diff_key($row,$defaults); unset($row); }foreach(BackupSchema::OAUTH_TABLES as $table)unset($legacy['tables'][$table]);$old=User::factory()->create();$restore->restore($old,$legacy,false);$this->assertSame(1,$old->vkAccounts()->count());$this->assertSame(0,$old->vkApplications()->count());
     }
     public function test_v6_backup_restores_auth_mode_without_guessing_requested_scope(): void
     {
@@ -152,6 +152,7 @@ class VkOAuthInventoryTest extends TestCase
         $full=app(PersonalBackup::class)->snapshot($user,true);
         $this->assertSame('vkid',$full['tables']['vk_account_tokens'][0]['auth_mode']);
         $full['version']=6;
+        foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) { foreach($full['tables'][$table] as &$row) $row=array_diff_key($row,$defaults); unset($row); }
         unset($full['tables']['vk_account_tokens'][0]['auth_mode'],$full['tables']['vk_account_tokens'][0]['requested_scope']);
         $target=User::factory()->create(); app(BackupRestore::class)->restore($target,$full,true);
         $entry=$target->vkAccountTokens()->sole();

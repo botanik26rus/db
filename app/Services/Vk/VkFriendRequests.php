@@ -29,14 +29,14 @@ final class VkFriendRequests
 
     public static function eligible(): Builder
     {
-        return VkAccount::query()->whereIn('user_id', self::owners())->where(function (Builder $q) {
+        return VkAccount::query()->whereIn('user_id', self::owners())->where('friend_token_policy','!=','off')->where(function (Builder $q) {
             $q->where(function (Builder $legacy) {
-                $legacy->where('token_status', 'valid')->where('check_token', true)
+                $legacy->where('friend_token_policy','auto')->where('token_status', 'valid')->where('check_token', true)
                     ->whereNotNull('token')->where('token', '!=', '')
                     ->whereDoesntHave('oauthTokens', fn ($t) => $t->where('is_primary', true));
             })->orWhereHas('oauthTokens', function (Builder $t) {
                 $t->whereColumn('vk_account_tokens.user_id', 'vk_accounts.user_id');
-                self::validEntries($t);
+                self::validEntries($t)->where(fn($q)=>$q->whereHas('account',fn($a)=>$a->where('friend_token_policy','auto'))->orWhere('for_friends',true));
             });
         });
     }
@@ -45,7 +45,8 @@ final class VkFriendRequests
     {
         return $query->where('status', 'valid')->whereNotNull('access_token')
             ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-            ->where('auth_mode', 'classic')
+            ->where(fn($q)=>$q->where('auth_mode','classic')->orWhere(fn($q)=>$q->where('auth_mode','vkid')->whereRaw('(permissions_mask & 2) = 2')))
+            ->where(fn($q)=>$q->whereNull('permissions_mask')->orWhereRaw('(permissions_mask & 2) = 2'))
             ->whereHas('application', fn ($q) => $q->whereColumn('vk_applications.user_id', 'vk_account_tokens.user_id'));
     }
 
@@ -56,12 +57,13 @@ final class VkFriendRequests
 
     public static function status(VkAccount $account): string
     {
-        if ($account->trashed() || !self::enabled() || !in_array((int)$account->user_id, self::owners(), true)) return 'off';
+        if ($account->trashed() || $account->friend_token_policy === 'off' || !self::enabled() || !in_array((int)$account->user_id, self::owners(), true)) return 'off';
         $result = Cache::get(self::key($account->user_id, $account->id).':result', []);
         $status = is_string($result['status'] ?? null) ? $result['status'] : 'waiting';
         // Keep the affected account's error visible even if a global pause is active.
         if (!in_array($status, ['waiting','accepted','no_requests','skipped','disabled','changed'], true)) return $status;
         if (Cache::has(self::PAUSE_KEY)) return 'paused';
+        if ($account->friend_token_policy==='selected' && !self::eligible()->whereKey($account->id)->exists()) return 'no_token';
         return $status;
     }
 
@@ -72,7 +74,13 @@ final class VkFriendRequests
             $reason = Cache::get(self::PAUSE_KEY);
             return 'Общая пауза автоприёма: '.self::reasonLabel(is_string($reason) ? $reason : 'unknown').' (на одном из аккаунтов)';
         }
-        return self::reasonLabel($status);
+        $label = self::reasonLabel($status);
+        $used = Cache::get(self::key($account->user_id,$account->id).':used_token');
+        if (is_int($used)) {
+            $entry=$account->oauthTokens()->ownedBy($account->user_id)->whereHas('application',fn($q)=>$q->ownedBy($account->user_id))->with('application')->find($used);
+            if ($entry) $label .= ' · Последний токен: '.$entry->application->name.' #'.$entry->id;
+        } elseif ($used === 'legacy') $label .= ' · Последний токен: старый';
+        return $label;
     }
 
     public static function statusIcon(string $status): string
@@ -145,11 +153,13 @@ final class VkFriendRequests
 
     private function entry(VkAccount $account): ?VkAccountToken
     {
-        // Prefer a valid primary classic token, but do not switch monitoring tokens.
+        // Prefer the primary eligible token in auto mode; selected mode never falls back.
         // Unknown grant is allowed to be checked by the API; explicit absence of friends is not.
         return self::validEntries($account->oauthTokens()->getQuery()->ownedBy($account->user_id))
+            ->when($account->friend_token_policy==='selected',fn($q)=>$q->where('for_friends',true))
             ->with('application')->orderByDesc('is_primary')->orderBy('id')->get()->first(function (VkAccountToken $entry) {
                 if (!filled($entry->access_token)) return false;
+                if ($entry->permissions_mask !== null) return ($entry->permissions_mask & 2) === 2;
                 $scope = $entry->granted_scope;
                 if (!filled($scope)) return true;
                 return in_array('friends', preg_split('/[\s,]+/', trim($scope), -1, PREG_SPLIT_NO_EMPTY), true);
@@ -162,11 +172,12 @@ final class VkFriendRequests
         $account = self::eligible()->ownedBy($ownerId)->find($accountId);
         if (!$account) return 'no_token';
         $entry = $this->entry($account);
-        $legacy = !$account->primaryOauthToken() && $account->check_token && $account->token_status === 'valid';
+        $legacy = $account->friend_token_policy==='auto' && !$account->primaryOauthToken() && $account->check_token && $account->token_status === 'valid';
         $token = $entry ? $entry->access_token : ($legacy ? $account->token : null);
         if (!filled($token)) return 'no_token';
         $version = $entry?->application?->api_version;
         $key = self::key($ownerId, $accountId);
+        Cache::put($key.':used_token', $entry ? (int)$entry->id : 'legacy', now()->addDays(7));
 
         // Read a fresh incoming page each time; only a numeric offset is cached, never applicant IDs.
         $offset = max(0, (int)Cache::get($key.':offset', 0));
@@ -215,7 +226,7 @@ final class VkFriendRequests
                 && $fresh->getRawOriginal('access_token') === $entry->getRawOriginal('access_token')
                 && $fresh->application?->api_version === $version;
         }
-        return !$fresh && !$current->primaryOauthToken() && $current->check_token
+        return $current->friend_token_policy==='auto' && !$fresh && !$current->primaryOauthToken() && $current->check_token
             && $current->token_status === 'valid' && $current->getRawOriginal('token') === $previous->getRawOriginal('token');
     }
 

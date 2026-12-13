@@ -33,7 +33,7 @@ final class DispatchVkMonitoring extends Command
         $limit=max(0,min(120,(int)config('vk_monitor.stats_checks_per_minute')));
         if ($limit>0) {
             $cutoff=now()->subMinutes(max(1,(int)config('vk_monitor.stats_interval_minutes')));
-            VkAccount::query()->where(fn($q)=>$q->where(fn($q)=>$q->whereNotNull('token')->where('token','!=',''))->orWhereHas('oauthTokens',fn($q)=>$q->where('is_primary',true)->whereNotNull('access_token')))->where('token_status','valid')->where('check_token',true)
+            VkAccount::query()->where('stats_auto_enabled',true)->where(fn($q)=>$q->where(fn($q)=>$q->whereNotNull('token')->where('token','!=',''))->orWhereHas('oauthTokens',fn($q)=>$q->where('is_primary',true)->whereNotNull('access_token')))->where('token_status','valid')->where('check_token',true)
                 ->where(fn($q)=>$q->whereNull('stats_attempted_at')->orWhere('stats_attempted_at','<=',$cutoff))->orderByRaw('CASE WHEN stats_attempted_at IS NULL THEN 0 ELSE 1 END')->orderBy('stats_attempted_at')->orderBy('id')->limit($limit)->get(['id','user_id'])->each(fn($account)=>MonitorVkStats::dispatch((int)$account->user_id,(int)$account->id));
         }
         return self::SUCCESS;

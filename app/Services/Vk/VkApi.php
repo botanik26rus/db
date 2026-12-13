@@ -13,6 +13,13 @@ final class VkApi
         return $result;
     }
 
+    public function permissions(#[\SensitiveParameter] string $token, ?string $version = null): int
+    {
+        $result = $this->request('account.getAppPermissions', $token, [], $version);
+        if (!is_int($result) || $result < 0) throw new VkApiException('unexpected_permissions');
+        return $result;
+    }
+
     public function acceptFriend(#[\SensitiveParameter] string $token, int $userId, ?string $version = null): void
     {
         $result = $this->request('friends.add', $token, ['user_id'=>$userId], $version);

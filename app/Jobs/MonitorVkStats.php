@@ -23,6 +23,6 @@ final class MonitorVkStats implements ShouldQueue, ShouldBeUnique
     public function handle(VkMonitor $monitor): void
     {
         $account = VkAccount::query()->ownedBy($this->ownerId)->find($this->accountId);
-        if ($account && config('vk_monitor.enabled') && config('vk_monitor.stats_checks_per_minute') > 0) $monitor->stats($account);
+        if ($account && $account->stats_auto_enabled && config('vk_monitor.enabled') && config('vk_monitor.stats_checks_per_minute') > 0) $monitor->stats($account);
     }
 }

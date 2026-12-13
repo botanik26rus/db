@@ -63,7 +63,7 @@ final class BackupRestore
                         } elseif (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true)) {
                             $row['password'] = $row['password'] ?? null;
                         } elseif ($table === 'vk_account_tokens') {
-                            $row = array_replace($row, array_fill_keys(['status','checked_at','check_error','refresh_attempted_at','refresh_error'],null));
+                            $row = array_replace($row, array_fill_keys(['status','checked_at','check_error','refresh_attempted_at','refresh_error','permissions_mask','permissions_checked_at','permissions_error'],null));
                             if (!$data['secrets'] || empty($row['access_token'])) { $row['is_primary']=null; $row['access_token']=$row['refresh_token']=$row['device_id']=null; }
                         } elseif ($table === 'vk_accounts') {
                             // A restored token must be verified again on this installation.
@@ -106,6 +106,24 @@ final class BackupRestore
     private function upgrade(#[\SensitiveParameter] array $data): array
     {
         $version = $data['version'] ?? null;
+        if (in_array($version,[1,2,3,4,5,6,7],true)) {
+            $data=$this->upgradeTo7($data);
+            foreach (BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) {
+                if (!is_array($data['tables'][$table]??null)) throw new RuntimeException('Invalid VK backup');
+                foreach ($data['tables'][$table] as &$row) {
+                    if (!is_array($row) || array_intersect_key($row,$defaults)) throw new RuntimeException('Invalid legacy VK row');
+                    $row += $defaults;
+                }
+                unset($row);
+            }
+            $data['version']=BackupSchema::VERSION;
+        }
+        return $data;
+    }
+
+    private function upgradeTo7(#[\SensitiveParameter] array $data): array
+    {
+        $version = $data['version'] ?? null;
         if ($version === 6) {
             if (!is_array($data['tables']['vk_applications'] ?? null) || !is_array($data['tables']['vk_account_tokens'] ?? null)) throw new RuntimeException('Invalid VK backup');
             $modes = [];
@@ -119,7 +137,7 @@ final class BackupRestore
                 $row['requested_scope'] = null;
             }
             unset($row);
-            $data['version'] = BackupSchema::VERSION;
+            $data['version'] = 7;
             return $data;
         }
         if (! in_array($version, [1, 2, 3, 4, 5], true)) return $data;
@@ -141,14 +159,14 @@ final class BackupRestore
         foreach ($added as $table) $data['tables'][$table] = [];
         if ($version < 5) foreach (BackupSchema::MONITOR_DEFAULTS as $table=>$defaults) {
             if (! is_array($data['tables'][$table]) || ! array_is_list($data['tables'][$table])) throw new RuntimeException('Invalid legacy table');
-            $oldFields = array_diff_key(array_flip(BackupSchema::columns($table,$data['secrets'])),$defaults);
+            $oldFields = array_diff_key(array_flip(BackupSchema::columns($table,$data['secrets'])),$defaults,BackupSchema::VK_TASK_DEFAULTS[$table]??[]);
             foreach ($data['tables'][$table] as &$row) {
                 if (! is_array($row) || array_diff_key($row,$oldFields) || array_diff_key($oldFields,$row)) throw new RuntimeException('Invalid legacy row');
                 $row += $defaults;
             }
             unset($row);
         }
-        $data['version'] = BackupSchema::VERSION;
+        $data['version'] = 7;
         return $data;
     }
 
@@ -187,6 +205,8 @@ final class BackupRestore
                 if (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true) && $data['secrets'] && $row['password'] !== null && (! is_string($row['password']) || strlen($row['password']) > 16384)) throw new RuntimeException('Invalid password');
                 if ($table === 'vk_applications' && (!in_array($row['mode'],['classic','vkid'],true) || !ctype_digit((string)$row['client_id']))) throw new RuntimeException('Invalid VK application');
                 if ($table === 'vk_account_tokens' && (!array_key_exists((string)$row['auth_mode'], \App\Models\VkAccountToken::AUTH_MODES) || ($row['requested_scope'] !== null && !is_string($row['requested_scope'])))) throw new RuntimeException('Invalid VK token metadata');
+                if ($table === 'vk_accounts' && (!in_array($row['friend_token_policy'],['auto','selected','off'],true) || !in_array($row['stats_auto_enabled'],[true,false,0,1,'0','1'],true))) throw new RuntimeException('Invalid VK task settings');
+                if ($table === 'vk_account_tokens' && (!array_key_exists((string)$row['source'],\App\Models\VkAccountToken::SOURCES) || !in_array($row['for_friends'],[null,true,1,'1'],true))) throw new RuntimeException('Invalid VK token source or task');
                 if ($table === 'vk_account_tokens' && !in_array($row['is_primary'],[null,true,1,'1'],true)) throw new RuntimeException('Invalid primary token');
                 if ($table === 'vk_accounts' && $data['secrets'] && ! is_string($row['token'])) throw new RuntimeException('Invalid token');
             }

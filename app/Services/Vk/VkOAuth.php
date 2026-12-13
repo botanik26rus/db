@@ -82,11 +82,11 @@ final class VkOAuth
                 $account=new VkAccount;
                 $account->forceFill(['user_id'=>$owner,'vkid'=>$id,'token'=>'','username'=>mb_substr(trim(($profile['first_name']??'').' '.($profile['last_name']??'')),0,100)])->save();
             }
-            $entry=$account->oauthTokens()->ownedBy($owner)->where('vk_application_id',$app->id)->lockForUpdate()->first();
+            $entry=$account->oauthTokens()->ownedBy($owner)->where('vk_application_id',$app->id)->where('source','oauth')->lockForUpdate()->first();
             if (!$entry) $entry=new VkAccountToken;
             $activate=$primary || $entry->is_primary || (!$account->primaryOauthToken() && !$account->token);
             if ($activate) $account->oauthTokens()->ownedBy($owner)->where('is_primary',true)->when($entry->exists,fn($q)=>$q->where('id','!=',$entry->id))->update(['is_primary'=>null]);
-            $entry->forceFill(['user_id'=>$owner,'vk_account_id'=>$account->id,'vk_application_id'=>$app->id,'auth_mode'=>$app->mode,'requested_scope'=>$requestedScope ?? $app->requestedScope(),'access_token'=>$body['access_token'],'refresh_token'=>$app->mode==='vkid' ? ($body['refresh_token']??null) : null,'device_id'=>$device,'granted_scope'=>is_string($body['scope']??null)?mb_substr($body['scope'],0,8192):null,'obtained_at'=>now(),'expires_at'=>$this->expiry($body),'refresh_attempted_at'=>null,'refresh_error'=>null,'status'=>null,'checked_at'=>null,'check_error'=>null,'auto_refresh'=>$entry->exists ? $entry->auto_refresh : true,'is_primary'=>$activate?true:null])->save();
+            $entry->forceFill(['user_id'=>$owner,'vk_account_id'=>$account->id,'vk_application_id'=>$app->id,'source'=>'oauth','permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'auth_mode'=>$app->mode,'requested_scope'=>$requestedScope ?? $app->requestedScope(),'access_token'=>$body['access_token'],'refresh_token'=>$app->mode==='vkid' ? ($body['refresh_token']??null) : null,'device_id'=>$device,'granted_scope'=>is_string($body['scope']??null)?mb_substr($body['scope'],0,8192):null,'obtained_at'=>now(),'expires_at'=>$this->expiry($body),'refresh_attempted_at'=>null,'refresh_error'=>null,'status'=>null,'checked_at'=>null,'check_error'=>null,'auto_refresh'=>$entry->exists ? $entry->auto_refresh : true,'is_primary'=>$activate?true:null])->save();
             if (!$account->email && filter_var($profile['email']??($app->mode==='classic'?($body['email']??null):null),FILTER_VALIDATE_EMAIL)) $account->email=$profile['email']??$body['email'];
             if (!$account->vk_photo_url && isset($profile['photo_200'])) $account->vk_photo_url=$profile['photo_200'];
             if ($activate) $account->forceFill(['token_status'=>null,'token_checked_at'=>null,'token_error'=>null,'stats_attempted_at'=>null,'check_token'=>false]);
@@ -111,7 +111,7 @@ final class VkOAuth
                 $body=$this->post('auth',['grant_type'=>'refresh_token','client_id'=>$app->client_id,'redirect_uri'=>self::callback(),'refresh_token'=>$token->refresh_token,'device_id'=>$token->device_id,'state'=>$state]);
                 $this->requireToken($body);
                 if (!is_string($body['state']??null) || !hash_equals($state,$body['state']) || (isset($body['user_id']) && !app(VkApi::class)->matches($account->vkid,['id'=>$body['user_id']]))) throw new VkApiException('oauth_identity');
-                $token->forceFill(['status'=>null,'checked_at'=>null,'check_error'=>null,'access_token'=>$body['access_token'],'refresh_token'=>$body['refresh_token']??$token->refresh_token,'expires_at'=>$this->expiry($body),'obtained_at'=>now(),'granted_scope'=>is_string($body['scope']??null)?$body['scope']:$token->granted_scope,'refresh_error'=>null]);
+                $token->forceFill(['status'=>null,'checked_at'=>null,'check_error'=>null,'permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'access_token'=>$body['access_token'],'refresh_token'=>$body['refresh_token']??$token->refresh_token,'expires_at'=>$this->expiry($body),'obtained_at'=>now(),'granted_scope'=>is_string($body['scope']??null)?$body['scope']:$token->granted_scope,'refresh_error'=>null]);
                 if ($token->is_primary) $account->forceFill(['token_status'=>null,'token_checked_at'=>null,'check_token'=>false,'token_error'=>null])->save();
             } catch (VkApiException $e) { $token->refresh_error=$e->reason; }
             $token->save();

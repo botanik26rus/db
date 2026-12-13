@@ -50,7 +50,6 @@ class VkAccountResource extends Resource
                 Forms\Components\TextInput::make('email')->label('Email')->email()->maxLength(255),
                 Forms\Components\TextInput::make('login')->label('Логин / телефон')->maxLength(255),
                 Forms\Components\TextInput::make('pass')->label('Пароль')->password()->revealable()->maxLength(255),
-                Forms\Components\TextInput::make('token')->label('Старый токен доступа')->password()->revealable()->maxLength(255)->helperText('Токены приложений находятся в разделе «Токены».'),
                 Forms\Components\Textarea::make('desc')->label('Заметка')->rows(2)->maxLength(255)->columnSpanFull(),
             ]),
             Section::make('Мониторинг ВКонтакте')->icon('heroicon-o-chart-bar')->columnSpanFull()->columns(['md'=>2,'xl'=>3])
@@ -69,6 +68,10 @@ class VkAccountResource extends Resource
                     \Filament\Infolists\Components\TextEntry::make('stats_error')->state(fn (?VkAccount $record) => $record?->stats_error)->label('Ошибка статистики'),
                     \Filament\Infolists\Components\ImageEntry::make('vk_photo_url')->state(fn (?VkAccount $record) => $record?->vk_photo_url)->label('Фото из ВК')->circular()->imageSize(64),
                 ]),
+            Section::make('Автоматические задачи')->icon('heroicon-o-cog-6-tooth')->columnSpanFull()->columns(2)->schema([
+                Forms\Components\Toggle::make('stats_auto_enabled')->label('Автообновление статистики')->default(true)->helperText('Использует основной токен, выбранный в разделе «Токены».'),
+                Forms\Components\Select::make('friend_token_policy')->label('Автоприём друзей')->options(['auto'=>'Автоматический выбор','selected'=>'Только выбранный токен','off'=>'Выключен'])->default('auto')->required()->helperText('Назначить конкретный токен можно в разделе «Токены». При ошибке выбранного токена замены не будет.'),
+            ]),
             Section::make('Дополнительно')->icon('heroicon-o-adjustments-horizontal')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->collapsible()->schema([
                 Forms\Components\TextInput::make('friends')->label('Друзья (старое поле)')->maxLength(255),
                 Forms\Components\TextInput::make('mess')->label('Сообщения (вручную)')->numeric()->default(0),

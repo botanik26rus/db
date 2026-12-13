@@ -125,7 +125,7 @@ class WebsiteInventoryTest extends TestCase
         $this->assertArrayNotHasKey('password',$plain['tables']['website_accounts'][0]);
         $this->assertArrayNotHasKey('password',$plain['tables']['website_databases'][0]);
         $full = $service->snapshot($owner,true);
-        $this->assertSame(7,$full['version']);
+        $this->assertSame(8,$full['version']);
         $target = User::factory()->create();
         app(BackupRestore::class)->restore($target,$full,true);
         $restored = $target->websites()->sole();
@@ -136,6 +136,7 @@ class WebsiteInventoryTest extends TestCase
         $this->assertSame('synthetic-db',$restored->databases()->sole()->password);
         $this->assertNotSame($db->getRawOriginal('password'),$restored->databases()->sole()->getRawOriginal('password'));
         $legacy = $plain; $legacy['version'] = 3;
+        foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) { foreach($legacy['tables'][$table] as &$row) $row=array_diff_key($row,$defaults); unset($row); }
         foreach ([...BackupSchema::OAUTH_TABLES, ...BackupSchema::WEBSITE_TABLES] as $table) unset($legacy['tables'][$table]);
         $oldTarget = User::factory()->create();
         foreach (BackupSchema::MONITOR_DEFAULTS as $table=>$defaults) { foreach ($legacy['tables'][$table] as &$row) { $row = array_diff_key($row,$defaults); } unset($row); }

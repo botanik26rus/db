@@ -62,7 +62,7 @@ final class VkOAuthController
             $account=$oauth->store($pending['owner'],$app,$pending['target'],$pending['primary'],$body,$profile,$device,$pending['requested_scope']??null);
             Notification::make()->title('Токен ВКонтакте сохранён')->success()->send();
             if (config('vk_monitor.enabled')) {
-                $entry=$account->oauthTokens()->ownedBy($account->user_id)->where('vk_application_id',$app->id)->first();
+                $entry=$account->oauthTokens()->ownedBy($account->user_id)->where('vk_application_id',$app->id)->where('source','oauth')->first();
                 if ($entry) \App\Jobs\MonitorVkApplicationToken::dispatch((int)$account->user_id,(int)$account->id,(int)$entry->id);
             }
             return redirect()->away(VkAccountResource::getUrl('edit',['record'=>$account],isAbsolute:false,panel:'admin'))->header('Cache-Control','no-store')->header('Referrer-Policy','no-referrer');

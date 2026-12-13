@@ -156,6 +156,7 @@ class VpsInventoryTest extends TestCase
         foreach ($legacy['tables']['phone_numbers'] as &$row) { foreach (array_keys(BackupSchema::MOBILE_NUMBER_DEFAULTS) as $field) unset($row[$field]); }
         unset($row);
         $legacyTarget = User::factory()->create();
+        foreach (BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) { if (!isset($legacy['tables'][$table])) continue; foreach($legacy['tables'][$table] as &$row) $row=array_diff_key($row,$defaults); unset($row); }
         foreach (BackupSchema::MONITOR_DEFAULTS as $table=>$defaults) { foreach ($legacy['tables'][$table] as &$row) { $row = array_diff_key($row,$defaults); } unset($row); }
         app(BackupRestore::class)->restore($legacyTarget,$legacy,false);
         $this->assertSame(1,$legacyTarget->emailAccounts()->count());

@@ -14,6 +14,8 @@ class VkAccount extends Model
     // Владелец назначается сервером через отношение, не через данные формы.
     protected $guarded = ['id', 'user_id'];
 
+    protected $attributes = ['friend_token_policy'=>'auto','stats_auto_enabled'=>true];
+
     protected $hidden = ['pass', 'token'];
 
     public const MONITOR_FIELDS = ['token_status','token_checked_at','token_error','stats_checked_at','stats_attempted_at','stats_error','vk_last_seen_at','vk_online','vk_screen_name','vk_profile_status','vk_photo_url'];
@@ -45,6 +47,7 @@ class VkAccount extends Model
     // Указываем Laravel, какие поля нужно автоматически превращать в типы PHP
     protected $casts = [
         'check_token' => 'boolean',
+        'stats_auto_enabled' => 'boolean',
         'token_checked_at' => 'datetime', 'stats_checked_at' => 'datetime', 'stats_attempted_at' => 'datetime',
         'vk_last_seen_at' => 'datetime', 'vk_online' => 'boolean',
         'mobile' => 'boolean',

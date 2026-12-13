@@ -2,7 +2,7 @@
 namespace App\Jobs;
 
 use App\Models\VkAccountToken;
-use App\Services\Vk\{VkOAuth,VkMonitor};
+use App\Services\Vk\{VkOAuth,VkMonitor,VkTokenPermissions};
 use Illuminate\Contracts\Queue\{ShouldQueue,ShouldBeUnique};
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\{WithoutOverlapping,RateLimited};
@@ -25,6 +25,10 @@ final class MonitorVkApplicationToken implements ShouldQueue, ShouldBeUnique
         if (!$entry) return;
         $oauth->refresh($entry);
         $entry=$entry->fresh();
-        if ($entry) $monitor->checkEntry($entry);
+        if ($entry) {
+            $monitor->checkEntry($entry);
+            $entry=$entry->fresh();
+            if ($entry && $entry->status==='valid' && (!$entry->permissions_checked_at || $entry->permissions_checked_at->lt(now()->subDay()))) app(VkTokenPermissions::class)->check($entry);
+        }
     }
 }

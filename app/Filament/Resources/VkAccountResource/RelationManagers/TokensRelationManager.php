@@ -1,8 +1,10 @@
 <?php
 namespace App\Filament\Resources\VkAccountResource\RelationManagers;
 
-use App\Models\{VkAccount,VkAccountToken};
-use App\Services\Vk\VkMonitor;
+use App\Models\{VkAccount,VkAccountToken,VkApplication};
+use App\Services\Vk\{VkMonitor,VkTokenPermissions,VkManualTokens,VkApiException,VkFriendRequests};
+use Filament\Forms\Components\{Select,TextInput};
+use Filament\Notifications\Notification;
 use Filament\Actions\Action;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\{TextColumn,IconColumn};
@@ -13,7 +15,7 @@ use Illuminate\Support\Facades\{DB,Gate};
 class TokensRelationManager extends RelationManager
 {
     protected static string $relationship='oauthTokens';
-    protected static ?string $title='Токены приложений';
+    protected static ?string $title='Токены';
     private function account(): VkAccount
     {
         $account=VkAccount::query()->ownedBy(auth()->id())->findOrFail($this->getOwnerRecord()->id);
@@ -28,21 +30,50 @@ class TokensRelationManager extends RelationManager
     {
         Gate::authorize('view',$this->getOwnerRecord());
         return \App\Filament\Support\PanelTable::apply($table)->modifyQueryUsing(fn (Builder $query) => $query->ownedBy(auth()->id())->whereHas('application', fn (Builder $applicationQuery) => $applicationQuery->ownedBy(auth()->id())))->columns([
+            TextColumn::make('id')->label('ID')->sortable(),
+            TextColumn::make('source')->label('Источник')->formatStateUsing(fn($state)=>VkAccountToken::SOURCES[$state]??'Неизвестно'),
             TextColumn::make('application.name')->label('Приложение')->searchable(),
             TextColumn::make('auth_mode')->label('Авторизация')->formatStateUsing(fn($state)=>VkAccountToken::AUTH_MODES[$state]??'Неизвестно'),
-            IconColumn::make('is_primary')->label('Основной')->boolean(),
+            IconColumn::make('is_primary')->label('Для статистики')->boolean(),
+            IconColumn::make('for_friends')->label('Для автоприёма')->state(fn(VkAccountToken $record)=>$record->for_friends && $record->account?->friend_token_policy==='selected')->boolean(),
             TextColumn::make('status')->label('Статус')->formatStateUsing(fn($state)=>VkAccount::TOKEN_LABELS[$state]??'Не проверен')->placeholder('Не проверен')->badge()->sortable(),
             TextColumn::make('expires_at')->label('Истекает')->dateTime('d.m.Y H:i')->placeholder('Не указан')->sortable(),
             TextColumn::make('checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->sortable(),
             IconColumn::make('auto_refresh')->label('Автообновление')->state(fn(VkAccountToken $record)=>$record->auth_mode==='vkid' && $record->auto_refresh && filled($record->getRawOriginal('refresh_token')) && filled($record->getRawOriginal('device_id')) && $record->expires_at!==null)->boolean(),
             TextColumn::make('refresh_error')->label('Ошибка обновления')->placeholder('—'),
             TextColumn::make('requested_scope')->label('Запрошенные права (scope)')->limit(55)->placeholder('Не сохранены')->tooltip(fn(VkAccountToken $record)=>$record->requested_scope)->toggleable(),
+            TextColumn::make('permissions_mask')->label('Проверенные права')->formatStateUsing(fn($state)=>implode(', ',VkTokenPermissions::names((int)$state))?:'Нет известных прав')->placeholder('Не подтверждены')->limit(55)->tooltip(fn(VkAccountToken $record)=>$record->permissions_mask===null ? ($record->permissions_error ? 'Проверка недоступна: '.VkFriendRequests::reasonLabel($record->permissions_error) : 'Не проверены') : 'Маска '.$record->permissions_mask.': '.implode(', ',VkTokenPermissions::names($record->permissions_mask))),
+            TextColumn::make('permissions_checked_at')->label('Права проверены')->dateTime('d.m.Y H:i')->toggleable(),
             TextColumn::make('granted_scope')->label('Выданные права (scope)')->limit(55)->placeholder('ВК не сообщил')->tooltip(fn(VkAccountToken $record)=>$record->granted_scope)->toggleable(),
         ])->headerActions([
             Action::make('getToken')->label('Получить токен')->url(fn()=>route('vk.oauth.choose',['account'=>$this->account()->id], absolute:false))->icon('heroicon-o-key'),
+            Action::make('manual')->label('Добавить токен вручную')->modalDescription('Один ручной токен на приложение. Полученные через OAuth и перенесённые токены хранятся отдельно.')->icon('heroicon-o-plus')->schema([
+                Select::make('application')->label('Приложение Classic OAuth')->options(fn()=>VkApplication::query()->ownedBy(auth()->id())->where('mode','classic')->pluck('name','id'))->required(),
+                TextInput::make('access_token')->label('Access Token')->password()->revealable()->required()->maxLength(16384),
+            ])->action(fn(array $data)=>$this->addManual($data,false)),
+            Action::make('moveLegacy')->label('Перенести старый токен')->visible(fn()=>filled($this->getOwnerRecord()->token))->schema([
+                Select::make('application')->label('Приложение Classic OAuth')->options(fn()=>VkApplication::query()->ownedBy(auth()->id())->where('mode','classic')->pluck('name','id'))->required(),
+            ])->action(fn(array $data)=>$this->addManual($data,true)),
         ])->recordActions([
-            Action::make('check')->label('Проверить')->icon('heroicon-o-arrow-path')->action(fn(VkAccountToken $record)=>app(VkMonitor::class)->checkEntry($this->entry($record))),
-            Action::make('primary')->label('Основной')->icon('heroicon-o-star')->visible(fn(VkAccountToken $record)=>!$record->is_primary)->requiresConfirmation()->action(function(VkAccountToken $record){
+            Action::make('check')->label('Проверить')->icon('heroicon-o-arrow-path')->action(function(VkAccountToken $record){$entry=$this->entry($record); app(VkMonitor::class)->checkEntry($entry); app(VkTokenPermissions::class)->check($entry->fresh());}),
+            Action::make('permissions')->label('Проверить права')->icon('heroicon-o-shield-check')->action(function(VkAccountToken $record){
+                $entry=$this->entry($record); app(VkTokenPermissions::class)->check($entry);
+                $fresh=$entry->fresh(); Notification::make()->title($fresh?->permissions_mask===null?'ВК не подтвердил права токена':'Права проверены')->body($fresh?->permissions_mask===null?'Запрошенные или выданные VK ID права показаны отдельно.':implode(', ',VkTokenPermissions::names($fresh->permissions_mask)))->send();
+            }),
+            Action::make('showPermissions')->label('Список прав')->icon('heroicon-o-list-bullet')->modalSubmitAction(false)->modalCancelActionLabel('Закрыть')->modalContent(fn(VkAccountToken $record)=>view('filament.vk-accounts.permissions',['entry'=>$this->entry($record),'bits'=>VkTokenPermissions::BITS,'labels'=>VkTokenPermissions::LABELS])),
+            Action::make('friends')->label('Для автоприёма')->icon('heroicon-o-user-plus')->requiresConfirmation()->modalDescription('Автоприём будет использовать только этот токен, без автоматической замены.')->action(function(VkAccountToken $record){
+                DB::transaction(function()use($record){
+                    $account=VkAccount::query()->ownedBy(auth()->id())->lockForUpdate()->findOrFail($this->account()->id);
+                    $entry=$this->entry($record); abort_unless(filled($entry->access_token),422);
+                    $account->oauthTokens()->ownedBy(auth()->id())->update(['for_friends'=>null]);
+                    $entry->forceFill(['for_friends'=>true])->save();
+                    $account->forceFill(['friend_token_policy'=>'selected'])->save();
+                    \Illuminate\Support\Facades\Cache::forget(VkFriendRequests::key($account->user_id,$account->id).':result');
+                    \Illuminate\Support\Facades\Cache::forget(VkFriendRequests::key($account->user_id,$account->id).':used_token');
+                });
+                $this->redirect(\App\Filament\Resources\VkAccountResource::getUrl('edit',['record'=>$this->getOwnerRecord()]));
+            }),
+            Action::make('primary')->label('Для статистики')->icon('heroicon-o-star')->visible(fn(VkAccountToken $record)=>!$record->is_primary)->requiresConfirmation()->action(function(VkAccountToken $record){
                 DB::transaction(function()use($record){
                     $account=VkAccount::query()->ownedBy(auth()->id())->lockForUpdate()->findOrFail($this->account()->id);
                     $entry=$this->entry($record); abort_unless(filled($entry->access_token),422);
@@ -61,4 +92,17 @@ class TokensRelationManager extends RelationManager
             }),
         ]);
     }
+    private function addManual(#[\SensitiveParameter] array $data,bool $legacy): void
+    {
+        try {
+            $entry=app(VkManualTokens::class)->add($this->account(),(int)$data['application'],$data['access_token']??null,$legacy);
+            app(VkMonitor::class)->checkEntry($entry);
+            app(VkTokenPermissions::class)->check($entry->fresh());
+            Notification::make()->title($legacy?'Старый токен перенесён':'Токен добавлен')->success()->send();
+            $this->redirect(\App\Filament\Resources\VkAccountResource::getUrl('edit',['record'=>$this->getOwnerRecord()]));
+        } catch (VkApiException $error) {
+            Notification::make()->title('Токен не сохранён')->body($error->reason==='token_slot_occupied'?'В приложении уже есть другой токен этого источника. Удалите его только после проверки.':VkFriendRequests::reasonLabel($error->reason))->danger()->send();
+        }
+    }
+
 }
