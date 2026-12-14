@@ -49,7 +49,7 @@ class VpsServer extends Model
     public function daysUntilPayment(): ?int
     {
         $next = $this->nextPayment();
-        return $next === null ? null : (int) today()->diffInDays($next, false);
+        return $next === null ? null : (int) today(config('app.display_timezone'))->startOfDay()->diffInDays($next->toDateString(), false);
     }
     public function paymentColor(): string
     {

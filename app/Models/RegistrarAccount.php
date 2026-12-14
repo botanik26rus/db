@@ -13,11 +13,11 @@ class RegistrarAccount extends Model
     use BelongsToUser;
 
     protected $fillable = ['domain_registrar_id', 'label', 'credentials'];
-    protected $hidden = ['credentials'];
+    protected $hidden = ['credentials', 'browser_password'];
 
     protected function casts(): array
     {
-        return ['credentials' => 'encrypted:array'];
+        return ['credentials' => 'encrypted:array', 'browser_password' => 'encrypted'];
     }
 
     protected static function booted(): void

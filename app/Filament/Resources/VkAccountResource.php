@@ -55,11 +55,11 @@ class VkAccountResource extends Resource
             Section::make('Мониторинг ВКонтакте')->icon('heroicon-o-chart-bar')->columnSpanFull()->columns(['md'=>2,'xl'=>3])
                 ->visible(fn (?VkAccount $record) => $record !== null)->schema([
                     \Filament\Infolists\Components\TextEntry::make('token_status')->label('Токен')->state(fn (?VkAccount $record) => VkAccount::TOKEN_LABELS[$record?->token_status ?? ''] ?? 'Не проверен')->badge(),
-                    \Filament\Infolists\Components\TextEntry::make('token_checked_at')->state(fn (?VkAccount $record) => $record?->token_checked_at)->label('Проверка токена')->dateTime('d.m.Y H:i:s'),
-                    \Filament\Infolists\Components\TextEntry::make('stats_checked_at')->state(fn (?VkAccount $record) => $record?->stats_checked_at)->label('Обновление профиля')->dateTime('d.m.Y H:i:s'),
+                    \Filament\Infolists\Components\TextEntry::make('token_checked_at')->state(fn (?VkAccount $record) => $record?->token_checked_at)->label('Проверка токена')->dateTime('d.m.Y H:i:s')->timezone(config('app.display_timezone')),
+                    \Filament\Infolists\Components\TextEntry::make('stats_checked_at')->state(fn (?VkAccount $record) => $record?->stats_checked_at)->label('Обновление профиля')->dateTime('d.m.Y H:i:s')->timezone(config('app.display_timezone')),
                     \Filament\Infolists\Components\TextEntry::make('friendsget')->state(fn (?VkAccount $record) => $record?->friendsget)->label('Друзья')->numeric(),
                     \Filament\Infolists\Components\TextEntry::make('followers')->state(fn (?VkAccount $record) => $record?->followers)->label('Подписчики')->numeric(),
-                    \Filament\Infolists\Components\TextEntry::make('vk_last_seen_at')->state(fn (?VkAccount $record) => $record?->vk_last_seen_at)->label('Последний онлайн')->dateTime('d.m.Y H:i'),
+                    \Filament\Infolists\Components\TextEntry::make('vk_last_seen_at')->state(fn (?VkAccount $record) => $record?->vk_last_seen_at)->label('Последний онлайн')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone')),
                     \Filament\Infolists\Components\TextEntry::make('vk_online')->label('Онлайн при проверке')->state(fn (?VkAccount $record) => $record?->vk_online === null ? 'Нет данных' : ($record->vk_online ? 'Да' : 'Нет')),
                     \Filament\Infolists\Components\TextEntry::make('vk_screen_name')->state(fn (?VkAccount $record) => $record?->vk_screen_name)->label('Короткий адрес'),
                     \Filament\Infolists\Components\TextEntry::make('vk_profile_status')->state(fn (?VkAccount $record) => $record?->vk_profile_status)->label('Состояние профиля')->formatStateUsing(fn ($state) => ['active'=>'Активен','deleted'=>'Удалён','banned'=>'Заблокирован'][$state ?? ''] ?? $state),
@@ -151,8 +151,8 @@ class VkAccountResource extends Resource
                     ->tooltip(fn (VkAccount $record): string => VkFriendRequests::statusLabel($record))
                     ->alignment('center')->toggleable(),
                 Tables\Columns\TextColumn::make('friendsget')->label('Друзья')->sortable(),
-                Tables\Columns\TextColumn::make('vk_last_seen_at')->label('Последний онлайн')->dateTime('d.m.Y H:i')->sortable(),
-                Tables\Columns\TextColumn::make('token_checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->toggleable(isToggledHiddenByDefault: true),
+                Tables\Columns\TextColumn::make('vk_last_seen_at')->label('Последний онлайн')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->sortable(),
+                Tables\Columns\TextColumn::make('token_checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\IconColumn::make('mobile')
                     ->label('Телефон подтверждён')
                     ->boolean()
@@ -167,7 +167,7 @@ class VkAccountResource extends Resource
 
                 Tables\Columns\TextColumn::make('created_at')
                     ->label('Добавлен')
-                    ->dateTime('d.m.Y H:i')
+                    ->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))
                     ->sortable()
                     ->toggleable(isToggledHiddenByDefault: true),
             ])

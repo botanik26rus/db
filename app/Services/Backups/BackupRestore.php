@@ -58,6 +58,7 @@ final class BackupRestore
                         }
                         if ($table === 'registrar_accounts') {
                             $row['credentials'] = $row['credentials'] ?? [];
+                            $row['browser_password'] = $row['browser_password'] ?? null;
                         } elseif ($table === 'email_accounts') {
                             $row['password'] = $row['password'] ?? '';
                         } elseif (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true)) {
@@ -116,7 +117,23 @@ final class BackupRestore
                 }
                 unset($row);
             }
-            $data['version']=BackupSchema::VERSION;
+            $data['version']=8;
+        }
+        if (($data['version'] ?? null) === 8) {
+            foreach (BackupSchema::BROWSER_TABLES as $table) {
+                if (!is_array($data['tables'][$table] ?? null)) throw new RuntimeException('Invalid browser backup');
+                $defaults = ['browser_enabled'=>true, 'browser_url'=>null];
+                if ($table === 'registrar_accounts') {
+                    $defaults['browser_login'] = null;
+                    if ($data['secrets'] ?? false) $defaults['browser_password'] = null;
+                }
+                foreach ($data['tables'][$table] as &$row) {
+                    if (!is_array($row) || array_intersect_key($row, $defaults)) throw new RuntimeException('Invalid legacy browser row');
+                    $row += $defaults;
+                }
+                unset($row);
+            }
+            $data['version'] = BackupSchema::VERSION;
         }
         return $data;
     }
@@ -159,7 +176,7 @@ final class BackupRestore
         foreach ($added as $table) $data['tables'][$table] = [];
         if ($version < 5) foreach (BackupSchema::MONITOR_DEFAULTS as $table=>$defaults) {
             if (! is_array($data['tables'][$table]) || ! array_is_list($data['tables'][$table])) throw new RuntimeException('Invalid legacy table');
-            $oldFields = array_diff_key(array_flip(BackupSchema::columns($table,$data['secrets'])),$defaults,BackupSchema::VK_TASK_DEFAULTS[$table]??[]);
+            $oldFields = array_diff_key(array_flip(BackupSchema::columns($table,$data['secrets'])),$defaults,BackupSchema::VK_TASK_DEFAULTS[$table]??[], array_flip(['browser_enabled','browser_url']));
             foreach ($data['tables'][$table] as &$row) {
                 if (! is_array($row) || array_diff_key($row,$oldFields) || array_diff_key($oldFields,$row)) throw new RuntimeException('Invalid legacy row');
                 $row += $defaults;
@@ -201,6 +218,11 @@ final class BackupRestore
                     if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
                 }
                 if ($table === 'phone_numbers' && (! array_key_exists($row['type'], \App\Models\PhoneNumber::TYPES) || ($row['number'] !== null && ! is_string($row['number'])))) throw new RuntimeException('Invalid SIM record');
+                if (in_array($table, BackupSchema::BROWSER_TABLES,true)) {
+                    if (!in_array($row['browser_enabled'],[true,false,0,1,'0','1'],true) || ($row['browser_url'] !== null && (!is_string($row['browser_url']) || \App\Services\BrowserAccess\Accounts::origin($row['browser_url']) === null))) throw new RuntimeException('Invalid browser settings');
+                    if ($table === 'registrar_accounts' && ($row['browser_login'] !== null && (!is_string($row['browser_login']) || strlen($row['browser_login'])>1020))) throw new RuntimeException('Invalid browser login');
+                    if ($table === 'registrar_accounts' && $data['secrets'] && $row['browser_password'] !== null && (!is_string($row['browser_password']) || strlen($row['browser_password'])>16384)) throw new RuntimeException('Invalid browser password');
+                }
                 if ($table === 'email_accounts' && $data['secrets'] && ! is_string($row['password'])) throw new RuntimeException('Invalid password');
                 if (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true) && $data['secrets'] && $row['password'] !== null && (! is_string($row['password']) || strlen($row['password']) > 16384)) throw new RuntimeException('Invalid password');
                 if ($table === 'vk_applications' && (!in_array($row['mode'],['classic','vkid'],true) || !ctype_digit((string)$row['client_id']))) throw new RuntimeException('Invalid VK application');

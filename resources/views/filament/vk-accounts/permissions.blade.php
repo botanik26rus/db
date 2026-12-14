@@ -3,7 +3,7 @@
     @if($entry->permissions_mask === null)
         <p>Права не подтверждены. {{ $entry->permissions_error ? \App\Services\Vk\VkFriendRequests::reasonLabel($entry->permissions_error) : 'Сначала нажмите «Проверить права».' }}</p>
     @else
-        <p>Маска: {{ $entry->permissions_mask }}. Проверено: {{ $entry->permissions_checked_at?->format('d.m.Y H:i') ?? '—' }}.</p>
+        <p>Маска: {{ $entry->permissions_mask }}. Проверено: {{ $entry->permissions_checked_at?->timezone(config('app.display_timezone'))->format('d.m.Y H:i') ?? '—' }}.</p>
     @endif
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
         @foreach($bits as $bit => $scope)

@@ -41,7 +41,7 @@ class UserResource extends Resource
             TextColumn::make('name')->label('Имя')->searchable()->sortable(),
             TextColumn::make('email')->label('Email')->searchable(),
             IconColumn::make('is_super_admin')->label('Super Admin')->boolean(),
-            TextColumn::make('created_at')->label('Создан')->dateTime('d.m.Y H:i')->sortable(),
+            TextColumn::make('created_at')->label('Создан')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->sortable(),
         ])->recordActions([
             \Filament\Actions\Action::make('viewUser')->label('Просмотреть')->icon('heroicon-o-document-text')
                 ->authorize(fn (User $record): bool => \Illuminate\Support\Facades\Gate::allows('view', $record))

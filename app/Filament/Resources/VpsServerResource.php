@@ -54,7 +54,7 @@ class VpsServerResource extends Resource
             Section::make('Аренда и оплата')->icon('heroicon-o-calendar-days')->description('Следующая оплата: календарный месяц от последней оплаты.')->columns(['md' => 2, 'xl' => 3])->columnSpanFull()->schema([
                 TextInput::make('monthly_cost')->label('Стоимость за месяц')->numeric()->minValue(0)->maxValue(9999999999.99)->step(0.01)->rule('decimal:0,2'),
                 TextInput::make('currency')->label('Валюта')->default('RUB')->required()->length(3)->rule('regex:/\A[A-Z]{3}\z/'),
-                DatePicker::make('last_paid_on')->label('Последняя оплата')->displayFormat('d.m.Y')->native(false)->maxDate(today()),
+                DatePicker::make('last_paid_on')->label('Последняя оплата')->displayFormat('d.m.Y')->native(false)->maxDate(today(config('app.display_timezone'))->toDateString()),
             ]),
             Section::make('Примечания')->icon('heroicon-o-document-text')->columnSpanFull()->schema([
                 Textarea::make('notes')->label('Примечание')->rows(4)->maxLength(16000),

@@ -9,7 +9,8 @@ use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 8;
+    public const VERSION = 9;
+    public const BROWSER_TABLES = ['website_accounts', 'website_databases', 'email_accounts', 'registrar_accounts', 'vps_hosters', 'vps_server_accounts', 'vk_accounts', 'phone_numbers'];
     public const VK_TASK_DEFAULTS = ['vk_accounts'=>['friend_token_policy'=>'auto','stats_auto_enabled'=>true], 'vk_account_tokens'=>['source'=>'oauth','permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'for_friends'=>null]];
     public const MONITOR_DEFAULTS = ['vk_accounts'=>['token_status'=>null,'token_checked_at'=>null,'token_error'=>null,'stats_checked_at'=>null,'stats_attempted_at'=>null,'stats_error'=>null,'vk_last_seen_at'=>null,'vk_online'=>null,'vk_screen_name'=>null,'vk_profile_status'=>null,'vk_photo_url'=>null], 'domains'=>['dns_nameservers'=>null,'dns_public_ips'=>null,'dns_records'=>null,'dns_zone_status'=>null,'dns_checked_at'=>null]];
     public const OAUTH_TABLES = ['vk_applications','vk_account_tokens'];
@@ -22,23 +23,23 @@ final class BackupSchema
     // a new database column must not accidentally disclose a new secret.
     public const MODULES = [
         'domain_registrars' => [DomainRegistrar::class, 'Регистраторы', ['name','website','api_driver'], [], []],
-        'registrar_accounts' => [RegistrarAccount::class, 'Учётные записи регистраторов', ['domain_registrar_id','label'], ['credentials'], ['domain_registrar_id'=>'domain_registrars']],
+        'registrar_accounts' => [RegistrarAccount::class, 'Учётные записи регистраторов', ['domain_registrar_id','label', 'browser_enabled','browser_url','browser_login'], ['credentials','browser_password'], ['domain_registrar_id'=>'domain_registrars']],
         'domains' => [Domain::class, 'Домены', ['name','domain_registrar_id','registrar_account_id','external_service_id','external_state','external_service_type','external_subtype','external_uplink_id','registered_on','expires_on','api_synced_at', ...Domain::DNS_FIELDS], [], ['domain_registrar_id'=>'domain_registrars','registrar_account_id'=>'registrar_accounts']],
-        'email_accounts' => [EmailAccount::class, 'Электронная почта', ['login'], ['password'], []],
+        'email_accounts' => [EmailAccount::class, 'Электронная почта', ['login', 'browser_enabled','browser_url'], ['password'], []],
         'persons' => [Person::class, 'Персоны', ['name','notes'], [], []],
         'mobile_devices' => [MobileDevice::class, 'Телефоны', ['name','notes'], [], []],
         'mobile_device_slots' => [MobileDeviceSlot::class, 'Слоты телефонов', ['mobile_device_id','slot_number','imei'], [], ['mobile_device_id'=>'mobile_devices']],
-        'phone_numbers' => [PhoneNumber::class, 'SIM-карты и номера', ['number','operator','type','description','mobile_device_slot_id','adapter_id','contract_number','contract_signed_on','cabinet_url','person_id'], ['password'], ['mobile_device_slot_id'=>'mobile_device_slots','adapter_id'=>'phone_numbers','person_id'=>'persons']],
-        'vk_accounts' => [VkAccount::class, 'Аккаунты ВКонтакте', ['vkid','username','login','email','desc','time','friends','friendsget','followers','price','mess','check_token','mobile','eros_rew','image','private_image','deleted_at','friend_token_policy','stats_auto_enabled', ...VkAccount::MONITOR_FIELDS], ['pass','token'], []],
+        'phone_numbers' => [PhoneNumber::class, 'SIM-карты и номера', ['number','operator','type','description','mobile_device_slot_id','adapter_id','contract_number','contract_signed_on','cabinet_url','person_id', 'browser_enabled','browser_url'], ['password'], ['mobile_device_slot_id'=>'mobile_device_slots','adapter_id'=>'phone_numbers','person_id'=>'persons']],
+        'vk_accounts' => [VkAccount::class, 'Аккаунты ВКонтакте', ['vkid','username','login','email','desc','time','friends','friendsget','followers','price','mess','check_token','mobile','eros_rew','image','private_image','deleted_at','friend_token_policy','stats_auto_enabled', ...VkAccount::MONITOR_FIELDS, 'browser_enabled','browser_url'], ['pass','token'], []],
         'vk_applications' => [VkApplication::class, 'Приложения ВК', ['name','client_id','mode','scope','api_version','notes'], ['client_secret','service_token'], []],
         'vk_account_tokens' => [VkAccountToken::class, 'Токены приложений ВК', ['vk_account_id','vk_application_id','auth_mode','source','requested_scope','granted_scope','permissions_mask','permissions_checked_at','permissions_error','for_friends','obtained_at','expires_at','refresh_attempted_at','refresh_error','status','checked_at','check_error','auto_refresh','is_primary'], ['access_token','refresh_token','device_id'], ['vk_account_id'=>'vk_accounts','vk_application_id'=>'vk_applications']],
-        'vps_hosters' => [VpsHoster::class, 'Хостеры', ['name','website','email_account_id','login'], ['password'], ['email_account_id'=>'email_accounts']],
+        'vps_hosters' => [VpsHoster::class, 'Хостеры', ['name','website','email_account_id','login', 'browser_enabled','browser_url'], ['password'], ['email_account_id'=>'email_accounts']],
         'vps_servers' => [VpsServer::class, 'VPS-серверы', ['vps_hoster_id','name','country','city','ip_addresses','monthly_cost','currency','last_paid_on','notes'], [], ['vps_hoster_id'=>'vps_hosters']],
-        'vps_server_accounts' => [VpsServerAccount::class, 'Доступы VPS', ['vps_server_id','login'], ['password'], ['vps_server_id'=>'vps_servers']],
+        'vps_server_accounts' => [VpsServerAccount::class, 'Доступы VPS', ['vps_server_id','login', 'browser_enabled','browser_url'], ['password'], ['vps_server_id'=>'vps_servers']],
         'cms_platforms' => [CmsPlatform::class, 'CMS и платформы', ['name','category'], [], []],
         'websites' => [Website::class, 'Сайты', ['domain_id','cms_platform_id','vps_hoster_id','vps_server_id','name','url','admin_url','platform_version','hosting_type','status','file_path','repository_url','started_on','notes'], [], ['domain_id'=>'domains','cms_platform_id'=>'cms_platforms','vps_hoster_id'=>'vps_hosters','vps_server_id'=>'vps_servers']],
-        'website_accounts' => [WebsiteAccount::class, 'Пользователи сайтов', ['website_id','email_account_id','login','role','login_url','notes'], ['password'], ['website_id'=>'websites','email_account_id'=>'email_accounts']],
-        'website_databases' => [WebsiteDatabase::class, 'Базы данных сайтов', ['website_id','name','engine','host','port','login','admin_url','notes'], ['password'], ['website_id'=>'websites']],
+        'website_accounts' => [WebsiteAccount::class, 'Пользователи сайтов', ['website_id','email_account_id','login','role','login_url','notes', 'browser_enabled','browser_url'], ['password'], ['website_id'=>'websites','email_account_id'=>'email_accounts']],
+        'website_databases' => [WebsiteDatabase::class, 'Базы данных сайтов', ['website_id','name','engine','host','port','login','admin_url','notes', 'browser_enabled','browser_url'], ['password'], ['website_id'=>'websites']],
     ];
 
     public static function nullableLink(string $table, string $field): bool

@@ -67,6 +67,9 @@ return [
 
     'timezone' => 'UTC',
 
+    'display_timezone' => 'Europe/Moscow',
+    'schedule_timezone' => 'Europe/Moscow',
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

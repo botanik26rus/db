@@ -13,11 +13,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo('/admin/login');
-        $middleware->trimStrings(except: ['archive_password']);
+        $middleware->trimStrings(except: ['archive_password','browser_password']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['archive_password','access_token','refresh_token','client_secret','service_token','code','device_id']);
+        $exceptions->dontFlash(['archive_password','browser_password','access_token','refresh_token','client_secret','service_token','code','device_id']);
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*'),
+            fn (Request $request) => $request->is('api/*', 'admin/browser-access-api/*'),
         );
     })->create();

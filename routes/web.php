@@ -18,3 +18,17 @@ Route::middleware(['auth','throttle:20,1'])->prefix('oauth/vk')->group(function 
     Route::get('/callback', [\App\Http\Controllers\VkOAuthController::class,'callback'])->name('vk.oauth.callback');
     Route::post('/callback', [\App\Http\Controllers\VkOAuthController::class,'legacy'])->name('vk.oauth.legacy');
 });
+
+// Browser extension uses the current web session, never a stored panel password.
+Route::middleware(['auth', \Illuminate\Session\Middleware\AuthenticateSession::class, 'throttle:120,1'])
+    ->prefix('admin/browser-access-api')->group(function () {
+        Route::get('/session', [\App\Http\Controllers\BrowserAccessController::class,'session']);
+        Route::post('/counts', [\App\Http\Controllers\BrowserAccessController::class,'counts']);
+        Route::post('/matches', [\App\Http\Controllers\BrowserAccessController::class,'matches']);
+        Route::post('/reveal', [\App\Http\Controllers\BrowserAccessController::class,'reveal'])->middleware('throttle:30,1');
+    });
+Route::middleware(['auth', \Illuminate\Session\Middleware\AuthenticateSession::class, 'throttle:60,1'])
+    ->prefix('admin/browser-access-settings')->group(function () {
+        Route::post('/{source}/{id}', [\App\Http\Controllers\BrowserAccessController::class,'update'])->whereNumber('id')->name('browser-access.update');
+        Route::post('/{source}', [\App\Http\Controllers\BrowserAccessController::class,'source'])->name('browser-access.source');
+    });

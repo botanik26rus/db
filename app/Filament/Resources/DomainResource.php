@@ -90,7 +90,7 @@ class DomainResource extends Resource
                     TextEntry::make('external_service_type')->state(fn (?Domain $record) => $record?->external_service_type)->label('Тип услуги'),
                     TextEntry::make('external_subtype')->state(fn (?Domain $record) => $record?->external_subtype)->label('Подтип услуги'),
                     TextEntry::make('external_uplink_id')->state(fn (?Domain $record) => $record?->external_uplink_id)->label('ID родительской услуги'),
-                    TextEntry::make('api_synced_at')->state(fn (?Domain $record) => $record?->api_synced_at)->label('Обновлено из API')->dateTime('d.m.Y H:i'),
+                    TextEntry::make('api_synced_at')->state(fn (?Domain $record) => $record?->api_synced_at)->label('Обновлено из API')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone')),
                 ]),
             Section::make('DNS-серверы и зона')->icon('heroicon-o-globe-alt')->columnSpanFull()->columns(['md'=>2])
                 ->visible(fn (?Domain $record) => $record !== null)->schema([
@@ -103,7 +103,7 @@ class DomainResource extends Resource
                         $matches = fn (string $suffix) => count(array_filter($ns,fn ($name) => str_ends_with($name,$suffix))) === count($ns);
                         return match(true) { $matches('.hosting.reg.ru')=>'REG.RU — хостинг', $matches('.reg.ru')=>'REG.RU — DNS', $matches('.cloudflare.com')=>'Cloudflare', $matches('.beget.com')=>'Beget', $matches('.timeweb.ru')=>'Timeweb', default=>'Другие / смешанные NS' };
                     }),
-                    TextEntry::make('dns_checked_at')->state(fn (?Domain $record) => $record?->dns_checked_at)->label('Проверено')->dateTime('d.m.Y H:i'),
+                    TextEntry::make('dns_checked_at')->state(fn (?Domain $record) => $record?->dns_checked_at)->label('Проверено')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone')),
                     TextEntry::make('dns_records')->label('Записи зоны (тип · имя · значение)')->columnSpanFull()->state(function (?Domain $record): array {
                         $rows = json_decode($record?->dns_records ?? '[]',true);
                         return is_array($rows) ? array_map(fn ($rr) => ($rr['rectype'] ?? '').' · '.($rr['subname'] ?? '').' · '.($rr['content'] ?? '').(isset($rr['prio']) ? ' · '.$rr['prio'] : ''),array_filter($rows,fn ($rr) => is_array($rr) && is_string($rr['rectype'] ?? null) && is_string($rr['subname'] ?? null) && is_string($rr['content'] ?? null) && (!isset($rr['prio']) || is_scalar($rr['prio'])))) : [];
@@ -132,7 +132,7 @@ class DomainResource extends Resource
                 Tables\Columns\TextColumn::make('expires_on')->label('Дата окончания')->date('d.m.Y')->sortable(),
                 Tables\Columns\TextColumn::make('external_state')->label('Состояние API')->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\TextColumn::make('registrarAccount.label')->label('Подключение')->toggleable(isToggledHiddenByDefault: true),
-                Tables\Columns\TextColumn::make('api_synced_at')->label('Синхронизация')->dateTime('d.m.Y H:i')->sortable(),
+                Tables\Columns\TextColumn::make('api_synced_at')->label('Синхронизация')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->sortable(),
             ])
             ->defaultSort('name')
             ->filters([

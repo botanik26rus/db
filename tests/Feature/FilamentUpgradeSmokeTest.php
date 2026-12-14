@@ -31,6 +31,7 @@ class FilamentUpgradeSmokeTest extends TestCase
         $vk = $owner->vkAccounts()->create(['vkid' => '12345', 'token' => 'synthetic-test-token']);
 
         foreach ([
+            \App\Filament\Pages\BrowserAccess::getUrl(panel: 'admin'),
             DomainResource::getUrl('index', panel: 'admin'),
             DomainResource::getUrl('create', panel: 'admin'),
             DomainResource::getUrl('edit', ['record' => $domain], panel: 'admin'),
