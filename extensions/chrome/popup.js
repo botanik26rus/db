@@ -1,4 +1,4 @@
-import {api,siteOrigin,panelOrigin} from './api.js';
+import {api,siteOrigin,panelOrigin,sitePermission} from './api.js';
 import {inspectOrFill} from './form.js';
 const $=id=>document.getElementById(id);
 let tab,origin,busy=false,generation=0;
@@ -28,9 +28,10 @@ async function fill(account,identifier){
     message(mode==='login'?'Логин заполнен. Перейдите к вводу пароля и снова выберите аккаунт.':'Данные заполнены. Проверьте форму и войдите самостоятельно.','success');
   }catch(e){message(e.message||'Ошибка заполнения.');}finally{setBusy(false);}
 }
-function render(a){const card=document.createElement('article');card.className='surface account';card.append(text('div',a.source_label,'eyebrow'),text('strong',a.email),text('div','Логин: '+a.login,'muted'));const row=document.createElement('div');row.className='buttons';if(origin.startsWith('https://')){const btn=text('button','Заполнить e-mail','primary');btn.addEventListener('click',()=>fill(a,'email'));row.append(btn);const b=text('button','Логин без @','secondary');b.addEventListener('click',()=>fill(a,'login'));row.append(b);}else row.append(text('div','Заполнение доступно через HTTPS','muted'));card.append(row);$('accounts').append(card);}
+function render(accounts){const card=document.createElement('article');card.className='surface account';globalThis.__ppPicker(card,accounts,a=>fill(a,'email'),{disabled:!origin.startsWith('https://')});$('accounts').append(card);}
+$('allow').onclick=async()=>{try{if(!origin)return;if(!await chrome.permissions.request({origins:[sitePermission(origin)]})){message('Доступ не разрешён.');return;}$('allow').hidden=true;chrome.runtime.sendMessage({type:'refresh'}).catch(()=>{});message('Окно разрешено. Откройте форму входа.','success');}catch(e){message(e.message);}};
 async function load(){
-  if(busy)return;const id=++generation;setBusy(true);message('');$('accounts').replaceChildren();$('login').hidden=true;$('count').textContent='';$('status').textContent='Проверка сессии…';
+  if(busy)return;const id=++generation;setBusy(true);message('');$('accounts').replaceChildren();$('login').hidden=true;$('allow').hidden=true;$('count').textContent='';$('status').textContent='Проверка сессии…';
   try {
     [tab]=await chrome.tabs.query({active:true,currentWindow:true});origin=siteOrigin(tab?.url);$('site').textContent=origin||'Недоступный адрес';
     const session=await api('session');if(id!==generation)return;$('status').textContent='Подключено · '+session.user;
@@ -38,7 +39,7 @@ async function load(){
     const list=await api('matches',{origin});if(id!==generation)return;
     $('count').textContent='Найдено: '+list.accounts.length;
     if(!list.accounts.length)message('Нет подходящих ящиков. Проверьте адрес веб-почты у почтового домена.','info');
-    for(const a of list.accounts)render(a);
+    if(list.accounts.length){render(list.accounts);$('allow').hidden=await chrome.permissions.contains({origins:[sitePermission(origin)]});if(!origin.startsWith('https://'))message('Заполнение доступно только через HTTPS.','info');}
     await chrome.action.setBadgeText({tabId:tab.id,text:list.accounts.length?String(Math.min(99,list.accounts.length))+(list.accounts.length>99?'+':''):''});
   } catch(e){$('status').textContent='Не подключено';message(e.message||'Ошибка подключения.');$('login').hidden=false;}
   finally{setBusy(false);}

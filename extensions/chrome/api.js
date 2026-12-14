@@ -6,6 +6,7 @@ export function httpsOrigin(value) {
   catch { return null; }
 }
 export function permissionFor(origin) { return `https://${new URL(origin).hostname}/*`; }
+export function sitePermission(origin) { const u=new URL(origin); if(!['http:','https:'].includes(u.protocol)) throw new Error('Некорректный адрес.'); return `${u.protocol}//${u.hostname}/*`; }
 export async function panelOrigin() {
   const {panel} = await chrome.storage.local.get('panel');
   if (!panel || httpsOrigin(panel) !== panel) throw new Error('Укажите HTTPS-адрес панели в настройках.');
