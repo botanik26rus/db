@@ -12,7 +12,7 @@ class VkApplication extends Model
     protected $hidden = ['client_secret','service_token'];
     protected $casts = ['client_secret'=>'encrypted','service_token'=>'encrypted'];
     public const MODES = ['classic'=>'Классический OAuth','vkid'=>'VK ID / PKCE'];
-    public const CLASSIC_SCOPES = ['notify','friends','photos','audio','video','stories','pages','status','notes','wall','wallmenu','ads','offline','docs','groups','notifications','stats','email','market','messages','offers','questions','+256'];
+    public const CLASSIC_SCOPES = ['notify','friends','photos','audio','video','stories','pages','status','notes','wall','wallmenu','ads','offline','docs','groups','notifications','stats','email','market','offers','questions','+256'];
     public const VKID_SCOPES = ['vkid.personal_info','email','phone'];
     // Extra VK API scopes are request candidates, not a guarantee of VK ID access.
     public static function scopeOptionsFor(?string $mode): array
