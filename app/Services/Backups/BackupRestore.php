@@ -56,6 +56,13 @@ final class BackupRestore
                         } else {
                             $row['user_id'] = $user->id;
                         }
+                        if ($table === 'email_domains') {
+                            $existing=\App\Models\EmailDomain::query()->ownedBy($user)->where('name',$row['name'])->first();
+                            if ($existing) {
+                                if ($existing->webmail_host!==$row['webmail_host']) throw new RuntimeException('Mail domain settings conflict');
+                                $map[$table][$old]=$existing->id; continue;
+                            }
+                        }
                         if ($table === 'registrar_accounts') {
                             $row['credentials'] = $row['credentials'] ?? [];
                             $row['browser_password'] = $row['browser_password'] ?? null;
@@ -133,7 +140,23 @@ final class BackupRestore
                 }
                 unset($row);
             }
-            $data['version'] = BackupSchema::VERSION;
+            $data['version'] = 9;
+        }
+        if (($data['version'] ?? null) === 9) {
+            if (!is_array($data['tables']['email_accounts'] ?? null) || array_key_exists('email_domains',$data['tables'])) throw new RuntimeException('Invalid legacy mail backup');
+            $data['tables']['email_domains']=[];
+            $domains=[];
+            foreach($data['tables']['email_accounts'] as &$row) {
+                if (!is_array($row) || !is_string($row['login']??null) || array_key_exists('email_domain_id',$row)) throw new RuntimeException('Invalid legacy mail row');
+                $name=\App\Models\EmailDomain::fromAddress($row['login']);
+                if ($name!==null && !isset($domains[$name])) {
+                    $id=count($domains)+1; $domains[$name]=$id;
+                    $data['tables']['email_domains'][]=['id'=>$id,'name'=>$name,'webmail_host'=>null,'created_at'=>$row['created_at']??null,'updated_at'=>$row['updated_at']??null];
+                }
+                $row['email_domain_id']=$domains[$name]??null;
+            }
+            unset($row);
+            $data['version']=BackupSchema::VERSION;
         }
         return $data;
     }
@@ -213,7 +236,7 @@ final class BackupRestore
                 }
                 if ($table === 'domain_registrars' && $row['api_driver'] !== null && ! array_key_exists($row['api_driver'], RegistrarDrivers::options())) throw new RuntimeException('Unsupported driver');
                 foreach (match ($table) {
-                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
+                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
                 } as $field) {
                     if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
                 }
@@ -223,6 +246,7 @@ final class BackupRestore
                     if ($table === 'registrar_accounts' && ($row['browser_login'] !== null && (!is_string($row['browser_login']) || strlen($row['browser_login'])>1020))) throw new RuntimeException('Invalid browser login');
                     if ($table === 'registrar_accounts' && $data['secrets'] && $row['browser_password'] !== null && (!is_string($row['browser_password']) || strlen($row['browser_password'])>16384)) throw new RuntimeException('Invalid browser password');
                 }
+                if ($table === 'email_domains' && (\App\Models\EmailDomain::normalizeHost($row['name']) !== $row['name'] || ($row['webmail_host'] !== null && (!is_string($row['webmail_host']) || \App\Models\EmailDomain::normalizeHost($row['webmail_host'],true) !== $row['webmail_host'])))) throw new RuntimeException('Invalid email domain');
                 if ($table === 'email_accounts' && $data['secrets'] && ! is_string($row['password'])) throw new RuntimeException('Invalid password');
                 if (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true) && $data['secrets'] && $row['password'] !== null && (! is_string($row['password']) || strlen($row['password']) > 16384)) throw new RuntimeException('Invalid password');
                 if ($table === 'vk_applications' && (!in_array($row['mode'],['classic','vkid'],true) || !ctype_digit((string)$row['client_id']))) throw new RuntimeException('Invalid VK application');

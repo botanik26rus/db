@@ -1,13 +1,13 @@
 {
   "manifest_version": 3,
-  "name": "Personal Panel — Менеджер паролей",
-  "version": "1.0.0",
-  "description": "Выбор сохранённых учётных записей и заполнение форм входа из собственной панели.",
+  "name": "Personal Panel — Почтовые ящики",
+  "version": "1.1.0",
+  "description": "Подбор почтовых ящиков по хосту веб-почты и заполнение форм входа.",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "tabs", "activeTab", "scripting"],
   "optional_host_permissions": ["https://*/*"],
   "background": {"service_worker": "background.js", "type": "module"},
-  "action": {"default_popup": "popup.html", "default_title": "Менеджер паролей", "default_icon": {"16":"icons/16.png","32":"icons/32.png","48":"icons/48.png","128":"icons/128.png"}},
+  "action": {"default_popup": "popup.html", "default_title": "Почтовые ящики", "default_icon": {"16":"icons/16.png","32":"icons/32.png","48":"icons/48.png","128":"icons/128.png"}},
   "icons": {"16":"icons/16.png","32":"icons/32.png","48":"icons/48.png","128":"icons/128.png"},
   "options_page": "options.html"
 }

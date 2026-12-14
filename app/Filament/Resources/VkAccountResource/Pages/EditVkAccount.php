@@ -40,6 +40,21 @@ class EditVkAccount extends EditRecord
                     $this->record->refresh();
                     \Filament\Notifications\Notification::make()->title($this->record->stats_error ? 'Статистика обновлена не полностью' : 'Статистика обновлена')->send();
                 }),
+            Actions\Action::make('deleteLegacyToken')->label('Удалить старый токен из базы')->icon('heroicon-o-trash')->color('danger')->requiresConfirmation()
+                ->modalDescription('Удаляется только старый токен из локальной базы. ВКонтакте не вызывается.')
+                ->visible(fn()=>!$this->record->trashed() && filled($this->record->token))
+                ->authorize(fn()=>\Illuminate\Support\Facades\Gate::allows('update',$this->record))
+                ->action(function(): void {
+                    \Illuminate\Support\Facades\DB::transaction(function(){
+                        $account=\App\Models\VkAccount::query()->ownedBy(auth()->id())->lockForUpdate()->findOrFail($this->record->id);
+                        \Illuminate\Support\Facades\Gate::authorize('update',$account);
+                        $account->forceFill(['token'=>'','token_status'=>null,'token_checked_at'=>null,'check_token'=>false,'token_error'=>null,'stats_attempted_at'=>null])->save();
+                        \Illuminate\Support\Facades\Cache::forget(\App\Services\Vk\VkFriendRequests::key($account->user_id,$account->id).':result');
+                        \Illuminate\Support\Facades\Cache::forget(\App\Services\Vk\VkFriendRequests::key($account->user_id,$account->id).':used_token');
+                    });
+                    $this->record->refresh();
+                    \Filament\Notifications\Notification::make()->title('Старый токен удалён из базы')->success()->send();
+                }),
             Actions\DeleteAction::make(),
             Actions\RestoreAction::make(),
             Actions\ForceDeleteAction::make(),

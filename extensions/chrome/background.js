@@ -1,4 +1,4 @@
-import {api,httpsOrigin} from './api.js';
+import {api,siteOrigin} from './api.js';
 let cache=null, pending=null, epoch=0;
 async function counts() {
   if(cache && Date.now()-cache.time<20000) return cache.data;
@@ -9,11 +9,11 @@ async function counts() {
 }
 async function refresh(tabId) {
   try {
-    const t=await chrome.tabs.get(tabId), origin=httpsOrigin(t.url);
+    const t=await chrome.tabs.get(tabId), origin=siteOrigin(t.url);
     await chrome.action.setBadgeText({tabId,text:''});
     if (!origin || t.incognito) return;
     const n=(await counts())[origin]||0;
-    if (httpsOrigin((await chrome.tabs.get(tabId)).url)!==origin) return;
+    if (siteOrigin((await chrome.tabs.get(tabId)).url)!==origin) return;
     await chrome.action.setBadgeBackgroundColor({tabId,color:'#4847a7'});
     await chrome.action.setBadgeText({tabId,text:n?String(Math.min(n,99))+(n>99?'+':''):''});
   } catch {try{await chrome.action.setBadgeText({tabId,text:''});}catch{}}

@@ -3,7 +3,9 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\EmailAccountResource\Pages;
-use App\Models\EmailAccount;
+use App\Models\{EmailAccount, EmailDomain};
+use Filament\Forms\Components\Select;
+use Illuminate\Validation\ValidationException;
 use BackedEnum;
 use Filament\Actions;
 use Filament\Forms\Components\TextInput;
@@ -38,8 +40,20 @@ class EmailAccountResource extends Resource
             \Filament\Schemas\Components\Section::make('Доступ к почте')
                 ->description('Укажите адрес и пароль почтового ящика.')
                 ->icon('heroicon-o-envelope')->columnSpanFull()->columns(['md' => 2])->schema([
-                    TextInput::make('login')->label('E-mail (логин)')->email()->required()->maxLength(254)
-                        ->rule(fn (?EmailAccount $record) => Rule::unique('email_accounts', 'login')->where('user_id', auth()->id())->ignore($record?->id)),
+                    Select::make('email_domain_id')->label('Почтовый домен')->required()->searchable()->preload()
+                        ->options(fn()=>EmailDomain::query()->ownedBy(auth()->id())->orderBy('name')->pluck('name','id'))
+                        ->rule(fn()=>Rule::exists('email_domains','id')->where('user_id',auth()->id()))
+                        ->createOptionForm([
+                            TextInput::make('name')->label('Почтовый домен')->required()->maxLength(253)
+                                ->rule(fn()=>Rule::unique('email_domains','name')->where('user_id',auth()->id()))
+                                ->dehydrateStateUsing(fn($state)=>strtolower(trim($state))),
+                            TextInput::make('webmail_host')->label('Адрес веб-почты')->maxLength(259)->placeholder('mail.example.com'),
+                        ])
+                        ->createOptionUsing(function(array $data): int {
+                            Gate::authorize('create',EmailDomain::class);
+                            $domain=new EmailDomain($data); $domain->user_id=auth()->id(); $domain->save(); return $domain->id;
+                        }),
+                    TextInput::make('login')->label('Логин (до @)')->required()->maxLength(254)->helperText('Полный адрес составляется из логина и выбранного домена.'),
                     TextInput::make('password')->label('Пароль')->password()->revealable()->maxLength(4096)
                         ->autocomplete('new-password')
                         ->required(fn (string $operation): bool => $operation === 'create')
@@ -49,10 +63,28 @@ class EmailAccountResource extends Resource
         ]);
     }
 
+    public static function composeAddress(array $data, ?EmailAccount $record = null): array
+    {
+        $domain = EmailDomain::query()->ownedBy(auth()->id())->find($data['email_domain_id'] ?? null);
+        if (!$domain) throw ValidationException::withMessages(['data.email_domain_id'=>'Выберите собственный почтовый домен.']);
+        $local = trim((string)($data['login'] ?? ''));
+        $address = $local.'@'.$domain->name;
+        if (str_contains($local,'@') || strlen($address)>254 || !filter_var($address,FILTER_VALIDATE_EMAIL)) {
+            throw ValidationException::withMessages(['data.login'=>'Введите корректный логин до знака @.']);
+        }
+        $query = EmailAccount::query()->ownedBy(auth()->id())->where('login',$address);
+        if ($record) $query->where('id','!=',$record->id);
+        if ($query->exists()) throw ValidationException::withMessages(['data.login'=>'Такой почтовый ящик уже существует.']);
+        $data['login']=$address;
+        return $data;
+    }
+
     public static function table(Table $table): Table
     {
         return \App\Filament\Support\PanelTable::apply($table)->columns([
-            TextColumn::make('login')->label('E-mail (логин)')->searchable()->sortable(),
+            TextColumn::make('login')->label('E-mail')->searchable()->sortable(),
+            TextColumn::make('emailDomain.name')->label('Почтовый домен')->placeholder('Не выбран')->sortable(),
+            TextColumn::make('emailDomain.webmail_host')->label('Веб-почта')->placeholder('Не настроена'),
         ])->defaultSort('login')->recordActions([
             self::revealPasswordAction(),
             Actions\EditAction::make()->label('Изменить'),

@@ -17,6 +17,9 @@ abstract class TestCase extends BaseTestCase
             }
             unset($row);
         }
+        unset($data['tables']['email_domains']);
+        foreach ($data['tables']['email_accounts'] as &$row) unset($row['email_domain_id']);
+        unset($row);
         return $data;
     }
 }

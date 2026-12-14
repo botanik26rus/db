@@ -13,6 +13,7 @@ class EditEmailAccount extends EditRecord
     protected function mutateFormDataBeforeFill(array $data): array
     {
         unset($data['password']);
+        $data['login'] = explode('@', (string)$data['login'], 2)[0];
 
         return $data;
     }
@@ -23,7 +24,7 @@ class EditEmailAccount extends EditRecord
             unset($data['password']);
         }
 
-        return $data;
+        return EmailAccountResource::composeAddress($data, $this->getRecord());
     }
 
     protected function afterSave(): void

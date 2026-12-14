@@ -32,6 +32,7 @@ class AppServiceProvider extends ServiceProvider
             \Illuminate\Support\Facades\RateLimiter::for($name, fn () => \Illuminate\Cache\RateLimiting\Limit::perMinute(max(1,min(120,(int)config('vk_monitor.'.$key))))->by('vk-global'));
         }
         Gate::policy(\App\Models\RegistrarAccount::class, \App\Policies\RegistrarAccountPolicy::class);
+        Gate::policy(\App\Models\EmailDomain::class, \App\Policies\EmailDomainPolicy::class);
         Gate::policy(\App\Models\EmailAccount::class, \App\Policies\EmailAccountPolicy::class);
         Gate::policy(\App\Models\PhoneNumber::class, \App\Policies\PhoneNumberPolicy::class);
         Gate::policy(\App\Models\VpsHoster::class, \App\Policies\VpsHosterPolicy::class);

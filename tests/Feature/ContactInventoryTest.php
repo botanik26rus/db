@@ -36,8 +36,9 @@ class ContactInventoryTest extends TestCase
         $owner = User::factory()->create();
         $this->actingAs($owner);
         $secret = 'synthetic-only-secret-2967';
+        $domain = new \App\Models\EmailDomain(['name'=>'example.test','webmail_host'=>'mail.example.test']); $domain->user_id=$owner->id; $domain->save();
         Livewire::test(CreateEmailAccount::class)->fillForm([
-            'login' => 'own@example.test', 'password' => $secret,
+            'login' => 'own', 'email_domain_id'=>$domain->id, 'password' => $secret,
         ])->call('create')->assertHasNoFormErrors();
         $account = $owner->emailAccounts()->sole();
         $raw = DB::table('email_accounts')->where('id', $account->id)->value('password');
@@ -61,7 +62,7 @@ class ContactInventoryTest extends TestCase
             ->mountAction('revealPassword')->assertMountedActionModalSee($secret);
 
         Livewire::test(EditEmailAccount::class, ['record' => $account->getRouteKey()])
-            ->fillForm(['login' => 'renamed@example.test', 'password' => ''])
+            ->fillForm(['login' => 'renamed', 'password' => ''])
             ->call('save')->assertHasNoFormErrors();
         $this->assertSame($secret, $account->fresh()->password);
         $this->assertSame($raw, $account->fresh()->getRawOriginal('password'));
@@ -71,7 +72,7 @@ class ContactInventoryTest extends TestCase
         $this->assertSame('new-synthetic-secret-5912', $account->fresh()->password);
         $this->assertNotSame($raw, $account->fresh()->getRawOriginal('password'));
         Livewire::test(CreateEmailAccount::class)->fillForm([
-            'login' => 'renamed@example.test', 'password' => 'synthetic-duplicate',
+            'login' => 'renamed', 'email_domain_id'=>$domain->id, 'password' => 'synthetic-duplicate',
         ])->call('create')->assertHasFormErrors(['login']);
     }
 

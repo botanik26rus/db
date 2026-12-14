@@ -2,14 +2,14 @@
 
 namespace App\Services\Backups;
 
-use App\Models\{Domain, DomainRegistrar, EmailAccount, PhoneNumber, Person, MobileDevice, MobileDeviceSlot, RegistrarAccount, User, VkAccount, VpsHoster, VpsServer, VpsServerAccount, CmsPlatform, Website, WebsiteAccount, WebsiteDatabase, VkApplication, VkAccountToken};
+use App\Models\{Domain, DomainRegistrar, EmailAccount, EmailDomain, PhoneNumber, Person, MobileDevice, MobileDeviceSlot, RegistrarAccount, User, VkAccount, VpsHoster, VpsServer, VpsServerAccount, CmsPlatform, Website, WebsiteAccount, WebsiteDatabase, VkApplication, VkAccountToken};
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 9;
+    public const VERSION = 10;
     public const BROWSER_TABLES = ['website_accounts', 'website_databases', 'email_accounts', 'registrar_accounts', 'vps_hosters', 'vps_server_accounts', 'vk_accounts', 'phone_numbers'];
     public const VK_TASK_DEFAULTS = ['vk_accounts'=>['friend_token_policy'=>'auto','stats_auto_enabled'=>true], 'vk_account_tokens'=>['source'=>'oauth','permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'for_friends'=>null]];
     public const MONITOR_DEFAULTS = ['vk_accounts'=>['token_status'=>null,'token_checked_at'=>null,'token_error'=>null,'stats_checked_at'=>null,'stats_attempted_at'=>null,'stats_error'=>null,'vk_last_seen_at'=>null,'vk_online'=>null,'vk_screen_name'=>null,'vk_profile_status'=>null,'vk_photo_url'=>null], 'domains'=>['dns_nameservers'=>null,'dns_public_ips'=>null,'dns_records'=>null,'dns_zone_status'=>null,'dns_checked_at'=>null]];
@@ -25,7 +25,8 @@ final class BackupSchema
         'domain_registrars' => [DomainRegistrar::class, 'Регистраторы', ['name','website','api_driver'], [], []],
         'registrar_accounts' => [RegistrarAccount::class, 'Учётные записи регистраторов', ['domain_registrar_id','label', 'browser_enabled','browser_url','browser_login'], ['credentials','browser_password'], ['domain_registrar_id'=>'domain_registrars']],
         'domains' => [Domain::class, 'Домены', ['name','domain_registrar_id','registrar_account_id','external_service_id','external_state','external_service_type','external_subtype','external_uplink_id','registered_on','expires_on','api_synced_at', ...Domain::DNS_FIELDS], [], ['domain_registrar_id'=>'domain_registrars','registrar_account_id'=>'registrar_accounts']],
-        'email_accounts' => [EmailAccount::class, 'Электронная почта', ['login', 'browser_enabled','browser_url'], ['password'], []],
+        'email_domains' => [EmailDomain::class, 'Почтовые домены', ['name','webmail_host'], [], []],
+        'email_accounts' => [EmailAccount::class, 'Электронная почта', ['login', 'browser_enabled','browser_url','email_domain_id'], ['password'], ['email_domain_id'=>'email_domains']],
         'persons' => [Person::class, 'Персоны', ['name','notes'], [], []],
         'mobile_devices' => [MobileDevice::class, 'Телефоны', ['name','notes'], [], []],
         'mobile_device_slots' => [MobileDeviceSlot::class, 'Слоты телефонов', ['mobile_device_id','slot_number','imei'], [], ['mobile_device_id'=>'mobile_devices']],
@@ -44,7 +45,8 @@ final class BackupSchema
 
     public static function nullableLink(string $table, string $field): bool
     {
-        return ($table === 'websites' && in_array($field, ['domain_id','cms_platform_id','vps_hoster_id','vps_server_id'], true))
+        return ($table === 'email_accounts' && $field === 'email_domain_id')
+            || ($table === 'websites' && in_array($field, ['domain_id','cms_platform_id','vps_hoster_id','vps_server_id'], true))
             || ($table === 'website_accounts' && $field === 'email_account_id')
             || ($table === 'domains' && $field === 'registrar_account_id')
             || ($table === 'vps_hosters' && $field === 'email_account_id')

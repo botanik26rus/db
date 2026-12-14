@@ -1,3 +1,6 @@
+export function siteOrigin(value) {
+  try { const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.origin:null; } catch{return null;}
+}
 export function httpsOrigin(value) {
   try { const u = new URL(value); return u.protocol === 'https:' && !u.username && !u.password ? u.origin : null; }
   catch { return null; }
@@ -32,7 +35,7 @@ async function viaPanelTab(base, operation, body) {
       if (!s.ok) return {error:'Войдите в панель.',status:s.status};
       const session=await s.json();
       if (op==='session') return {data:{user:session.user,version:session.version}};
-      if (session.version!==1) return {error:'Несовместимая версия API.'};
+      if (session.version!==2) return {error:'Несовместимая версия API.'};
       const r=await fetch(origin+'/admin/browser-access-api/'+op,{method:'POST',headers:{...headers,'Content-Type':'application/json','X-CSRF-TOKEN':session.csrf},body:JSON.stringify(payload),credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
       if (!r.ok) return {error:`Ошибка панели (${r.status}).`,status:r.status};
       return {data:await r.json()};
@@ -47,7 +50,7 @@ export async function api(op, body={}) {
   let session;
   try {session=await request(base,'session');}
   catch(e) {if (e.status && e.status!==401 && e.status!==419) throw e; return viaPanelTab(base,op,body);}
-  if(session.version!==1) throw new Error('Несовместимая версия API панели.');
+  if(session.version!==2) throw new Error('Несовместимая версия API панели.');
   if(op==='session') return {user:session.user,version:session.version};
   try { return await request(base,op,body,session.csrf); }
   catch(e) {if (e.status===401 || e.status===419 || !e.status && e.name==='TypeError') return viaPanelTab(base,op,body); throw e;}

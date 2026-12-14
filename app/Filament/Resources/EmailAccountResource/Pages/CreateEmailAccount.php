@@ -18,6 +18,6 @@ class CreateEmailAccount extends CreateInventoryRecord
 
     protected function handleRecordCreation(array $data): Model
     {
-        return auth()->user()->emailAccounts()->create($data);
+        return auth()->user()->emailAccounts()->create(EmailAccountResource::composeAddress($data));
     }
 }

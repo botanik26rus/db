@@ -86,10 +86,23 @@ class TokensRelationManager extends RelationManager
             }),
             Action::make('autoRefresh')->label(fn(VkAccountToken $record)=>$record->auto_refresh?'Выключить автообновление':'Включить автообновление')->visible(fn(VkAccountToken $record)=>$record->auth_mode==='vkid')->action(function(VkAccountToken $record){$entry=$this->entry($record);$entry->update(['auto_refresh'=>!$entry->auto_refresh]);}),
             Action::make('reveal')->label('Показать токен')->icon('heroicon-o-eye')->modalSubmitAction(false)->modalCancelActionLabel('Закрыть')->modalContent(fn(VkAccountToken $record)=>view('filament.email-accounts.reveal-password',['password'=>$this->entry($record)->access_token??'Токен не задан'])),
-            Action::make('remove')->label('Удалить')->color('danger')->requiresConfirmation()->action(function(VkAccountToken $record){
-                DB::transaction(function()use($record){$account=VkAccount::query()->ownedBy(auth()->id())->lockForUpdate()->findOrFail($this->account()->id);$entry=$this->entry($record);Gate::authorize('delete',$entry);if($entry->is_primary)$account->forceFill(['token_status'=>null,'token_checked_at'=>null,'check_token'=>false,'token_error'=>null,'stats_attempted_at'=>null])->save();$entry->delete();});
-                $this->redirect(\App\Filament\Resources\VkAccountResource::getUrl('edit',['record'=>$this->getOwnerRecord()]));
-            }),
+            Action::make('remove')->label('Удалить из базы')->icon('heroicon-o-trash')->color('danger')->requiresConfirmation()
+                ->modalHeading('Удалить токен из базы данных?')
+                ->modalDescription('Токен и данные его обновления будут удалены локально. Отзыв на стороне ВКонтакте не выполняется и не требуется; токен может оставаться действительным в ВК.')
+                ->action(function(VkAccountToken $record){
+                    DB::transaction(function()use($record){
+                        $account=VkAccount::query()->ownedBy(auth()->id())->lockForUpdate()->findOrFail($this->account()->id);
+                        $entry=$account->oauthTokens()->ownedBy(auth()->id())->whereHas('application',fn($q)=>$q->ownedBy(auth()->id()))->lockForUpdate()->findOrFail($record->id);
+                        Gate::authorize('delete',$entry);
+                        if($entry->is_primary)$account->forceFill(['token_status'=>null,'token_checked_at'=>null,'check_token'=>false,'token_error'=>null,'stats_attempted_at'=>null])->save();
+                        if($entry->for_friends && $account->friend_token_policy==='selected') $account->forceFill(['friend_token_policy'=>'off'])->save();
+                        $entry->delete();
+                        \Illuminate\Support\Facades\Cache::forget(VkFriendRequests::key($account->user_id,$account->id).':result');
+                        \Illuminate\Support\Facades\Cache::forget(VkFriendRequests::key($account->user_id,$account->id).':used_token');
+                    });
+                    Notification::make()->title('Токен удалён из базы')->success()->send();
+                    $this->redirect(\App\Filament\Resources\VkAccountResource::getUrl('edit',['record'=>$this->getOwnerRecord()]));
+                }),
         ]);
     }
     private function addManual(#[\SensitiveParameter] array $data,bool $legacy): void

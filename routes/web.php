@@ -27,8 +27,3 @@ Route::middleware(['auth', \Illuminate\Session\Middleware\AuthenticateSession::c
         Route::post('/matches', [\App\Http\Controllers\BrowserAccessController::class,'matches']);
         Route::post('/reveal', [\App\Http\Controllers\BrowserAccessController::class,'reveal'])->middleware('throttle:30,1');
     });
-Route::middleware(['auth', \Illuminate\Session\Middleware\AuthenticateSession::class, 'throttle:60,1'])
-    ->prefix('admin/browser-access-settings')->group(function () {
-        Route::post('/{source}/{id}', [\App\Http\Controllers\BrowserAccessController::class,'update'])->whereNumber('id')->name('browser-access.update');
-        Route::post('/{source}', [\App\Http\Controllers\BrowserAccessController::class,'source'])->name('browser-access.source');
-    });

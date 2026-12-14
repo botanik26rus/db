@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Filament\Resources;
+
+use App\Models\EmailDomain;
+use App\Filament\Resources\EmailDomainResource\Pages;
+use Filament\Actions;
+use Filament\Forms\Components\TextInput;
+use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Validation\Rule;
+
+class EmailDomainResource extends Resource
+{
+    protected static ?string $model = EmailDomain::class;
+    protected static bool $shouldRegisterNavigation = false;
+    protected static ?string $modelLabel = 'почтовый домен';
+    protected static ?string $pluralModelLabel = 'Почтовые домены';
+    protected static ?string $recordTitleAttribute = 'name';
+
+    public static function getEloquentQuery(): Builder { return parent::getEloquentQuery()->ownedBy(auth()->id()); }
+    public static function fields(): array
+    {
+        return [
+            TextInput::make('name')->label('Почтовый домен')->placeholder('example.com')->required()->maxLength(253)
+                ->disabled(fn (?EmailDomain $record) => $record && $record->accounts()->exists())
+                ->rule(fn (?EmailDomain $record) => Rule::unique('email_domains','name')->where('user_id',auth()->id())->ignore($record?->id))
+                ->dehydrateStateUsing(fn ($state) => strtolower(trim($state))),
+            TextInput::make('webmail_host')->label('Адрес веб-почты')->placeholder('mail.example.com')->maxLength(259)
+                ->helperText('Без http:// и https://, без пути. При необходимости укажите порт. Пустое поле отключает совпадения в расширении.'),
+        ];
+    }
+    public static function form(Schema $schema): Schema { return $schema->components(self::fields()); }
+    public static function table(Table $table): Table
+    {
+        return \App\Filament\Support\PanelTable::apply($table)->columns([
+            TextColumn::make('name')->label('Почтовый домен')->searchable()->sortable(),
+            TextColumn::make('webmail_host')->label('Веб-почта')->placeholder('Не настроена')->searchable(),
+            TextColumn::make('accounts_count')->label('Ящиков')->counts(['accounts'=>fn($q)=>$q->ownedBy(auth()->id())]),
+        ])->defaultSort('name')->recordActions([
+            Actions\EditAction::make(),
+            Actions\DeleteAction::make()->visible(fn(EmailDomain $record)=>!$record->accounts()->exists()),
+        ]);
+    }
+    public static function getPages(): array { return ['index'=>Pages\ManageEmailDomains::route('/')]; }
+}
