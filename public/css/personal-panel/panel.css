@@ -302,3 +302,14 @@
     .fi-btn, .fi-sidebar-item-btn, .fi-tabs-item { min-height: 2.75rem; }
     .fi-ta-actions .fi-icon-btn { min-width: 2.75rem; min-height: 2.75rem; }
 }
+
+/* Current Chrome release is pinned to the bottom of the Filament sidebar. */
+.personal-chrome-download { display: flex; padding-inline: .5rem; gap: .5rem; margin-top: .5rem; text-decoration: none; }
+.personal-chrome-download > .fi-icon { flex: 0 0 1.25rem; width: 1.25rem; height: 1.25rem; }
+.personal-chrome-download-label { flex: 1; min-width: 0; font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
+.personal-chrome-download-label small { display: block; font-size: .75rem; opacity: .8; }
+.fi-sidebar:not(.fi-sidebar-open) .personal-chrome-download-label { display: none; }
+.fi-sidebar:not(.fi-sidebar-open) .personal-chrome-download { padding-inline: 0; justify-content: center; }
+.personal-chrome-download { color: var(--personal-text); }
+.personal-chrome-download:hover { color: var(--personal-accent); }
+.personal-chrome-download-label small { color: var(--personal-muted); }

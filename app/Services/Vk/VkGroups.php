@@ -3,7 +3,7 @@
 namespace App\Services\Vk;
 
 use App\Models\{User, VkAccount, VkAccountGroup, VkAccountToken};
-use Illuminate\Support\Facades\{Cache, DB, Gate};
+use Illuminate\Support\Facades\{Cache, DB, Gate, Log};
 
 /** Read-only VK synchronization; never sends a group-management request. */
 final class VkGroups
@@ -13,6 +13,8 @@ final class VkGroups
     // Shared cap across the main list and optional role queries (lock: 300 s).
     private const MAX_TOTAL_PAGES = 24;
     private const MAX_GROUPS = 10000;
+    private const DETAIL_BATCH = 500;
+    private const DETAIL_FIELDS = 'members_count,activity,verified';
 
     public function __construct(private VkApi $api) {}
 
@@ -92,43 +94,122 @@ final class VkGroups
     private function fetch(#[\SensitiveParameter] string $token, string $version): array
     {
         $requests = 0;
-        $rows = $this->pages($token, $version, [
-            'extended'=>1, 'fields'=>'members_count,activity,verified,is_admin,admin_level,is_member,is_advertiser',
-        ], static function (mixed $item): array {
-            if (!is_array($item)) throw new VkApiException('unexpected_groups');
-            $row = self::normalize($item);
-            return [$row['vk_group_id'], $row];
-        }, $requests);
+        try {
+            $rows = $this->pages($token, $version, [
+                'extended'=>1, 'fields'=>self::DETAIL_FIELDS.',is_admin,admin_level,is_member,is_advertiser',
+            ], static function (mixed $item): array {
+                if (!is_array($item)) throw new VkApiException('unexpected_groups');
+                $row = self::normalize($item);
+                return [$row['vk_group_id'], $row];
+            }, $requests);
+        } catch (VkApiException $error) {
+            // Recover from inconsistent expanded pages, never from access/rate-limit errors.
+            if (!in_array($error->reason, ['groups_changed','unexpected_groups'], true)) throw $error;
+            Log::notice('VK groups: recovering via community IDs', ['reason'=>$error->reason]);
+            $rows = $this->fetchByIds($token, $version, $requests);
+        }
         return array_values($this->resolveRoles($rows, $token, $version, $requests));
     }
 
+    /** Recover membership independently of the expanded list. Only verified IDs become rows. */
+    private function fetchByIds(#[\SensitiveParameter] string $token, string $version, int &$requests): array
+    {
+        $normalize = static function (mixed $item): array {
+            $id = self::number($item);
+            if (!$id) throw new VkApiException('unexpected_groups');
+            return [$id, true];
+        };
+        $duplicates = false;
+        $ids = $this->pages($token, $version, ['extended'=>0], $normalize, $requests, self::PAGE_SIZE, true, $duplicates);
+        // VK may repeat the same community in its results. Do not lose or invent
+        // memberships: confirm the same unique ID set with different page boundaries.
+        if ($duplicates) {
+            $againDuplicates = false;
+            $again = $this->pages($token, $version, ['extended'=>0], $normalize, $requests, 500, true, $againDuplicates);
+            if (array_diff_key($ids, $again) || array_diff_key($again, $ids)) {
+                Log::notice('VK groups: ID verification disagreed', ['first_unique'=>count($ids), 'second_unique'=>count($again)]);
+                throw new VkApiException('groups_changed');
+            }
+        }
+
+        $rows = [];
+        foreach (array_chunk(array_keys($ids), self::DETAIL_BATCH) as $batch) {
+            $this->nextRequest($requests);
+            $result = $this->api->call('groups.getById', $token, [
+                'group_ids'=>implode(',', $batch), 'fields'=>self::DETAIL_FIELDS,
+            ], $version);
+            // VK 5.199 returns a groups object; older versions returned a list.
+            $items = array_is_list($result) ? $result : ($result['groups'] ?? null);
+            if (!is_array($items) || !array_is_list($items)) throw new VkApiException('unexpected_group_details');
+            $expected = array_fill_keys($batch, true);
+            foreach ($items as $item) {
+                if (!is_array($item)) throw new VkApiException('unexpected_group_details');
+                $id = self::number($item['id'] ?? null);
+                if (!$id || !isset($expected[$id])) throw new VkApiException('unexpected_group_details');
+                if (self::text($item['name'] ?? null) === null) $item['name'] = 'Сообщество #'.$id.' (название недоступно)';
+                $row = self::normalize($item);
+                unset($expected[$id]);
+                $rows[$id] = $row;
+            }
+            // Membership was independently verified; if VK omits details of a
+            // deleted/private community, retain its ID instead of losing it.
+            foreach ($expected as $id=>$_) {
+                $rows[$id] = self::normalize(['id'=>$id, 'name'=>'Сообщество #'.$id.' (название недоступно)']);
+            }
+        }
+        return $rows;
+    }
+
+    private function nextRequest(int &$requests): void
+    {
+        if ($requests >= self::MAX_TOTAL_PAGES) throw new VkApiException('groups_limit');
+        if ($requests > 0) usleep(350000);
+        ++$requests;
+    }
+
     /** Read a complete, stable page set. Keys are VK community IDs, never local IDs. */
-    private function pages(#[\SensitiveParameter] string $token, string $version, array $params, callable $normalize, int &$requests): array
+    private function pages(#[\SensitiveParameter] string $token, string $version, array $params, callable $normalize, int &$requests, int $pageSize = self::PAGE_SIZE, bool $allowDuplicates = false, ?bool &$duplicates = null): array
     {
         $rows = [];
         $offset = 0;
         $total = null;
         for ($page = 0; $page < self::MAX_PAGES; $page++) {
-            if ($requests >= self::MAX_TOTAL_PAGES) throw new VkApiException('groups_limit');
-            if ($requests > 0) usleep(350000);
-            ++$requests;
+            $this->nextRequest($requests);
             $result = $this->api->call('groups.get', $token, $params + [
-                'count'=>self::PAGE_SIZE, 'offset'=>$offset,
+                'count'=>$pageSize, 'offset'=>$offset,
             ], $version);
             $count = self::number($result['count'] ?? null);
             $items = $result['items'] ?? null;
-            if ($count === null || !is_array($items) || !array_is_list($items) || count($items) > self::PAGE_SIZE) throw new VkApiException('unexpected_groups');
+            if ($count === null || !is_array($items) || !array_is_list($items) || count($items) > $pageSize) throw new VkApiException('unexpected_groups');
             if ($count > self::MAX_GROUPS) throw new VkApiException('groups_limit');
-            if ($total !== null && $count !== $total) throw new VkApiException('groups_changed');
+            if ($total !== null && $count !== $total) {
+                Log::notice('VK groups: reported count changed', ['extended'=>$params['extended'], 'filter'=>$params['filter'] ?? null, 'offset'=>$offset, 'previous_count'=>$total, 'reported_count'=>$count]);
+                throw new VkApiException('groups_changed');
+            }
             $total = $count;
-            if ($offset + count($items) > $total || ($offset < $total && !$items)) throw new VkApiException('unexpected_groups');
+            if ((!$allowDuplicates && $offset + count($items) > $total) || ($offset < $total && !$items)) {
+                Log::notice('VK groups: incomplete page set', ['extended'=>$params['extended'], 'filter'=>$params['filter'] ?? null, 'offset'=>$offset, 'reported_count'=>$total, 'page_items'=>count($items)]);
+                throw new VkApiException('unexpected_groups');
+            }
             foreach ($items as $item) {
                 [$id, $value] = $normalize($item);
-                if (isset($rows[$id])) throw new VkApiException('groups_changed');
+                if (isset($rows[$id])) {
+                    if (!$duplicates) Log::notice('VK groups: duplicate community in page set', ['extended'=>$params['extended'], 'filter'=>$params['filter'] ?? null, 'offset'=>$offset, 'reported_count'=>$count]);
+                    if (!$allowDuplicates) throw new VkApiException('groups_changed');
+                    $duplicates = true;
+                    continue;
+                }
                 $rows[$id] = $value;
             }
             $offset += count($items);
             if ($offset === $total) return $rows;
+            if ($offset > $total) {
+                // In ID mode only, a response can include extra repeated IDs.
+                // Accept it provisionally only if the expected unique total exists.
+                if (!$allowDuplicates || count($rows) !== $total) throw new VkApiException('unexpected_groups');
+                $duplicates = true;
+                return $rows;
+            }
         }
         throw new VkApiException('groups_limit');
     }
@@ -246,9 +327,10 @@ final class VkGroups
             'no_groups_token'=>'Выберите действующий пользовательский токен ВК с доступом к группам.',
             'groups_busy'=>'Обновление этого аккаунта уже выполняется.',
             'account_mismatch'=>'Токен не принадлежит выбранному аккаунту.',
-            'groups_changed'=>'Состав групп изменился во время загрузки. Повторите обновление.',
+            'groups_changed'=>'ВКонтакте вернул противоречивый список групп даже при загрузке по ID (повторяющиеся записи или изменившееся количество). Попробуйте позже; подробности в журнале приложения.',
+            'unexpected_group_details'=>'ВКонтакте вернул неожиданные сведения о группах при резервной загрузке по ID.',
             'groups_limit'=>'Превышен безопасный предел загрузки групп за один запрос обновления.',
-            'unexpected_groups'=>'ВКонтакте вернул неполный или неожиданный список групп.',
+            'unexpected_groups'=>'ВКонтакте вернул неполный или неожиданный список ID групп при резервной загрузке.',
             'changed'=>'Аккаунт или токен изменился во время загрузки.',
             'vk_7','vk_15','vk_203'=>'Нет доступа к сообществам. Проверьте права groups и тип токена (VK '.$error->apiCode.').',
             default=>VkFriendRequests::reasonLabel($error->reason),

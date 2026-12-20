@@ -96,9 +96,9 @@ Legacy tokens belonging to the owner of the application with internal ID 1, name
 
 ## Почтовые ящики Chrome / Chrome mailboxes
 
-В разделе «Электронная почта → Почтовые домены» задаётся домен ящика и хост веб-почты без протокола. В карточке ящика выбираются домен, логин и пароль. Старые адреса автоматически распределяются по доменам, пароли и связи сохраняются. Расширение Manifest V3 (`extensions/chrome/`) версии 1.1.0 подбирает только почтовые ящики по точному хосту и порту (HTTP/HTTPS), заполняет только HTTPS и использует текущую сессию панели. Форма не отправляется автоматически. Backup v10 поддерживает v1–v9. Время интерфейса МСК, БД UTC. Токены ВК можно удалять локально без отзыва.
+В разделе «Электронная почта → Почтовые домены» задаётся домен ящика и хост веб-почты без протокола. В карточке ящика выбираются домен, логин и пароль. Старые адреса автоматически распределяются по доменам, пароли и связи сохраняются. Расширение Manifest V3 (`extensions/chrome/`) версии 1.2.0 подбирает только почтовые ящики по точному хосту и порту (HTTP/HTTPS), заполняет только HTTPS и использует текущую сессию панели. Форма не отправляется автоматически. Backup v10 поддерживает v1–v9. Время интерфейса МСК, БД UTC. Токены ВК можно удалять локально без отзыва.
 
-The Chrome extension 1.1.0 matches mailboxes only, using the webmail host configured on each email domain. Both HTTP and HTTPS are matched; credential filling requires HTTPS. Existing mailboxes are grouped by their address domains. The current panel session is reused, and forms are never auto-submitted. Backup v10 supports v1–v9; UI time remains Moscow time, storage UTC. VK tokens can be deleted locally without remote revocation.
+The Chrome extension 1.2.0 matches mailboxes only, using the webmail host configured on each email domain. Both HTTP and HTTPS are matched; credential filling requires HTTPS. Existing mailboxes are grouped by their address domains. The current panel session is reused, and forms are never auto-submitted. Backup v10 supports v1–v9; UI time remains Moscow time, storage UTC. VK tokens can be deleted locally without remote revocation.
 
 ### Группы ВКонтакте / VK communities
 
@@ -109,3 +109,8 @@ The account's Groups tab stores the last successful VK community list with name,
 **Уточнение ролей и компактная панель.** Если расширенный ответ ВК не содержит роли, выполняются только читающие запросы с фильтрами moder/editor/admin. При отказе VK точная роль может оставаться неизвестной. VK ID в списке аккаунтов открывает профиль в новой вкладке. Единая адаптивная тема уменьшает отступы и высоту элементов, сохраняя сенсорные размеры и прокрутку таблиц; формы ограничены по ширине на сверхшироких экранах.
 
 **Role resolution and compact layout.** When the expanded VK response omits role information, read-only moder/editor/admin filters resolve it when supported. VK IDs link to profiles in a new tab. Responsive compact styling preserves touch targets and table scrolling on narrow and ultrawide displays.
+
+
+**Скачивание Chrome и восстановление загрузки групп (v3).** Внизу бокового меню доступно «Расширение Chrome» с текущей версией из `extensions/chrome/manifest.json`. ZIP формируется при скачивании из файлов расширения и не содержит данных панели. При противоречивом или неполном расширенном ответе групп приложение отдельно проверяет список ID и запрашивает сведения через `groups.getById`; повторяющиеся ID сверяются второй выборкой. Если VK не сообщает название подтверждённого сообщества, оно остаётся в списке под своим ID. При противоречивом списке ID старый снимок сохраняется.
+
+**Chrome downloads and VK group recovery (v3).** The sidebar footer shows the installed Chrome extension version from `extensions/chrome/manifest.json`; the downloadable ZIP is built from the extension's distributable source files only. Incomplete or inconsistent expanded community responses trigger an ID-based recovery with `groups.getById`; duplicate IDs are verified against a second listing. Verified IDs remain visible if their names are unavailable; inconsistent membership lists never replace the previous snapshot.

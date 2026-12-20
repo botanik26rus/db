@@ -86,7 +86,7 @@ class GroupsRelationManager extends RelationManager
                                 .($unresolved ? '. VK не позволил полностью уточнить роли: '.$unresolved.'. Проверьте права токена groups.' : ''));
                             ($unresolved ? $notification->warning() : $notification->success())->send();
                         } catch (VkApiException $error) {
-                            Notification::make()->title('Группы не обновлены')->body(VkGroups::errorLabel($error).' Предыдущий список сохранён.')->danger()->send();
+                            Notification::make()->title('Группы не обновлены')->body(VkGroups::errorLabel($error).($account->groups_synced_at ? ' Предыдущий список сохранён.' : ' Первичную загрузку не удалось завершить.'))->danger()->send();
                         }
                     }),
             ])

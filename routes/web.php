@@ -27,3 +27,9 @@ Route::middleware(['auth', \Illuminate\Session\Middleware\AuthenticateSession::c
         Route::post('/matches', [\App\Http\Controllers\BrowserAccessController::class,'matches']);
         Route::post('/reveal', [\App\Http\Controllers\BrowserAccessController::class,'reveal'])->middleware('throttle:30,1');
     });
+
+// Version is read from the canonical Chrome manifest, not from a stored ZIP.
+Route::get('/admin/chrome-extension/{version}/download', [\App\Http\Controllers\ChromeExtensionController::class, 'download'])
+    ->middleware(['auth', \Illuminate\Session\Middleware\AuthenticateSession::class, 'throttle:10,1'])
+    ->where('version', '[0-9]+(?:\.[0-9]+){1,3}')
+    ->name('chrome-extension.download');

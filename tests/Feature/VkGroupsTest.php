@@ -198,7 +198,7 @@ class VkGroupsTest extends TestCase
         $owner=User::factory()->create(); $account=$this->account($owner); $old=$this->stored($account,77);
         Http::fake([
             'https://api.vk.com/method/users.get'=>Http::sequence()->push($this->profile())->push(['response'=>[['id'=>987]]]),
-            'https://api.vk.com/method/groups.get'=>Http::sequence()->push(['response'=>['count'=>2,'items'=>[['id'=>1,'name'=>'One']]]])->push(['response'=>['count'=>2,'items'=>[]]]),
+            'https://api.vk.com/method/groups.get'=>Http::sequence()->push(['response'=>['count'=>2,'items'=>[['id'=>1,'name'=>'One']]]])->push(['response'=>['count'=>2,'items'=>[]]])->push(['response'=>['count'=>2,'items'=>[]]]),
         ]);
         $service=app(VkGroups::class);
         foreach (['unexpected_groups','account_mismatch'] as $reason) {
@@ -206,6 +206,72 @@ class VkGroupsTest extends TestCase
             catch (VkApiException $error) { $this->assertSame($reason,$error->reason); }
             $this->assertSame($old->id,$account->groups()->sole()->id);
         }
+        Http::assertSentCount(5);
+    }
+
+    public function test_first_load_recovers_from_duplicate_expanded_groups_and_verifies_duplicate_ids(): void
+    {
+        $owner=User::factory()->create(); $account=$this->account($owner);
+        Http::fake([
+            'https://api.vk.com/method/users.get'=>Http::response($this->profile()),
+            'https://api.vk.com/method/groups.get'=>function ($request) {
+                $this->assertSame('synthetic-legacy',$request['access_token']);
+                if (($request->data()['filter'] ?? null) === 'moder') return Http::response(['response'=>['count'=>0,'items'=>[]]]);
+                $this->assertSame(0,(int)$request['offset']);
+                $items=(int)$request['extended'] === 1
+                    ? [['id'=>11,'name'=>'One'],['id'=>11,'name'=>'One'],['id'=>22,'name'=>'Two']]
+                    : [11,11,22];
+                return Http::response(['response'=>['count'=>3,'items'=>$items]]);
+            },
+            'https://api.vk.com/method/groups.getById'=>function ($request) {
+                $this->assertSame('11,22',$request['group_ids']);
+                $this->assertSame('synthetic-legacy',$request['access_token']);
+                return Http::response(['response'=>['groups'=>[
+                    ['id'=>11,'name'=>'One','members_count'=>125], ['id'=>22,'name'=>'Two','members_count'=>10],
+                ]]]);
+            },
+        ]);
+        $this->assertSame(2,app(VkGroups::class)->refresh($owner,$account->id,'legacy'));
+        $this->assertSame(125,$account->groups()->where('vk_group_id',11)->sole()->members_count);
+        $this->assertSame('member',$account->groups()->where('vk_group_id',22)->sole()->group_role);
+        $this->assertNotNull($account->fresh()->groups_synced_at);
+        Http::assertSentCount(6);
+        Http::assertNotSent(fn($request)=>!in_array($request->url(),['https://api.vk.com/method/users.get','https://api.vk.com/method/groups.get','https://api.vk.com/method/groups.getById'],true));
+    }
+
+    public function test_changed_expanded_count_recovers_and_keeps_confirmed_id_without_details(): void
+    {
+        $owner=User::factory()->create(); $account=$this->account($owner); $this->stored($account,99);
+        Http::fake([
+            'https://api.vk.com/method/users.get'=>Http::response($this->profile()),
+            'https://api.vk.com/method/groups.get'=>Http::sequence()
+                ->push(['response'=>['count'=>2,'items'=>[['id'=>1,'name'=>'One']]]])
+                ->push(['response'=>['count'=>3,'items'=>[['id'=>2,'name'=>'Two']]]])
+                ->push(['response'=>['count'=>2,'items'=>[1,2]]])
+                ->push(['response'=>['count'=>0,'items'=>[]]]),
+            'https://api.vk.com/method/groups.getById'=>Http::response(['response'=>[['id'=>1,'name'=>'One','members_count'=>42]]]),
+        ]);
+        $this->assertSame(2,app(VkGroups::class)->refresh($owner,$account->id,'legacy'));
+        $missing=$account->groups()->where('vk_group_id',2)->sole();
+        $this->assertStringContainsString('название недоступно',$missing->name);
+        $this->assertNull($missing->members_count);
+        $this->assertDatabaseMissing('vk_account_groups',['vk_account_id'=>$account->id,'vk_group_id'=>99]);
+        Http::assertSentCount(6);
+    }
+
+    public function test_inconsistent_id_verification_does_not_destroy_old_snapshot(): void
+    {
+        $owner=User::factory()->create(); $account=$this->account($owner); $old=$this->stored($account,99);
+        Http::fake([
+            'https://api.vk.com/method/users.get'=>Http::response($this->profile()),
+            'https://api.vk.com/method/groups.get'=>Http::sequence()
+                ->push(['response'=>['count'=>2,'items'=>[['id'=>1,'name'=>'One'],['id'=>1,'name'=>'One']]]])
+                ->push(['response'=>['count'=>3,'items'=>[1,1,2]]])
+                ->push(['response'=>['count'=>3,'items'=>[1,1,3]]]),
+        ]);
+        try { app(VkGroups::class)->refresh($owner,$account->id,'legacy'); $this->fail('Expected inconsistent snapshot'); }
+        catch (VkApiException $error) { $this->assertSame('groups_changed',$error->reason); }
+        $this->assertSame($old->id,$account->groups()->sole()->id);
         Http::assertSentCount(4);
     }
 
