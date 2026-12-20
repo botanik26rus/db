@@ -33,10 +33,15 @@ class VkAccount extends Model
         static::saving(function (self $account): void {
             if ($account->exists && $account->isDirty(['token','vkid'])) {
                 $account->forceFill(array_fill_keys(self::MONITOR_FIELDS, null) + ['check_token'=>false]);
+                if ($account->isDirty('vkid')) $account->groups_synced_at = null;
             }
+        });
+        static::updated(function (self $account): void {
+            if ($account->wasChanged('vkid')) $account->groups()->ownedBy($account->user_id)->delete();
         });
     }
 
+    public function groups(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(VkAccountGroup::class); }
     public function oauthTokens(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(VkAccountToken::class); }
     public function primaryOauthToken(): ?VkAccountToken
     {
@@ -48,6 +53,7 @@ class VkAccount extends Model
     protected $casts = [
         'check_token' => 'boolean',
         'stats_auto_enabled' => 'boolean',
+        'groups_synced_at' => 'datetime',
         'token_checked_at' => 'datetime', 'stats_checked_at' => 'datetime', 'stats_attempted_at' => 'datetime',
         'vk_last_seen_at' => 'datetime', 'vk_online' => 'boolean',
         'mobile' => 'boolean',

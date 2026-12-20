@@ -156,7 +156,17 @@ final class BackupRestore
                 $row['email_domain_id']=$domains[$name]??null;
             }
             unset($row);
-            $data['version']=BackupSchema::VERSION;
+            $data['version']=10;
+        }
+        if (($data['version'] ?? null) === 10) {
+            if (!is_array($data['tables']['vk_accounts'] ?? null) || array_key_exists('vk_account_groups', $data['tables'])) throw new RuntimeException('Invalid legacy groups backup');
+            foreach ($data['tables']['vk_accounts'] as &$row) {
+                if (!is_array($row) || array_key_exists('groups_synced_at', $row)) throw new RuntimeException('Invalid legacy VK row');
+                $row['groups_synced_at'] = null;
+            }
+            unset($row);
+            $data['tables']['vk_account_groups'] = [];
+            $data['version'] = BackupSchema::VERSION;
         }
         return $data;
     }
@@ -182,7 +192,7 @@ final class BackupRestore
         }
         if (! in_array($version, [1, 2, 3, 4, 5], true)) return $data;
         $added = [...BackupSchema::OAUTH_TABLES, ...($version < 4 ? BackupSchema::WEBSITE_TABLES : []), ...($version < 3 ? BackupSchema::MOBILE_TABLES : []), ...($version === 1 ? BackupSchema::VPS_TABLES : [])];
-        $legacy = array_diff_key(BackupSchema::MODULES, array_flip($added));
+        $legacy = array_diff_key(BackupSchema::MODULES, array_flip([...$added, 'email_domains', 'vk_account_groups']));
         if (! is_bool($data['secrets'] ?? null) || ! is_array($data['tables'] ?? null) || array_diff_key($legacy, $data['tables']) || array_diff_key($data['tables'], $legacy)
             || ! is_array($data['tables']['phone_numbers']) || ! array_is_list($data['tables']['phone_numbers'])) {
             throw new RuntimeException('Unsupported backup format');
@@ -199,7 +209,7 @@ final class BackupRestore
         foreach ($added as $table) $data['tables'][$table] = [];
         if ($version < 5) foreach (BackupSchema::MONITOR_DEFAULTS as $table=>$defaults) {
             if (! is_array($data['tables'][$table]) || ! array_is_list($data['tables'][$table])) throw new RuntimeException('Invalid legacy table');
-            $oldFields = array_diff_key(array_flip(BackupSchema::columns($table,$data['secrets'])),$defaults,BackupSchema::VK_TASK_DEFAULTS[$table]??[], array_flip(['browser_enabled','browser_url']));
+            $oldFields = array_diff_key(array_flip(BackupSchema::columns($table,$data['secrets'])),$defaults,BackupSchema::VK_TASK_DEFAULTS[$table]??[], array_flip(['browser_enabled','browser_url','groups_synced_at']));
             foreach ($data['tables'][$table] as &$row) {
                 if (! is_array($row) || array_diff_key($row,$oldFields) || array_diff_key($oldFields,$row)) throw new RuntimeException('Invalid legacy row');
                 $row += $defaults;
@@ -236,7 +246,7 @@ final class BackupRestore
                 }
                 if ($table === 'domain_registrars' && $row['api_driver'] !== null && ! array_key_exists($row['api_driver'], RegistrarDrivers::options())) throw new RuntimeException('Unsupported driver');
                 foreach (match ($table) {
-                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
+                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
                 } as $field) {
                     if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
                 }
@@ -255,6 +265,18 @@ final class BackupRestore
                 if ($table === 'vk_account_tokens' && (!array_key_exists((string)$row['source'],\App\Models\VkAccountToken::SOURCES) || !in_array($row['for_friends'],[null,true,1,'1'],true))) throw new RuntimeException('Invalid VK token source or task');
                 if ($table === 'vk_account_tokens' && !in_array($row['is_primary'],[null,true,1,'1'],true)) throw new RuntimeException('Invalid primary token');
                 if ($table === 'vk_accounts' && $data['secrets'] && ! is_string($row['token'])) throw new RuntimeException('Invalid token');
+                if ($table === 'vk_account_groups') {
+                    $validNumber = fn ($value) => (is_int($value) || is_string($value)) && preg_match('/^(0|[1-9][0-9]{0,17})$/D', (string)$value) === 1;
+                    if (!$this->id($row['vk_group_id']) || mb_strlen($row['name']) > 255
+                        || ($row['members_count'] !== null && !$validNumber($row['members_count']))
+                        || ($row['group_type'] !== null && !array_key_exists((string)$row['group_type'], \App\Models\VkAccountGroup::TYPES))
+                        || ($row['visibility'] !== null && !array_key_exists((string)$row['visibility'], \App\Models\VkAccountGroup::VISIBILITIES))
+                        || ($row['group_role'] !== null && !array_key_exists((string)$row['group_role'], \App\Models\VkAccountGroup::ROLES))
+                        || ($row['screen_name'] !== null && (!is_string($row['screen_name']) || strlen($row['screen_name']) > 255 || !preg_match('/^[A-Za-z0-9_.-]+$/D',$row['screen_name'])))
+                        || ($row['activity'] !== null && (!is_string($row['activity']) || mb_strlen($row['activity']) > 255))
+                        || !in_array($row['verified'], [null,true,false,0,1,'0','1'],true)) throw new RuntimeException('Invalid VK group row');
+                }
+
             }
         }
         $ids = array_fill_keys(array_map(fn ($r) => $r['id'], $data['tables']['vk_accounts']), true);

@@ -7,7 +7,7 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 abstract class TestCase extends BaseTestCase
 {
     //
-    // Test helper for fixtures representing formats older than browser-access v9.
+    // Test helper for fixtures representing formats older than browser-access v9 (including v11 groups).
     protected function withoutBrowserFields(array $data): array
     {
         foreach (\App\Services\Backups\BackupSchema::BROWSER_TABLES as $table) {
@@ -17,7 +17,9 @@ abstract class TestCase extends BaseTestCase
             }
             unset($row);
         }
-        unset($data['tables']['email_domains']);
+        unset($data['tables']['email_domains'], $data['tables']['vk_account_groups']);
+        foreach ($data['tables']['vk_accounts'] as &$row) unset($row['groups_synced_at']);
+        unset($row);
         foreach ($data['tables']['email_accounts'] as &$row) unset($row['email_domain_id']);
         unset($row);
         return $data;

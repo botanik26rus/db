@@ -125,7 +125,7 @@ class WebsiteInventoryTest extends TestCase
         $this->assertArrayNotHasKey('password',$plain['tables']['website_accounts'][0]);
         $this->assertArrayNotHasKey('password',$plain['tables']['website_databases'][0]);
         $full = $service->snapshot($owner,true);
-        $this->assertSame(10,$full['version']);
+        $this->assertSame(11,$full['version']);
         $target = User::factory()->create();
         app(BackupRestore::class)->restore($target,$full,true);
         $restored = $target->websites()->sole();

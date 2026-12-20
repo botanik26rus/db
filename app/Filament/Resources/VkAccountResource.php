@@ -204,6 +204,7 @@ class VkAccountResource extends Resource
     {
         return [
             \App\Filament\Resources\VkAccountResource\RelationManagers\TokensRelationManager::class,
+            \App\Filament\Resources\VkAccountResource\RelationManagers\GroupsRelationManager::class,
         ];
     }
 

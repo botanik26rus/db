@@ -48,6 +48,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Domain::class, DomainPolicy::class);
         Gate::policy(\App\Models\VkApplication::class, \App\Policies\VkApplicationPolicy::class);
         Gate::policy(\App\Models\VkAccountToken::class, \App\Policies\VkAccountTokenPolicy::class);
+        Gate::policy(\App\Models\VkAccountGroup::class, \App\Policies\VkAccountGroupPolicy::class);
         Gate::policy(VkAccount::class, VkAccountPolicy::class);
         Gate::policy(DomainRegistrar::class, DomainRegistrarPolicy::class);
         Gate::policy(User::class, UserPolicy::class);

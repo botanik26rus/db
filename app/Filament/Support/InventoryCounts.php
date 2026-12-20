@@ -28,6 +28,7 @@ final class InventoryCounts
             'mobile_devices' => 'heroicon-o-device-phone-mobile',
             'mobile_device_slots' => 'heroicon-o-rectangle-stack',
             'vk_accounts' => 'heroicon-o-user-group',
+            'vk_account_groups' => 'heroicon-o-users',
             'vps_hosters' => 'heroicon-o-building-office-2',
             'vps_servers' => 'heroicon-o-server-stack',
             'vps_server_accounts' => 'heroicon-o-lock-closed',
@@ -45,6 +46,7 @@ final class InventoryCounts
             if (! $shared) {
                 $query->where('user_id', $owner->getKey());
             }
+            if ($table === 'vk_account_groups') $query->whereHas('account', fn ($query) => $query->ownedBy($owner));
             // Normal model scopes apply: deleted VK records are not included in the live count.
             $resource = $resources[$model] ?? null;
             $cards[$table] = [
@@ -54,6 +56,7 @@ final class InventoryCounts
                 'icon' => $icons[$table] ?? 'heroicon-o-circle-stack',
                 'url' => $resource && $resource::hasPage('index') ? $resource::getUrl('index', panel: 'admin') : null,
             ];
+            if ($table === 'vk_account_groups') $cards[$table]['scope'] = 'Группы моих аккаунтов · без корзины';
             if ($model === VkAccount::class) {
                 $cards[$table]['scope'] = 'Мои записи · без корзины';
                 $cards['vk_trash'] = [
