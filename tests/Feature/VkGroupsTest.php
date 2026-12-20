@@ -57,6 +57,7 @@ class VkGroupsTest extends TestCase
             'https://api.vk.com/method/users.get'=>Http::response($this->profile()),
             'https://api.vk.com/method/groups.get'=>function ($request) use ($first) {
                 $this->assertSame('synthetic-legacy',$request['access_token']);
+                if (($request->data()['filter'] ?? null) === 'moder') return Http::response(['error'=>['error_code'=>7]]);
                 $this->assertSame(1,(int)$request['extended']);
                 $this->assertStringContainsString('members_count',$request['fields']);
                 $this->assertArrayNotHasKey('user_id',$request->data());
@@ -80,8 +81,89 @@ class VkGroupsTest extends TestCase
         $this->assertNull($account->groups()->where('vk_group_id',1001)->sole()->members_count);
         $this->assertNull($account->groups()->where('vk_group_id',1001)->sole()->group_role);
         $this->assertNotNull($account->fresh()->groups_synced_at);
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
         Http::assertNotSent(fn($request)=>!in_array($request->url(),['https://api.vk.com/method/users.get','https://api.vk.com/method/groups.get'],true));
+    }
+
+    public function test_roles_are_resolved_via_documented_filters_when_extended_response_omits_them(): void
+    {
+        $owner=User::factory()->create(); $account=$this->account($owner);
+        $filters=[];
+        Http::fake([
+            'https://api.vk.com/method/users.get'=>Http::response($this->profile()),
+            'https://api.vk.com/method/groups.get'=>function ($request) use (&$filters) {
+                $this->assertSame('synthetic-legacy',$request['access_token']);
+                $filter=$request->data()['filter'] ?? null;
+                $filters[]=$filter;
+                if ($filter === null) {
+                    $this->assertSame(1,(int)$request['extended']);
+                    $items=array_map(fn ($id)=>['id'=>$id,'name'=>'Group '.$id], [11,22,33,44]);
+                } else {
+                    $this->assertSame(0,(int)$request['extended']);
+                    $this->assertArrayNotHasKey('fields',$request->data());
+                    $items=match ($filter) { 'moder'=>[22,33,44], 'editor'=>[33,44], 'admin'=>[44] };
+                }
+                return Http::response(['response'=>['count'=>count($items),'items'=>$items]]);
+            },
+        ]);
+        $this->assertSame(4,app(VkGroups::class)->refresh($owner,$account->id,'legacy'));
+        $this->assertSame([null,'moder','editor','admin'],$filters);
+        $roles=$account->groups()->pluck('group_role','vk_group_id')->all();
+        $this->assertSame('member',$roles[11]);
+        $this->assertSame('moderator',$roles[22]);
+        $this->assertSame('editor',$roles[33]);
+        $this->assertSame('administrator',$roles[44]);
+        Http::assertSentCount(5);
+    }
+
+    public function test_empty_moder_filter_confirms_membership_without_extra_queries(): void
+    {
+        $owner=User::factory()->create(); $account=$this->account($owner);
+        Http::fake([
+            'https://api.vk.com/method/users.get'=>Http::response($this->profile()),
+            'https://api.vk.com/method/groups.get'=>Http::sequence()
+                ->push(['response'=>['count'=>1,'items'=>[['id'=>12,'name'=>'Member only']]]])
+                ->push(['response'=>['count'=>0,'items'=>[]]]),
+        ]);
+        $this->assertSame(1,app(VkGroups::class)->refresh($owner,$account->id,'legacy'));
+        $this->assertSame('member',$account->groups()->sole()->group_role);
+        Http::assertSentCount(3);
+    }
+
+    public function test_role_filter_failure_keeps_groups_and_only_supported_role_evidence(): void
+    {
+        $owner=User::factory()->create(); $account=$this->account($owner);
+        Http::fake([
+            'https://api.vk.com/method/users.get'=>Http::response($this->profile()),
+            'https://api.vk.com/method/groups.get'=>Http::sequence()
+                ->push(['response'=>['count'=>2,'items'=>[['id'=>12,'name'=>'One'],['id'=>13,'name'=>'Two']]]])
+                ->push(['response'=>['count'=>1,'items'=>[13]]])
+                ->push(['error'=>['error_code'=>7]]),
+        ]);
+        $this->assertSame(2,app(VkGroups::class)->refresh($owner,$account->id,'legacy'));
+        $roles=$account->groups()->pluck('group_role','vk_group_id')->all();
+        $this->assertSame('member',$roles[12]);
+        $this->assertSame('manager',$roles[13]);
+        Http::assertSentCount(4);
+    }
+
+    public function test_incomplete_or_conflicting_moder_filter_does_not_invent_membership_roles(): void
+    {
+        $owner=User::factory()->create(); $account=$this->account($owner);
+        $base=['response'=>['count'=>2,'items'=>[['id'=>12,'name'=>'Admin','admin_level'=>3],['id'=>13,'name'=>'Unknown']]]];
+        Http::fake([
+            'https://api.vk.com/method/users.get'=>Http::response($this->profile()),
+            'https://api.vk.com/method/groups.get'=>Http::sequence()
+                ->push($base)->push(['response'=>['count'=>0,'items'=>[]]])
+                ->push($base)->push(['response'=>['count'=>2,'items'=>[12]]])->push(['response'=>['count'=>2,'items'=>[]]]),
+        ]);
+        foreach ([1,2] as $_) {
+            $this->assertSame(2,app(VkGroups::class)->refresh($owner,$account->id,'legacy'));
+            $roles=$account->groups()->pluck('group_role','vk_group_id')->all();
+            $this->assertSame('administrator',$roles[12]);
+            $this->assertNull($roles[13]);
+        }
+        Http::assertSentCount(7);
     }
 
     public function test_selected_token_must_belong_to_account_and_no_fallback_on_error(): void

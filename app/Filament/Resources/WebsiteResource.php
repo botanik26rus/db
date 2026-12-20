@@ -41,7 +41,7 @@ class WebsiteResource extends Resource
             });
         }
         return $schema->components([
-            Section::make('Основные сведения')->icon('heroicon-o-globe-alt')->columnSpanFull()->columns(['md'=>2])->schema([
+            Section::make('Основные сведения')->icon('heroicon-o-globe-alt')->columnSpanFull()->columns(['md'=>2,'2xl'=>4])->schema([
                 TextInput::make('name')->label('Название сайта')->required()->maxLength(255),
                 Select::make('domain_id')->label('Домен')->relationship('domain','name',fn (Builder $query) => $query->ownedBy(auth()->id()))->searchable()->preload()
                     ->rule(fn () => Rule::exists('domains','id')->where('user_id',auth()->id())),
@@ -52,7 +52,7 @@ class WebsiteResource extends Resource
                 Select::make('status')->label('Статус')->options(Website::STATUSES)->default('development')->required()->rule(Rule::in(array_keys(Website::STATUSES))),
                 DatePicker::make('started_on')->label('Дата создания сайта')->native(false)->displayFormat('d.m.Y'),
             ]),
-            Section::make('Размещение')->icon('heroicon-o-server-stack')->columnSpanFull()->columns(['md'=>2])->schema([
+            Section::make('Размещение')->icon('heroicon-o-server-stack')->columnSpanFull()->columns(['md'=>2,'2xl'=>4])->schema([
                 Select::make('hosting_type')->label('Тип размещения')->options(Website::TYPES)->live()->rule(Rule::in(array_keys(Website::TYPES)))
                     ->afterStateUpdated(function (Set $set, $state): void { if ($state !== 'vps') $set('vps_server_id',null); }),
                 Select::make('vps_server_id')->label('VPS-сервер')->relationship('server','name',fn (Builder $query) => $query->ownedBy(auth()->id()))->searchable()->preload()->live()

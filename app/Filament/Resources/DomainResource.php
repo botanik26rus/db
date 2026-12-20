@@ -79,7 +79,7 @@ class DomainResource extends Resource
                         }),
                     $registrar,
                 ]),
-            Section::make('Данные регистратора (API)')->icon('heroicon-o-cloud')->columnSpanFull()->columns(['md' => 2, 'xl' => 3])
+            Section::make('Данные регистратора (API)')->icon('heroicon-o-cloud')->columnSpanFull()->columns(['md' => 2, 'xl' => 3, '2xl' => 4])
                 ->visible(fn (?Domain $record): bool => $record !== null && $record->api_synced_at !== null)
                 ->schema([
                     TextEntry::make('registrarAccount.label')->state(fn (?Domain $record) => $record?->registrarAccount?->label)->label('API-подключение'),

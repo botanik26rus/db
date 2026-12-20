@@ -32,7 +32,7 @@ class VkApplicationResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Приложение')->columnSpanFull()->columns(2)->schema([
+            Section::make('Приложение')->columnSpanFull()->columns(['md'=>2])->schema([
                 TextInput::make('name')->label('Название')->required()->maxLength(255),
                 Select::make('mode')->label('Авторизация')->options(VkApplication::MODES)->default('classic')->required()->live()->afterStateUpdated(function(Get $get,Set $set,$state){ $values=self::scopeParts($get('scope')); if ($state==='vkid') $values=array_values(array_unique(['vkid.personal_info',...$values])); else $values=array_values(array_diff($values,['vkid.personal_info','phone'])); $set('scope',implode($state==='vkid'?' ':',',$values)); $set('scope_selection',array_values(array_intersect($values,array_keys(self::scopeOptions($state))))); })->helperText('Новый тип используется при следующем получении токена. Уже сохранённые токены не изменяются.'),
                 TextInput::make('client_id')->label('ID приложения')->required()->maxLength(32)->rule('regex:/^[0-9]+$/')->disabled(fn (?VkApplication $record)=>$record?->tokens()->exists()??false),

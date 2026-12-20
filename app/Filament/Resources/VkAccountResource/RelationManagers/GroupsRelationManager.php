@@ -44,7 +44,7 @@ class GroupsRelationManager extends RelationManager
                     ->url(fn (VkAccountGroup $record) => $record->groupUrl())->openUrlInNewTab()->color('primary'),
                 TextColumn::make('members_count')->label('Подписчики / участники')->numeric()->sortable()->placeholder('Нет данных'),
                 TextColumn::make('group_role')->label('Роль')->badge()->sortable()->formatStateUsing(fn ($state) => VkAccountGroup::ROLES[$state] ?? 'Неизвестно')
-                    ->placeholder('Неизвестно')->color(fn ($state) => match ($state) { 'administrator'=>'success', 'editor','moderator','manager'=>'info', 'advertiser'=>'warning', default=>'gray' }),
+                    ->placeholder('Не определена API')->tooltip(fn (VkAccountGroup $record) => $record->group_role === null ? 'VK не предоставил данные о роли. Попробуйте обновить список токеном с правом groups.' : null)->color(fn ($state) => match ($state) { 'administrator'=>'success', 'editor','moderator','manager'=>'info', 'advertiser'=>'warning', default=>'gray' }),
                 TextColumn::make('group_type')->label('Тип')->formatStateUsing(fn ($state) => VkAccountGroup::TYPES[$state] ?? 'Неизвестно')->placeholder('—')->sortable(),
                 TextColumn::make('visibility')->label('Доступ')->formatStateUsing(fn ($state) => VkAccountGroup::VISIBILITIES[$state] ?? 'Неизвестно')->placeholder('—')->sortable(),
                 TextColumn::make('activity')->label('Тематика / статус')->placeholder('—')->limit(55)->tooltip(fn (VkAccountGroup $record) => $record->activity)->searchable()->toggleable(),
@@ -80,8 +80,11 @@ class GroupsRelationManager extends RelationManager
                         abort_if($account->trashed(), 403);
                         try {
                             $count = app(VkGroups::class)->refresh(auth()->user(), $account->id, (string)($data['token'] ?? ''));
+                            $unresolved = $account->groups()->ownedBy(auth()->id())->where(fn (Builder $query) => $query->whereNull('group_role')->orWhere('group_role', 'manager'))->count();
                             $this->resetTable();
-                            Notification::make()->title('Группы обновлены')->body('Получено сообществ: '.$count)->success()->send();
+                            $notification = Notification::make()->title('Группы обновлены')->body('Получено сообществ: '.$count
+                                .($unresolved ? '. VK не позволил полностью уточнить роли: '.$unresolved.'. Проверьте права токена groups.' : ''));
+                            ($unresolved ? $notification->warning() : $notification->success())->send();
                         } catch (VkApiException $error) {
                             Notification::make()->title('Группы не обновлены')->body(VkGroups::errorLabel($error).' Предыдущий список сохранён.')->danger()->send();
                         }

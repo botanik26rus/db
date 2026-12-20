@@ -41,6 +41,15 @@ class VkAccount extends Model
         });
     }
 
+    public function profileUrl(): ?string
+    {
+        $id = trim((string)$this->vkid);
+        // Use only canonical VK URLs: numeric IDs, id123 and safe short addresses.
+        if (preg_match('/^[1-9][0-9]{0,17}$/D', $id)) $id = 'id'.$id;
+        if (!preg_match('/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/D', $id)) return null;
+        return 'https://vk.com/'.$id;
+    }
+
     public function groups(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(VkAccountGroup::class); }
     public function oauthTokens(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(VkAccountToken::class); }
     public function primaryOauthToken(): ?VkAccountToken

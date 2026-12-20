@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\VkAccountResource\Pages\ListVkAccounts;
 use App\Models\User;
+use App\Models\VkAccount;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -46,6 +47,7 @@ class VkAccountTableTest extends TestCase
             ->assertCanSeeTableRecords([$first, $second, $unchecked])
             ->assertCanNotSeeTableRecords([$foreign])
             ->assertTableColumnVisible('email')->assertTableColumnVisible('login')
+            ->assertSeeHtml('href="https://vk.com/id12345"')->assertSeeHtml('target="_blank"')
             ->assertDontSee('synthetic-first-secret');
         foreach (['12345', 'Search Alice', 'alice@example.test', '1112233', 'alice_vk'] as $term) {
             $page->searchTable($term)->assertCanSeeTableRecords([$first])
@@ -60,6 +62,14 @@ class VkAccountTableTest extends TestCase
             ->assertCanSeeTableRecords([$second, $first], inOrder: true)
             ->sortTable('token_status', 'desc')->assertCanSeeTableRecords([$first, $second], inOrder: true);
         $page->sortTable('mobile', 'desc')->assertCanSeeTableRecords([$first, $second], inOrder: true);
+    }
+
+    public function test_profile_links_use_only_vk_numeric_or_short_addresses(): void
+    {
+        foreach (['123'=>'https://vk.com/id123','id123'=>'https://vk.com/id123','nickname.example'=>'https://vk.com/nickname.example','https://foreign.test/profile'=>null,'../anything'=>null,'//foreign.test'=>null,'javascript:alert(1)'=>null] as $id=>$expected) {
+            $record=new VkAccount(['vkid'=>(string)$id]);
+            $this->assertSame($expected,$record->profileUrl());
+        }
     }
 
     public function test_row_action_checks_only_the_selected_owned_token(): void

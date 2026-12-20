@@ -35,7 +35,7 @@ class VpsServerResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Сервер')->icon('heroicon-o-server-stack')->columns(['md' => 2])->columnSpanFull()->schema([
+            Section::make('Сервер')->icon('heroicon-o-server-stack')->columns(['md' => 2, '2xl' => 4])->columnSpanFull()->schema([
                 Select::make('vps_hoster_id')->label('Хостер')->required()
                     ->relationship('hoster', 'name', fn (Builder $query) => $query->ownedBy(auth()->id())->orderBy('name'))
                     ->searchable()->preload()->rule(fn () => Rule::exists('vps_hosters', 'id')->where('user_id', auth()->id()))

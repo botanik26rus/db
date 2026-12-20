@@ -60,7 +60,7 @@ class PhoneNumberResource extends Resource
             });
         }
         return $schema->components([
-            Section::make('SIM-карта')->description('Физические SIM, eSIM, виртуальные номера и адаптеры с профилями.')->icon('heroicon-o-credit-card')->columnSpanFull()->columns(['md'=>2])->schema([
+            Section::make('SIM-карта')->description('Физические SIM, eSIM, виртуальные номера и адаптеры с профилями.')->icon('heroicon-o-credit-card')->columnSpanFull()->columns(['md'=>2,'2xl'=>4])->schema([
                 Select::make('type')->label('Тип')->options(PhoneNumber::TYPES)->default('physical')->required()->live()
                     ->afterStateUpdated(function (Set $set, ?string $state): void {
                         if ($state === 'adapter') $set('number', null);
@@ -86,7 +86,7 @@ class PhoneNumberResource extends Resource
                     ->rule(fn (?PhoneNumber $record) => Rule::unique('phone_numbers','mobile_device_slot_id')->ignore($record?->id))
                     ->helperText('Только свободные слоты и текущий слот. Для eSIM в адаптере место определяется адаптером.'),
             ]),
-            Section::make('Договор и личный кабинет')->icon('heroicon-o-document-text')->columnSpanFull()->columns(['md'=>2])->schema([
+            Section::make('Договор и личный кабинет')->icon('heroicon-o-document-text')->columnSpanFull()->columns(['md'=>2,'2xl'=>4])->schema([
                 TextInput::make('contract_number')->label('Номер договора')->maxLength(255),
                 DatePicker::make('contract_signed_on')->label('Дата заключения договора'),
                 TextInput::make('cabinet_url')->label('URL личного кабинета')->url()->rule('regex:/\Ahttps?:\/\//i')->maxLength(2048),

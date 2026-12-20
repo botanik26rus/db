@@ -33,7 +33,7 @@ class VpsHosterResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make('Хостер')->icon('heroicon-o-building-office-2')->columns(['md' => 2])->columnSpanFull()->schema([
+            Section::make('Хостер')->icon('heroicon-o-building-office-2')->columns(['md' => 2, 'xl' => 3])->columnSpanFull()->schema([
                 Select::make('provider_template')->label('Популярные хостеры (необязательно)')->options(\App\Models\VpsHoster::TEMPLATES)->searchable()->live()->saved(false)->visibleOn('create')
                     ->afterStateUpdated(function (\Filament\Schemas\Components\Utilities\Set $set, $state): void { if (isset(\App\Models\VpsHoster::TEMPLATES[$state])) { $set('name',\App\Models\VpsHoster::TEMPLATES[$state]); $set('website','https://'.$state); } }),
                 TextInput::make('name')->label('Название / учётная запись')->required()->maxLength(255)
@@ -41,7 +41,7 @@ class VpsHosterResource extends Resource
                     ->rule(fn (?VpsHoster $record) => Rule::unique('vps_hosters', 'name')->where('user_id', auth()->id())->ignore($record?->id)),
                 TextInput::make('website')->label('Сайт или адрес панели')->url()->rule('regex:/\Ahttps?:\/\//i')->maxLength(2048),
             ]),
-            Section::make('Вход в панель хостера')->icon('heroicon-o-key')->description('Доступы к личному кабинету, не к самому серверу.')->columns(['md' => 2])->columnSpanFull()->schema([
+            Section::make('Вход в панель хостера')->icon('heroicon-o-key')->description('Доступы к личному кабинету, не к самому серверу.')->columns(['md' => 2, 'xl' => 3])->columnSpanFull()->schema([
                 Select::make('email_account_id')->label('E-mail для входа')->placeholder('Не выбран')
                     ->relationship('emailAccount', 'login', fn (Builder $query) => $query->ownedBy(auth()->id())->orderBy('login'))
                     ->searchable()->preload()->rule(fn () => Rule::exists('email_accounts', 'id')->where('user_id', auth()->id())),

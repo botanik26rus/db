@@ -192,3 +192,113 @@
 }
 @media (max-width: 359px) { .personal-stat-grid { grid-template-columns:1fr; } }
 @media (prefers-reduced-motion: reduce) { :is(.fi-btn, .fi-sidebar-item-btn, .personal-stat-link, .pb-choice) { transition: none; } }
+
+/* Compact, responsive panel density (all entities). Native layout/visibility,
+   dropdowns, grid column spans, tab behavior and table scrolling stay intact. */
+:root {
+    --personal-page-inline: clamp(.625rem, 1.1vw, 1.375rem);
+    --personal-page-gap: clamp(.75rem, 1vw, 1.125rem);
+    --personal-schema-gap: .875rem;
+    --personal-field-gap: .3rem;
+    --personal-section-pad: .875rem;
+    --personal-section-header-y: .5rem;
+    --personal-form-max: 112rem;
+}
+.fi-main { padding-inline: var(--personal-page-inline); min-inline-size: 0; }
+.fi-main-ctn, .fi-page-main, .fi-page-header-main-ctn, .fi-page-content,
+.fi-sc-component, .fi-sc > .fi-grid-col, .fi-section-content-ctn,
+.fi-fo-field, .fi-fo-field-content-col, .fi-in-entry, .fi-in-entry-content-col { min-inline-size: 0; }
+.fi-page-header-main-ctn { padding-block: var(--personal-page-gap); row-gap: var(--personal-page-gap); }
+.fi-page-content, .fi-page.fi-page-has-sub-navigation .fi-page-main { gap: var(--personal-page-gap); }
+.fi-header { gap: .625rem; }
+.fi-header-heading { font-size: clamp(1.375rem, 1.18rem + .35vw, 1.75rem); line-height: 1.2; }
+.fi-header-subheading { line-height: 1.4; }
+.fi-sc-form { gap: var(--personal-schema-gap); }
+.fi-sc.fi-sc-has-gap:not(.fi-sc-dense), .fi-sc-flex:not(.fi-dense) { gap: var(--personal-schema-gap); }
+/* Cap form width at 1792 CSS px on ultrawide/4K; relation tables remain full width. */
+.fi-page-content .fi-sc-form { inline-size: 100%; max-inline-size: var(--personal-form-max); }
+.fi-section:not(.fi-section-not-contained):not(.fi-aside) > .fi-section-header,
+.fi-section:not(.fi-section-not-contained) > .fi-section-content-ctn > .fi-section-footer {
+    padding-inline: var(--personal-section-pad); padding-block: var(--personal-section-header-y);
+}
+.fi-section:not(.fi-section-not-contained):not(.fi-divided) > .fi-section-content-ctn > .fi-section-content,
+.fi-section:not(.fi-section-not-contained).fi-divided > .fi-section-content-ctn > .fi-section-content > * {
+    padding: var(--personal-section-pad);
+}
+.fi-section .fi-section-header-content { gap: .5rem; }
+.fi-section .fi-section-header-text-ctn { row-gap: .125rem; min-inline-size: 0; }
+.fi-section-header-heading { font-size: .9375rem; line-height: 1.35; }
+.fi-section-header-description { line-height: 1.4; }
+.fi-sc-tabs.fi-contained .fi-sc-tabs-tab.fi-active { padding: var(--personal-section-pad); }
+.fi-fo-field, .fi-in-entry,
+.fi-fo-field .fi-fo-field-label-col, .fi-fo-field .fi-fo-field-content-col,
+.fi-in-entry .fi-in-entry-label-col, .fi-in-entry .fi-in-entry-content-col { row-gap: var(--personal-field-gap); }
+.fi-fo-field .fi-fo-field-label-content, .fi-in-entry .fi-in-entry-label { overflow-wrap: anywhere; line-height: 1.35; }
+.fi-fo-field .fi-fo-field-content-col, .fi-in-entry .fi-in-entry-content-col,
+.fi-section-header-description, .fi-sc-text, .fi-modal-description { overflow-wrap: anywhere; }
+.fi-ta-ctn, .fi-ta-content-ctn { min-inline-size: 0; max-inline-size: 100%; }
+.fi-ta-ctn .fi-ta-header { padding: .65rem var(--personal-section-pad); gap: .5rem; }
+.fi-ta-ctn .fi-ta-header-toolbar { padding: .45rem var(--personal-section-pad); gap: .625rem; }
+.fi-ta-ctn .fi-pagination { padding: .5rem var(--personal-section-pad); }
+.fi-ta-empty-state { padding-block: 1.5rem; }
+.fi-ta-text-item-label { overflow-wrap: anywhere; }
+.fi-modal:not(.fi-modal-slide-over):not(.fi-width-screen) > .fi-modal-window-ctn { padding: var(--personal-page-inline); }
+.fi-modal > .fi-modal-window-ctn > .fi-modal-window .fi-modal-header { padding-inline: var(--personal-section-pad); padding-top: var(--personal-section-pad); }
+.fi-modal > .fi-modal-window-ctn > .fi-modal-window .fi-modal-content { row-gap: .75rem; padding-block: var(--personal-section-pad); }
+.fi-modal > .fi-modal-window-ctn > .fi-modal-window .fi-modal-footer { padding-inline: var(--personal-section-pad); }
+.fi-modal > .fi-modal-window-ctn > .fi-modal-window .fi-modal-footer-actions { gap: .5rem; }
+.fi-simple-main { margin-block: 1.25rem; padding: 1.5rem; }
+/* Consistent density in the dashboard and the custom backup/reveal pages too. */
+.personal-overview { gap: .9rem; }
+.personal-welcome { min-height: auto; padding: clamp(1rem, 1.5vw, 1.5rem); gap: .75rem; }
+.personal-welcome h2 { font-size: clamp(1.4rem, 1.25rem + .4vw, 1.85rem); margin-top: .25rem; }
+.personal-welcome p { margin-top: .35rem; line-height: 1.45; }
+.personal-stat-grid { gap: .65rem; }
+.personal-stat { padding: .75rem; }
+.personal-stat-icon { width: 2rem; height: 2rem; }
+.personal-stat-number { font-size: 1.65rem; margin-top: .45rem; }
+.personal-stat-label { margin-top: .3rem; }
+.personal-user-details, .personal-secret { gap: .55rem; }
+.personal-user-details div, .personal-secret-value { padding: .65rem; }
+.pb-layout, .pb-form { gap: .85rem; }
+.pb-hero, .pb-choice, .pb-options, .pb-file { padding: .75rem; }
+.pb-formats, .pb-options { gap: .6rem; }
+.pb-notice { padding: .65rem .75rem; }
+.pb-footer { padding-top: .65rem; gap: .6rem; }
+
+/* Mouse/keyboard density; do not make touch controls tiny. */
+@media (min-width: 640px) and (hover: hover) and (pointer: fine) {
+    .fi-body { --topbar-height: 3.5rem; }
+    .fi-sidebar-nav { padding-block: .875rem; row-gap: .875rem; }
+    .fi-sidebar-nav-groups { row-gap: .875rem; }
+    .fi-sidebar-item-btn { min-height: 2.125rem; padding-block: .35rem; }
+    .fi-input, select.fi-select-input, .fi-select-input .fi-select-input-btn {
+        min-height: 2.125rem; padding-block: .25rem; line-height: 1.35rem;
+    }
+    .fi-select-input div[x-ref="select"], .fi-select-input .fi-select-input-ctn-multiple .fi-select-input-value-ctn { min-height: 2.125rem; }
+    .fi-fo-textarea textarea { padding-block: .375rem; }
+    .fi-btn:not(.fi-size-xs, .fi-size-sm, .fi-size-lg, .fi-size-xl) { min-height: 2.125rem; padding-block: .375rem; }
+    .fi-btn.fi-size-sm { min-height: 1.875rem; }
+    .fi-tabs-item { padding-block: .375rem; }
+    .fi-ta-header-cell { padding-block: .5rem; padding-inline: .55rem; }
+    .fi-ta-text:not(.fi-inline), .fi-ta-image:not(.fi-inline), .fi-ta-cell .fi-ta-state-placeholder { padding-block: .375rem; padding-inline: .55rem; }
+    .fi-ta-table td.fi-ta-cell:has(> .fi-ta-actions), .fi-ta-cell.fi-ta-selection-cell { padding-block: .3rem; }
+    .fi-ta-actions .fi-icon-btn { width: 1.875rem; height: 1.875rem; }
+    .fi-pagination .fi-pagination-item-btn { padding: .375rem; }
+}
+@media (max-width: 639px) {
+    :root { --personal-page-inline: .625rem; --personal-page-gap: .75rem; --personal-section-pad: .75rem; --personal-schema-gap: .75rem; }
+    .fi-header-heading { font-size: 1.375rem; }
+    .fi-simple-main { padding: 1rem; }
+    .fi-ta-table.fi-ta-table-stacked-on-mobile > tbody { padding: .4rem; }
+    .fi-ta-table.fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row { padding-block: .4rem; margin-bottom: .4rem; }
+    .fi-ta-table.fi-ta-table-stacked-on-mobile > tbody > tr.fi-ta-row > .fi-ta-cell:not(.fi-ta-selection-cell) { padding-inline: .65rem; }
+    .fi-ta-table.fi-ta-table-stacked-on-mobile .fi-ta-text:not(.fi-inline) { padding-block: .2rem .4rem; }
+    .fi-modal-footer-actions > .fi-btn, .fi-form-actions .fi-btn { min-inline-size: 0; }
+}
+@media (max-width: 639px), (pointer: coarse) {
+    .fi-input, select.fi-select-input, .fi-select-input .fi-select-input-btn,
+    .fi-select-input div[x-ref="select"], .fi-select-input .fi-select-input-ctn-multiple .fi-select-input-value-ctn,
+    .fi-btn, .fi-sidebar-item-btn, .fi-tabs-item { min-height: 2.75rem; }
+    .fi-ta-actions .fi-icon-btn { min-width: 2.75rem; min-height: 2.75rem; }
+}

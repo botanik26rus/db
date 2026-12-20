@@ -39,7 +39,7 @@ class EmailAccountResource extends Resource
         return $schema->components([
             \Filament\Schemas\Components\Section::make('Доступ к почте')
                 ->description('Укажите адрес и пароль почтового ящика.')
-                ->icon('heroicon-o-envelope')->columnSpanFull()->columns(['md' => 2])->schema([
+                ->icon('heroicon-o-envelope')->columnSpanFull()->columns(['md' => 2, 'xl' => 3])->schema([
                     Select::make('email_domain_id')->label('Почтовый домен')->required()->searchable()->preload()
                         ->options(fn()=>EmailDomain::query()->ownedBy(auth()->id())->orderBy('name')->pluck('name','id'))
                         ->rule(fn()=>Rule::exists('email_domains','id')->where('user_id',auth()->id()))

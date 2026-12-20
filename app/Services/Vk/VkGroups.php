@@ -10,6 +10,8 @@ final class VkGroups
 {
     private const PAGE_SIZE = 1000;
     private const MAX_PAGES = 20;
+    // Shared cap across the main list and optional role queries (lock: 300 s).
+    private const MAX_TOTAL_PAGES = 24;
     private const MAX_GROUPS = 10000;
 
     public function __construct(private VkApi $api) {}
@@ -89,14 +91,29 @@ final class VkGroups
 
     private function fetch(#[\SensitiveParameter] string $token, string $version): array
     {
+        $requests = 0;
+        $rows = $this->pages($token, $version, [
+            'extended'=>1, 'fields'=>'members_count,activity,verified,is_admin,admin_level,is_member,is_advertiser',
+        ], static function (mixed $item): array {
+            if (!is_array($item)) throw new VkApiException('unexpected_groups');
+            $row = self::normalize($item);
+            return [$row['vk_group_id'], $row];
+        }, $requests);
+        return array_values($this->resolveRoles($rows, $token, $version, $requests));
+    }
+
+    /** Read a complete, stable page set. Keys are VK community IDs, never local IDs. */
+    private function pages(#[\SensitiveParameter] string $token, string $version, array $params, callable $normalize, int &$requests): array
+    {
         $rows = [];
         $offset = 0;
         $total = null;
         for ($page = 0; $page < self::MAX_PAGES; $page++) {
-            // Avoid bursts on a single selected token. Stop, do not rotate or retry on VK errors.
-            if ($page > 0) usleep(350000);
-            $result = $this->api->call('groups.get', $token, [
-                'extended'=>1, 'fields'=>'members_count,activity,verified,is_admin,admin_level,is_member,is_advertiser', 'count'=>self::PAGE_SIZE, 'offset'=>$offset,
+            if ($requests >= self::MAX_TOTAL_PAGES) throw new VkApiException('groups_limit');
+            if ($requests > 0) usleep(350000);
+            ++$requests;
+            $result = $this->api->call('groups.get', $token, $params + [
+                'count'=>self::PAGE_SIZE, 'offset'=>$offset,
             ], $version);
             $count = self::number($result['count'] ?? null);
             $items = $result['items'] ?? null;
@@ -106,15 +123,83 @@ final class VkGroups
             $total = $count;
             if ($offset + count($items) > $total || ($offset < $total && !$items)) throw new VkApiException('unexpected_groups');
             foreach ($items as $item) {
-                if (!is_array($item)) throw new VkApiException('unexpected_groups');
-                $row = self::normalize($item);
-                if (isset($rows[$row['vk_group_id']])) throw new VkApiException('groups_changed');
-                $rows[$row['vk_group_id']] = $row;
+                [$id, $value] = $normalize($item);
+                if (isset($rows[$id])) throw new VkApiException('groups_changed');
+                $rows[$id] = $value;
             }
             $offset += count($items);
-            if ($offset === $total) return array_values($rows);
+            if ($offset === $total) return $rows;
         }
         throw new VkApiException('groups_limit');
+    }
+
+    /** VK's documented role filters are cumulative: admin ⊆ editor ⊆ moder. */
+    private function roleIds(#[\SensitiveParameter] string $token, string $version, string $filter, int &$requests): array
+    {
+        return $this->pages($token, $version, ['extended'=>0, 'filter'=>$filter], static function (mixed $item): array {
+            $id = self::number($item);
+            if (!$id) throw new VkApiException('unexpected_groups');
+            return [$id, true];
+        }, $requests);
+    }
+
+    private function resolveRoles(array $rows, #[\SensitiveParameter] string $token, string $version, int &$requests): array
+    {
+        // Do not request extra pages when the extended response already supplied exact roles.
+        $pending = array_filter($rows, static fn (array $row): bool => in_array($row['group_role'], [null,'manager'], true));
+        if (!$pending) return $rows;
+
+        // The unfiltered groups.get list is the user's memberships. If the complete
+        // moder set excludes an ambiguous group, it has no reported leadership role.
+        // On unsupported/limited filters, never invent a role or retry with another token.
+        try {
+            $moder = $this->roleIds($token, $version, 'moder', $requests);
+        } catch (VkApiException) {
+            return $rows;
+        }
+        foreach ($rows as $id=>$row) {
+            $role = $row['group_role'];
+            if ((in_array($role, ['administrator','editor','moderator','manager'], true) && !isset($moder[$id]))
+                || ($role === 'member' && isset($moder[$id]))) return $rows; // Conflicting API evidence.
+        }
+        $managed = [];
+        foreach ($pending as $id=>$row) {
+            if (isset($moder[$id])) {
+                // Leadership confirmed; retain this defensible fallback if a narrower filter fails.
+                $rows[$id]['group_role'] = 'manager';
+                $managed[$id] = true;
+            } elseif ($row['group_role'] === null) {
+                $rows[$id]['group_role'] = 'member';
+            }
+        }
+        if (!$managed) return $rows;
+
+        try {
+            $editor = $this->roleIds($token, $version, 'editor', $requests);
+        } catch (VkApiException) {
+            return $rows;
+        }
+        if (array_diff_key($editor, $moder)) return $rows;
+        foreach ($rows as $id=>$row) {
+            if ((in_array($row['group_role'], ['administrator','editor'], true) && !isset($editor[$id]))
+                || ($row['group_role'] === 'moderator' && isset($editor[$id]))) return $rows;
+        }
+        foreach (array_diff_key($managed, $editor) as $id=>$_) $rows[$id]['group_role'] = 'moderator';
+        $higher = array_intersect_key($managed, $editor);
+        if (!$higher) return $rows;
+
+        try {
+            $admin = $this->roleIds($token, $version, 'admin', $requests);
+        } catch (VkApiException) {
+            return $rows;
+        }
+        if (array_diff_key($admin, $editor)) return $rows;
+        foreach ($rows as $id=>$row) {
+            if (($row['group_role'] === 'administrator' && !isset($admin[$id]))
+                || ($row['group_role'] === 'editor' && isset($admin[$id]))) return $rows;
+        }
+        foreach ($higher as $id=>$_) $rows[$id]['group_role'] = isset($admin[$id]) ? 'administrator' : 'editor';
+        return $rows;
     }
 
     private static function number(mixed $value): ?int
