@@ -46,7 +46,8 @@ class AccountsRelationManager extends RelationManager
         return \App\Filament\Support\PanelTable::apply($table)->modifyQueryUsing(fn (Builder $query) => $query->ownedBy(auth()->id()))
             ->recordTitleAttribute('login')->columns([
                 TextColumn::make('login')->label('Логин')->searchable()->sortable(),
-                TextColumn::make('emailAccount.login')->label('Почта')->placeholder('—'),
+                TextColumn::make('emailAccount.login')->label('Почта')->placeholder('—')->color('primary')
+                    ->url(fn (WebsiteAccount $record) => $record->emailAccount && Gate::allows('view',$record->emailAccount) ? \App\Filament\Resources\EmailAccountResource::getUrl('edit',['record'=>$record->emailAccount]) : null),
                 TextColumn::make('role')->label('Роль')->placeholder('—'),
                 TextColumn::make('login_url')->label('Адрес входа')->limit(60),
             ])->headerActions([

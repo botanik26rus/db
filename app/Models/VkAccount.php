@@ -6,6 +6,8 @@ use App\Models\Concerns\BelongsToUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Validation\ValidationException;
 
 class VkAccount extends Model
 {
@@ -31,6 +33,12 @@ class VkAccount extends Model
     protected static function booted(): void
     {
         static::saving(function (self $account): void {
+            // This local inventory relationship is independent of VK login and mobile verification.
+            if ($account->phone_number_id !== null && (!$account->exists || $account->isDirty(['phone_number_id','user_id']))) {
+                if (!PhoneNumber::query()->ownedBy($account->user_id)->whereNotNull('number')->where('type','!=','adapter')->whereKey($account->phone_number_id)->exists()) {
+                    throw ValidationException::withMessages(['phone_number_id'=>'Выберите собственную SIM / номер с указанным телефоном.']);
+                }
+            }
             if ($account->exists && $account->isDirty(['token','vkid'])) {
                 $account->forceFill(array_fill_keys(self::MONITOR_FIELDS, null) + ['check_token'=>false]);
                 if ($account->isDirty('vkid')) $account->groups_synced_at = null;
@@ -49,6 +57,8 @@ class VkAccount extends Model
         if (!preg_match('/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/D', $id)) return null;
         return 'https://vk.com/'.$id;
     }
+
+    public function phoneNumber(): BelongsTo { return $this->belongsTo(PhoneNumber::class); }
 
     public function groups(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(VkAccountGroup::class); }
     public function oauthTokens(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(VkAccountToken::class); }

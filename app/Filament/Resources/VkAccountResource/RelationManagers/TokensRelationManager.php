@@ -32,7 +32,8 @@ class TokensRelationManager extends RelationManager
         return \App\Filament\Support\PanelTable::apply($table)->modifyQueryUsing(fn (Builder $query) => $query->ownedBy(auth()->id())->whereHas('application', fn (Builder $applicationQuery) => $applicationQuery->ownedBy(auth()->id())))->columns([
             TextColumn::make('id')->label('ID')->sortable(),
             TextColumn::make('source')->label('Источник')->formatStateUsing(fn($state)=>VkAccountToken::SOURCES[$state]??'Неизвестно'),
-            TextColumn::make('application.name')->label('Приложение')->searchable(),
+            TextColumn::make('application.name')->label('Приложение')->searchable()->color('primary')
+                ->url(fn (VkAccountToken $record) => $record->application && Gate::allows('view',$record->application) ? \App\Filament\Resources\VkApplicationResource::getUrl('edit',['record'=>$record->application]) : null),
             TextColumn::make('auth_mode')->label('Авторизация')->formatStateUsing(fn($state)=>VkAccountToken::AUTH_MODES[$state]??'Неизвестно'),
             IconColumn::make('is_primary')->label('Для статистики')->boolean(),
             IconColumn::make('for_friends')->label('Для автоприёма')->state(fn(VkAccountToken $record)=>$record->for_friends && $record->account?->friend_token_policy==='selected')->boolean(),

@@ -1,6 +1,8 @@
-// Self-contained function passed to chrome.scripting (isolated world, top frame only).
-export function inspectOrFill(origin, credentials=null, expectedMode=null, identifier='auto') {
-  if (location.origin!==origin || location.protocol!=='https:') return {ok:false,error:'Адрес вкладки изменился.'};
+// Shared self-contained function: classic content script and service-worker import.
+(() => {
+if (globalThis.__ppInspectOrFill) return;
+globalThis.__ppInspectOrFill = function inspectOrFill(origin, credentials=null, expectedMode=null, identifier='auto', anchorOnly=false) {
+  if (location.origin!==origin || (location.protocol!=='https:' && !(anchorOnly && location.protocol==='http:'))) return {ok:false,error:'Адрес вкладки изменился.'};
   const visible=e=>!e.disabled&&!e.readOnly&&e.getClientRects().length>0&&getComputedStyle(e).visibility==='visible'&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).opacity!=='0';
   const inputs=[...document.querySelectorAll('input')].filter(visible);
   const passwords=inputs.filter(e=>e.type==='password');
@@ -33,6 +35,14 @@ export function inspectOrFill(origin, credentials=null, expectedMode=null, ident
     }
   }
   const mode=pwd?(login?'both':'password'):'login';
+  if(!pwd && login){
+    // Avoid newsletter/search inputs on webmail hosts: recognize a login context.
+    const context=[location.pathname,login.form?.id,login.form?.name,login.form?.action].join(' ');
+    const identity=login.name+' '+login.id;
+    if(!login.autocomplete.split(/\s+/).includes('username') && !/login|username|identifier|account|logon/i.test(identity) && !/login|sign.?in|auth|logon/i.test(context))
+      return {ok:false,error:'Однозначная форма входа не найдена.'};
+  }
+  if(anchorOnly)return {ok:true,mode,anchor:pwd||login};
   if(!credentials)return {ok:true,mode};
   if(expectedMode!==mode)return {ok:false,error:'Форма изменилась. Выберите аккаунт ещё раз.'};
   if(pwd&&typeof credentials.password!=='string')return {ok:false,error:'Пароль недоступен.'};
@@ -42,4 +52,5 @@ export function inspectOrFill(origin, credentials=null, expectedMode=null, ident
   if(login){set(login,value);if(location.origin!==origin || !login.isConnected)return {ok:false,error:'Форма изменилась после заполнения логина.'};}
   if(pwd){if(!pwd.isConnected||!visible(pwd)||location.origin!==origin)return {ok:false,error:'Поле пароля изменилось.'};set(pwd,credentials.password);}
   return {ok:true,mode};
-}
+};
+})();

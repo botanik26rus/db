@@ -41,9 +41,13 @@ class EmailDomainResource extends Resource
             TextColumn::make('webmail_host')->label('Веб-почта')->placeholder('Не настроена')->searchable(),
             TextColumn::make('accounts_count')->label('Ящиков')->counts(['accounts'=>fn($q)=>$q->ownedBy(auth()->id())]),
         ])->defaultSort('name')->recordActions([
-            Actions\EditAction::make(),
+            Actions\Action::make('relatedRecords')->label('Связанные записи')->icon('heroicon-o-link')
+                    ->authorize(fn (EmailDomain $record) => \Illuminate\Support\Facades\Gate::allows('view',$record))
+                    ->url(fn (EmailDomain $record) => static::getUrl('view',['record'=>$record])), Actions\EditAction::make(),
             Actions\DeleteAction::make()->visible(fn(EmailDomain $record)=>!$record->accounts()->exists()),
         ]);
     }
-    public static function getPages(): array { return ['index'=>Pages\ManageEmailDomains::route('/')]; }
+    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedMailboxes::class]; }
+
+    public static function getPages(): array { return ['index'=>Pages\ManageEmailDomains::route('/'), 'view'=>Pages\ViewEmailDomain::route('/{record}')]; }
 }

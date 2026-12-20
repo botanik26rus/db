@@ -39,12 +39,12 @@ class BrowserAccessTest extends TestCase
     {
         $u=User::factory()->create();$d=$this->domain($u);
         $u->emailAccounts()->create(['login'=>'user@example.test','email_domain_id'=>$d->id,'password'=>'synthetic-mail']);
-        $snap=app(PersonalBackup::class)->snapshot($u,true);$this->assertSame(11,BackupSchema::VERSION);
+        $snap=app(PersonalBackup::class)->snapshot($u,true);$this->assertSame(12,BackupSchema::VERSION);
         $target=User::factory()->create();app(BackupRestore::class)->restore($target,$snap,true);
         $this->assertSame('mail.example.test',$target->emailAccounts()->sole()->emailDomain->webmail_host);
         $this->assertSame('synthetic-mail',$target->emailAccounts()->sole()->password);
         $snap['version']=9;unset($snap['tables']['email_domains'],$snap['tables']['email_accounts'][0]['email_domain_id'],$snap['tables']['vk_account_groups']);
-        foreach ($snap['tables']['vk_accounts'] as &$row) unset($row['groups_synced_at']); unset($row);
+        foreach ($snap['tables']['vk_accounts'] as &$row) unset($row['groups_synced_at'],$row['phone_number_id']); unset($row);
         $legacy=User::factory()->create();app(BackupRestore::class)->restore($legacy,$snap,true);
         $this->assertSame('example.test',$legacy->emailAccounts()->sole()->emailDomain->name);
         $this->assertNull($legacy->emailAccounts()->sole()->emailDomain->webmail_host);

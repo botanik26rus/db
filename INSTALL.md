@@ -167,7 +167,7 @@ VK_FRIEND_REQUESTS_INTERVAL_MINUTES=15
 - Backup v8 сохраняет источник, настройки задач и права; восстановление сбрасывает проверенные состояния и требует перепроверки. Для отката восстановить полную резервную копию до миграции; обычный rollback запрещён, чтобы не потерять токены. Новые зависимости и изменения .env не нужны.
 
 
-## Chrome: почтовые ящики 1.2.0
+## Chrome: почтовые ящики 1.3.0
 
 1. Сделайте резервную копию БД и APP_KEY. Обновите код, `php artisan migrate --force`, `php artisan optimize:clear`, `php artisan queue:restart`. Новых зависимостей нет.
 2. В «Электронная почта → Почтовые домены» проверьте автоматически созданные домены и задайте хост веб-почты, например `mail.example.com`. Пустой хост отключает подбор. Старые индивидуальные адреса не переносятся автоматически, чтобы не назначить пароль неподходящему хосту.
@@ -188,4 +188,88 @@ VK_FRIEND_REQUESTS_INTERVAL_MINUTES=15
 
 После наложения дельты v3 выполните `php artisan optimize:clear`, перезагрузите страницу и нажмите «Обновить группы». При некорректном расширенном ответе VK применяется ограниченный резервный путь: полный список ID, проверка повторов и сведения по ID. Ни один запрос не изменяет данные VK. Если ошибка повторится, в обычном журнале Laravel (`storage/logs/`, либо настроенном LOG_CHANNEL) ищите сообщения «VK groups:»; они содержат только тип запроса, offset и счётчики, без токенов, ID групп или сырых ответов. Миграции и новые зависимости не требуются.
 
-Внизу меню пункт «Расширение Chrome» показывает актуальную версию (сейчас 1.2.0). Нажатие скачивает `personal_panel-1.2.0.zip`; распакуйте в отдельную папку, откройте `chrome://extensions`, включите режим разработчика и загрузите папку `personal_panel`. Если уже установили распакованную сборку, замените её файлы и нажмите «Обновить» на карточке расширения. Автоустановка/автообновление Chrome не добавлены. На сервере требуется PHP ZIP (он уже используется резервными копиями) и доступ на чтение `extensions/chrome`. Для следующих выпусков меняйте версию в manifest.json при любом изменении расширения — адрес скачивания и название ZIP формируются автоматически.
+Внизу меню пункт «Расширение Chrome» показывает актуальную версию (в v3 была 1.2.0). Нажатие скачивает ZIP с актуальной версией (на момент v3 — `personal_panel-1.2.0.zip`); распакуйте в отдельную папку, откройте `chrome://extensions`, включите режим разработчика и загрузите папку `personal_panel`. Если уже установили распакованную сборку, замените её файлы и нажмите «Обновить» на карточке расширения. Автоустановка/автообновление Chrome не добавлены. На сервере требуется PHP ZIP (он уже используется резервными копиями) и доступ на чтение `extensions/chrome`. Для следующих выпусков меняйте версию в manifest.json при любом изменении расширения — адрес скачивания и название ZIP формируются автоматически.
+
+### Взаимные связи и Chrome 1.3.0 (дельта v4)
+
+На тестовой базе проверьте новую миграцию `2026_12_20_120000_add_phone_number_to_vk_accounts`, `php artisan test` и `node tests/browser-extension/test_form.mjs`. При доступном Chromium/Playwright — `python3 tests/browser-extension/test_inline_picker.py`. На сервере после git pull выполните `php artisan migrate --force` и `php artisan optimize:clear`. Новых Composer/npm зависимостей нет; сборка Vite, публикация Filament assets и перезапуск workers для этой дельты не требуются. Миграция добавляет nullable FK, не угадывает связи по логину/телефону; существующие записи сохраняются. Backup v12 включает новый FK, предыдущие форматы преобразуются с NULL.
+
+Скачайте архив расширения версии 1.3.0 в нижней части меню. Распакуйте и замените файлы в прежней папке расширения, затем нажмите «Обновить» на chrome://extensions (для сохранения настроек и ID). В настройках расширения однократно разрешите показ на найденных хостах веб-почты. На новом хосте выдайте разрешение аналогично. Откройте/обновите страницу входа; после обнаружения формы появится встроенный выбор. Меню плагина не содержит списка ящиков и не выдаёт пароль; кнопка «Показать выбор на странице» позволяет повторно открыть его. Нестандартные формы, iframe и страницы с неоднозначными полями могут не поддерживаться. Настроенный HTTPS-origin проверяется и при получении доступа, и на этапе заполнения.
+
+Исследование HestiaCP (если имеется в виду эта панель): административный REST API допускает ключ с ограниченным профилем чтения, команды `v-list-users`, `v-list-mail-domains USER JSON` и `v-list-mail-accounts USER DOMAIN JSON` позволяют последовательно получить пользователей, почтовые домены и ящики. Интеграция пока не реализована, версия панели и доступ не проверены. Не запрашивать root-пароль, не пытаться получать существующие пароли ящиков и не перезаписывать сохранённые вручную пароли. Источники: https://hestiacp.com/docs/server-administration/rest-api и https://hestiacp.com/docs/reference/cli .
+
+**Команды выпуска v4 (локальный компьютер, отдельная тестовая БД):**
+
+```bash
+php artisan optimize:clear
+php artisan migrate
+php artisan test
+node tests/browser-extension/test_form.mjs
+git status --short
+git add -- \
+  AGENTS.md \
+  INSTALL.md \
+  README.md \
+  app/Filament/RelationManagers/LinkedDomains.php \
+  app/Filament/RelationManagers/LinkedHostingAccounts.php \
+  app/Filament/RelationManagers/LinkedMailboxes.php \
+  app/Filament/RelationManagers/LinkedProfiles.php \
+  app/Filament/RelationManagers/LinkedRegistrarAccounts.php \
+  app/Filament/RelationManagers/LinkedSimCards.php \
+  app/Filament/RelationManagers/LinkedVkAccounts.php \
+  app/Filament/RelationManagers/LinkedVkTokens.php \
+  app/Filament/RelationManagers/LinkedWebsiteAccounts.php \
+  app/Filament/RelationManagers/ReadOnlyLinks.php \
+  app/Filament/Resources/CmsPlatformResource.php \
+  app/Filament/Resources/CmsPlatformResource/Pages/ViewCmsPlatform.php \
+  app/Filament/Resources/DomainRegistrarResource.php \
+  app/Filament/Resources/DomainRegistrarResource/Pages/ViewDomainRegistrar.php \
+  app/Filament/Resources/EmailAccountResource.php \
+  app/Filament/Resources/EmailDomainResource.php \
+  app/Filament/Resources/EmailDomainResource/Pages/ViewEmailDomain.php \
+  app/Filament/Resources/MobileDeviceResource/RelationManagers/SlotsRelationManager.php \
+  app/Filament/Resources/PersonResource.php \
+  app/Filament/Resources/PhoneNumberResource.php \
+  app/Filament/Resources/RegistrarAccountResource.php \
+  app/Filament/Resources/VkAccountResource.php \
+  app/Filament/Resources/VkAccountResource/RelationManagers/TokensRelationManager.php \
+  app/Filament/Resources/VkApplicationResource.php \
+  app/Filament/Resources/WebsiteResource/RelationManagers/AccountsRelationManager.php \
+  app/Filament/Resources/WebsiteResource/RelationManagers/RelatedWebsitesRelationManager.php \
+  app/Models/EmailAccount.php \
+  app/Models/PhoneNumber.php \
+  app/Models/VkAccount.php \
+  app/Services/Backups/BackupRestore.php \
+  app/Services/Backups/BackupSchema.php \
+  app/Services/Backups/BackupWorkbook.php \
+  app/Services/Backups/PersonalBackup.php \
+  database/migrations/2026_12_20_120000_add_phone_number_to_vk_accounts.php \
+  extensions/chrome/README.md \
+  extensions/chrome/background.js \
+  extensions/chrome/form.js \
+  extensions/chrome/inline.js \
+  extensions/chrome/manifest.json \
+  extensions/chrome/options.html \
+  extensions/chrome/popup.html \
+  extensions/chrome/popup.js \
+  tests/Feature/BrowserAccessTest.php \
+  tests/Feature/InventoryMonitoringTest.php \
+  tests/Feature/ReciprocalRelationsTest.php \
+  tests/Feature/VkGroupsTest.php \
+  tests/Feature/VkOAuthInventoryTest.php \
+  tests/Feature/WebsiteInventoryTest.php \
+  tests/TestCase.php \
+  tests/browser-extension/test_form.mjs \
+  tests/browser-extension/test_inline_picker.py
+git diff --cached --stat
+git commit -m "Взаимные связи сущностей, локальные номера ВК и Chrome 1.3.0"
+git push origin main
+```
+
+**Production (после сохранения резервной копии):**
+
+```bash
+git pull --ff-only
+php artisan migrate --force
+php artisan optimize:clear
+```

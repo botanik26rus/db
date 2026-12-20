@@ -51,6 +51,8 @@ class PersonResource extends Resource
         ]);
     }
 
+    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedSimCards::class]; }
+
     public static function getPages(): array
     {
         return ['index'=>Pages\ListPersons::route('/'), 'create'=>Pages\CreatePerson::route('/create'), 'edit'=>Pages\EditPerson::route('/{record}/edit')];

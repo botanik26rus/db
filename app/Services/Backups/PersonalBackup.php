@@ -71,6 +71,9 @@ final class PersonalBackup
                     if (! isset($ids[$target][$ref])) {
                         throw new RuntimeException('Invalid backup relation');
                     }
+                    if ($table === 'vk_accounts' && $field === 'phone_number_id' && ($ids[$target][$ref]['type'] === 'adapter' || empty($ids[$target][$ref]['number']))) {
+                        throw new RuntimeException('Invalid VK phone relation');
+                    }
                     if ($table === 'email_accounts' && $field === 'email_domain_id' && \App\Models\EmailDomain::fromAddress($row['login']) !== $ids[$target][$ref]['name']) throw new RuntimeException('Invalid mail domain relation');
                     if ($table === 'phone_numbers' && $field === 'adapter_id' && ($row['type'] !== 'esim' || $ids[$target][$ref]['type'] !== 'adapter' || $row['mobile_device_slot_id'] !== null)) {
                         throw new RuntimeException('Invalid backup relation');

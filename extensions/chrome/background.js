@@ -1,5 +1,6 @@
 import {api,siteOrigin,panelOrigin,sitePermission} from './api.js';
-import {inspectOrFill} from './form.js';
+import './form.js';
+const inspectOrFill=globalThis.__ppInspectOrFill;
 let cache=null,pending=null,epoch=0;
 async function counts(){
   if(cache&&Date.now()-cache.time<20000)return cache.data;
@@ -8,20 +9,26 @@ async function counts(){
   const task=api('counts').then(r=>{if(current===epoch)cache={time:Date.now(),data:r.counts};return r.counts;}).finally(()=>{if(pending===task)pending=null;});
   pending=task;return task;
 }
-async function refresh(tabId){
+async function refresh(tabId,{show=false}={}){
   try{
     const t=await chrome.tabs.get(tabId), origin=siteOrigin(t.url);
     await chrome.action.setBadgeText({tabId,text:''});
-    if(!origin||t.incognito)return;
+    if(!origin||t.incognito)return {ok:false,error:'Откройте веб-почту в обычной вкладке.'};
     const n=(await counts())[origin]||0;
-    const now=await chrome.tabs.get(tabId);if(siteOrigin(now.url)!==origin)return;
+    const now=await chrome.tabs.get(tabId);
+    if(siteOrigin(now.url)!==origin||now.incognito)return {ok:false,error:'Вкладка изменилась.'};
     await chrome.action.setBadgeBackgroundColor({tabId,color:'#4847a7'});
     await chrome.action.setBadgeText({tabId,text:n?String(Math.min(n,99))+(n>99?'+':''):''});
-    if(!n){try{await chrome.tabs.sendMessage(tabId,{type:'inline-refresh'},{frameId:0});}catch{}return;}
-    if(!now.active||origin===await panelOrigin()||!await chrome.permissions.contains({origins:[sitePermission(origin)]}))return;
+    if(!n){try{await chrome.tabs.sendMessage(tabId,{type:'inline-refresh'},{frameId:0});}catch{}return {ok:false,error:'Нет подходящих почтовых ящиков.'};}
+    if(!now.active||origin===await panelOrigin())return {ok:false,error:'Откройте активную вкладку веб-почты.'};
+    if(!await chrome.permissions.contains({origins:[sitePermission(origin)]}))return {ok:false,error:'Разрешите показ окна на этом сайте.'};
     // Only the active, explicitly permitted matching site gets injected, in the isolated world.
-    await chrome.scripting.executeScript({target:{tabId},world:'ISOLATED',files:['picker.js','inline.js']});
-  }catch{try{await chrome.action.setBadgeText({tabId,text:''});await chrome.tabs.sendMessage(tabId,{type:'inline-refresh'},{frameId:0});}catch{}}
+    const [injected]=await chrome.scripting.executeScript({target:{tabId},world:'ISOLATED',files:['form.js','picker.js','inline.js']});
+    if(show&&injected?.documentId){
+      return await chrome.tabs.sendMessage(tabId,{type:'inline-show'},{documentId:injected.documentId});
+    }
+    return {ok:true};
+  }catch(e){try{await chrome.action.setBadgeText({tabId,text:''});await chrome.tabs.sendMessage(tabId,{type:'inline-refresh'},{frameId:0});}catch{}return {ok:false,error:e.message||'Не удалось показать выбор на странице.'};}
 }
 async function active(){for(const t of await chrome.tabs.query({active:true}))if(t.id!==undefined)refresh(t.id);}
 function invalidate(){epoch++;cache=null;pending=null;active();}
@@ -41,7 +48,7 @@ async function inlineRequest(message,sender){
   const target={tabId,documentIds:[doc]};
   if(message.type==='inline-matches'){
     const list=await api('matches',{origin});await check();
-    // No password or session token is returned to the content script.
+    // Never return passwords to the selector.
     return {ok:true,accounts:list.accounts.map(a=>({source:a.source,id:a.id,label:a.label,login:a.login,email:a.email}))};
   }
   if(!origin.startsWith('https://'))throw new Error('Заполнение доступно только через HTTPS.');
@@ -62,6 +69,9 @@ async function inlineRequest(message,sender){
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(sender.id!==chrome.runtime.id)return;
   if(message?.type==='refresh'&&[chrome.runtime.getURL('popup.html'),chrome.runtime.getURL('options.html')].includes(sender.url)){invalidate();return;}
+  if(message?.type==='show-inline'&&sender.url===chrome.runtime.getURL('popup.html')){
+    (async()=>{const [tab]=await chrome.tabs.query({active:true,currentWindow:true});if(tab?.id!==message.tabId||siteOrigin(tab.url)!==message.origin)return {ok:false,error:'Вкладка изменилась.'};epoch++;cache=null;pending=null;return refresh(tab.id,{show:true});})().then(respond,e=>respond({ok:false,error:e.message}));return true;
+  }
   if(!['inline-matches','inline-fill'].includes(message?.type)||!sender.tab)return;
   inlineRequest(message,sender).then(respond,e=>respond({ok:false,error:e.message||'Ошибка подключения.'}));return true;
 });

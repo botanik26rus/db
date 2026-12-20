@@ -36,7 +36,11 @@ class CmsPlatformResource extends Resource
             TextColumn::make('name')->label('Название')->searchable()->sortable(),
             TextColumn::make('category')->label('Категория')->formatStateUsing(fn ($state) => CmsPlatform::CATEGORIES[$state] ?? $state)->sortable(),
             TextColumn::make('websites_count')->label('Моих сайтов')->counts(['websites'=>fn ($query) => $query->ownedBy(auth()->id())]),
-        ])->defaultSort('name')->recordActions([Actions\EditAction::make()->label('Изменить'),Actions\DeleteAction::make()->label('Удалить')]);
+        ])->defaultSort('name')->recordActions([Actions\Action::make('relatedRecords')->label('Связанные записи')->icon('heroicon-o-link')
+                    ->authorize(fn (CmsPlatform $record) => \Illuminate\Support\Facades\Gate::allows('view',$record))
+                    ->url(fn (CmsPlatform $record) => static::getUrl('view',['record'=>$record])), Actions\EditAction::make()->label('Изменить'),Actions\DeleteAction::make()->label('Удалить')]);
     }
-    public static function getPages(): array { return ['index'=>Pages\ManageCmsPlatforms::route('/')]; }
+    public static function getRelations(): array { return [\App\Filament\Resources\WebsiteResource\RelationManagers\RelatedWebsitesRelationManager::class]; }
+
+    public static function getPages(): array { return ['index'=>Pages\ManageCmsPlatforms::route('/'), 'view'=>Pages\ViewCmsPlatform::route('/{record}')]; }
 }

@@ -39,11 +39,13 @@ class SlotsRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         $this->ownedDevice();
-        return PanelTable::apply($table)->modifyQueryUsing(fn (Builder $query) => $query->ownedBy(auth()->id())->with(['simCard']))
+        return PanelTable::apply($table)->modifyQueryUsing(fn (Builder $query) => $query->ownedBy(auth()->id())->with(['simCard'=>fn ($query) => $query->ownedBy(auth()->id())]))
             ->defaultSort('slot_number')->columns([
                 TextColumn::make('slot_number')->label('Слот')->sortable(),
                 TextColumn::make('imei')->label('IMEI')->searchable()->placeholder('—'),
-                TextColumn::make('sim')->label('Установлено')->state(fn (MobileDeviceSlot $record) => $record->simCard ? ($record->simCard->number ?? $record->simCard->description ?? 'SIM').' · '.(\App\Models\PhoneNumber::TYPES[$record->simCard->type] ?? $record->simCard->type) : 'Свободен'),
+                TextColumn::make('sim')->label('Установлено')->state(fn (MobileDeviceSlot $record) => $record->simCard ? ($record->simCard->number ?? $record->simCard->description ?? 'SIM').' · '.(\App\Models\PhoneNumber::TYPES[$record->simCard->type] ?? $record->simCard->type) : 'Свободен')
+                    ->url(fn (MobileDeviceSlot $record) => $record->simCard && Gate::allows('view',$record->simCard) ? \App\Filament\Resources\PhoneNumberResource::getUrl('edit',['record'=>$record->simCard]) : null)
+                    ->color('primary'),
             ])->headerActions([
                 PanelTable::modalCreate(Actions\CreateAction::make()->label('Добавить слот'))
                     ->using(function (array $data): MobileDeviceSlot {

@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 11;
+    public const VERSION = 12;
     public const BROWSER_TABLES = ['website_accounts', 'website_databases', 'email_accounts', 'registrar_accounts', 'vps_hosters', 'vps_server_accounts', 'vk_accounts', 'phone_numbers'];
     public const VK_TASK_DEFAULTS = ['vk_accounts'=>['friend_token_policy'=>'auto','stats_auto_enabled'=>true], 'vk_account_tokens'=>['source'=>'oauth','permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'for_friends'=>null]];
     public const MONITOR_DEFAULTS = ['vk_accounts'=>['token_status'=>null,'token_checked_at'=>null,'token_error'=>null,'stats_checked_at'=>null,'stats_attempted_at'=>null,'stats_error'=>null,'vk_last_seen_at'=>null,'vk_online'=>null,'vk_screen_name'=>null,'vk_profile_status'=>null,'vk_photo_url'=>null], 'domains'=>['dns_nameservers'=>null,'dns_public_ips'=>null,'dns_records'=>null,'dns_zone_status'=>null,'dns_checked_at'=>null]];
@@ -31,7 +31,7 @@ final class BackupSchema
         'mobile_devices' => [MobileDevice::class, 'Телефоны', ['name','notes'], [], []],
         'mobile_device_slots' => [MobileDeviceSlot::class, 'Слоты телефонов', ['mobile_device_id','slot_number','imei'], [], ['mobile_device_id'=>'mobile_devices']],
         'phone_numbers' => [PhoneNumber::class, 'SIM-карты и номера', ['number','operator','type','description','mobile_device_slot_id','adapter_id','contract_number','contract_signed_on','cabinet_url','person_id', 'browser_enabled','browser_url'], ['password'], ['mobile_device_slot_id'=>'mobile_device_slots','adapter_id'=>'phone_numbers','person_id'=>'persons']],
-        'vk_accounts' => [VkAccount::class, 'Аккаунты ВКонтакте', ['vkid','username','login','email','desc','time','friends','friendsget','followers','price','mess','check_token','mobile','eros_rew','image','private_image','deleted_at','friend_token_policy','stats_auto_enabled', ...VkAccount::MONITOR_FIELDS, 'groups_synced_at', 'browser_enabled','browser_url'], ['pass','token'], []],
+        'vk_accounts' => [VkAccount::class, 'Аккаунты ВКонтакте', ['vkid','username','login','email','desc','time','friends','friendsget','followers','price','mess','check_token','mobile','eros_rew','image','private_image','deleted_at','friend_token_policy','stats_auto_enabled', ...VkAccount::MONITOR_FIELDS, 'groups_synced_at', 'phone_number_id', 'browser_enabled','browser_url'], ['pass','token'], ['phone_number_id'=>'phone_numbers']],
         'vk_applications' => [VkApplication::class, 'Приложения ВК', ['name','client_id','mode','scope','api_version','notes'], ['client_secret','service_token'], []],
         'vk_account_tokens' => [VkAccountToken::class, 'Токены приложений ВК', ['vk_account_id','vk_application_id','auth_mode','source','requested_scope','granted_scope','permissions_mask','permissions_checked_at','permissions_error','for_friends','obtained_at','expires_at','refresh_attempted_at','refresh_error','status','checked_at','check_error','auto_refresh','is_primary'], ['access_token','refresh_token','device_id'], ['vk_account_id'=>'vk_accounts','vk_application_id'=>'vk_applications']],
         'vps_hosters' => [VpsHoster::class, 'Хостеры', ['name','website','email_account_id','login', 'browser_enabled','browser_url'], ['password'], ['email_account_id'=>'email_accounts']],
@@ -46,7 +46,8 @@ final class BackupSchema
 
     public static function nullableLink(string $table, string $field): bool
     {
-        return ($table === 'email_accounts' && $field === 'email_domain_id')
+        return ($table === 'vk_accounts' && $field === 'phone_number_id')
+            || ($table === 'email_accounts' && $field === 'email_domain_id')
             || ($table === 'websites' && in_array($field, ['domain_id','cms_platform_id','vps_hoster_id','vps_server_id'], true))
             || ($table === 'website_accounts' && $field === 'email_account_id')
             || ($table === 'domains' && $field === 'registrar_account_id')

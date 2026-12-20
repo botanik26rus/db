@@ -3,7 +3,7 @@
 namespace App\Filament\Resources;
 
 use App\Filament\Resources\VkAccountResource\Pages;
-use App\Models\VkAccount;
+use App\Models\{VkAccount, PhoneNumber};
 use App\Services\Vk\VkMonitor;
 use App\Services\Vk\VkFriendRequests;
 use Filament\Notifications\Notification;
@@ -48,7 +48,19 @@ class VkAccountResource extends Resource
                     ->rule(fn (?VkAccount $record) => Rule::unique('vk_accounts','vkid')->where('user_id',auth()->id())->ignore($record?->getKey())),
                 Forms\Components\TextInput::make('username')->label('Имя / название')->maxLength(100),
                 Forms\Components\TextInput::make('email')->label('Email')->email()->maxLength(255),
-                Forms\Components\TextInput::make('login')->label('Логин / телефон')->maxLength(255),
+                Forms\Components\TextInput::make('login')->label('Логин / телефон ВК')->maxLength(255),
+                Forms\Components\Select::make('phone_number_id')->label('Мой номер (локальная привязка)')
+                    ->relationship('phoneNumber','number',fn (Builder $query) => $query->ownedBy(auth()->id())->whereNotNull('number')->where('type','!=','adapter')->orderBy('number'))
+                    ->searchable()->preload()->live()->placeholder('Не привязан')
+                    ->afterLabel([Actions\Action::make('openInventoryPhone')->label('Открыть номер')
+                        ->url(function (\Filament\Schemas\Components\Utilities\Get $get): ?string {
+                            $id = $get('phone_number_id');
+                            $phone = (is_string($id) || is_int($id)) && ctype_digit((string)$id) ? PhoneNumber::query()->ownedBy(auth()->id())->find($id) : null;
+                            return $phone && Gate::allows('view',$phone) ? PhoneNumberResource::getUrl('edit',['record'=>$phone]) : null;
+                        })
+                        ->visible(fn (\Filament\Schemas\Components\Utilities\Get $get) => filled($get('phone_number_id')))])
+                    ->rule(fn () => Rule::exists('phone_numbers','id')->where('user_id',auth()->id())->where(fn ($query) => $query->whereNotNull('number')->where('type','!=','adapter')))
+                    ->helperText('Связь с номером из реестра. Не изменяет логин, телефон и статус подтверждения в ВКонтакте.'),
                 Forms\Components\TextInput::make('pass')->label('Пароль')->password()->revealable()->maxLength(255),
                 Forms\Components\Textarea::make('desc')->label('Заметка')->rows(2)->maxLength(255)->columnSpanFull(),
             ]),
@@ -87,6 +99,7 @@ class VkAccountResource extends Resource
     public static function table(Table $table): Table
     {
         return \App\Filament\Support\PanelTable::apply($table)
+            ->modifyQueryUsing(fn (Builder $query) => $query->with(['phoneNumber'=>fn ($query) => $query->ownedBy(auth()->id())]))
             ->columns([
                 Tables\Columns\ImageColumn::make('avatar')
                     ->state(fn (VkAccount $record): ?string => $record->private_image ?: ($record->vk_photo_url ?: $record->image))
@@ -111,6 +124,9 @@ class VkAccountResource extends Resource
                     ->label('Логин / телефон')
                     ->placeholder('—')
                     ->searchable(),
+                Tables\Columns\TextColumn::make('phoneNumber.number')->label('Мой номер')->placeholder('—')
+                    ->url(fn (VkAccount $record): ?string => $record->phoneNumber && Gate::allows('view',$record->phoneNumber) ? PhoneNumberResource::getUrl('edit',['record'=>$record->phoneNumber]) : null)
+                    ->color('primary')->sortable()->toggleable(),
                 Tables\Columns\TextColumn::make('token_status')
                     ->label('Статус токена')
                     ->default('unchecked')
@@ -156,7 +172,7 @@ class VkAccountResource extends Resource
                 Tables\Columns\TextColumn::make('vk_last_seen_at')->label('Последний онлайн')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->sortable(),
                 Tables\Columns\TextColumn::make('token_checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->toggleable(isToggledHiddenByDefault: true),
                 Tables\Columns\IconColumn::make('mobile')
-                    ->label('Телефон подтверждён')
+                    ->label('Телефон подтверждён в VK')
                     ->boolean()
                     ->sortable(),
 
@@ -175,7 +191,9 @@ class VkAccountResource extends Resource
             ])
             ->searchPlaceholder('VK ID, имя, email, логин / телефон')
             ->filters([
-                Tables\Filters\TrashedFilter::make(), // Автоматический фильтр для просмотра удаленных аккаунтов
+                Tables\Filters\TrashedFilter::make(),
+                Tables\Filters\SelectFilter::make('phone_number_id')->label('Мой номер')
+                    ->relationship('phoneNumber','number',fn (Builder $query) => $query->ownedBy(auth()->id())->whereNotNull('number'))->searchable(), // Автоматический фильтр для просмотра удаленных аккаунтов
                 Tables\Filters\SelectFilter::make('token_status')
                     ->label('Статус токена')
                     ->options(['unchecked' => 'Не проверен'] + VkAccount::TOKEN_LABELS)

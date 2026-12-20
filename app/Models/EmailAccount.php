@@ -4,7 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\BelongsToUser;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany};
 use Illuminate\Validation\ValidationException;
 
 class EmailAccount extends Model
@@ -13,6 +13,9 @@ class EmailAccount extends Model
 
     protected $fillable = ['login', 'password', 'email_domain_id'];
     protected $hidden = ['password'];
+
+    public function vpsHosters(): HasMany { return $this->hasMany(VpsHoster::class); }
+    public function websiteAccounts(): HasMany { return $this->hasMany(WebsiteAccount::class); }
 
     public function emailDomain(): BelongsTo { return $this->belongsTo(EmailDomain::class); }
 

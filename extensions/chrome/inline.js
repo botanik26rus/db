@@ -5,21 +5,37 @@
   if(window.top!==window||!['https:','http:'].includes(location.protocol))return;
   let host=null, anchor=null, picker=null, status=null, heading=null, lastKey='', timer=null, dismissed=false, loading=false, lastFetch=0, current=[], finished=false;
   const send=(type,extra={})=>chrome.runtime.sendMessage({type,...extra});
-  function visible(e){const r=e.getBoundingClientRect(),s=getComputedStyle(e);return !e.disabled&&!e.readOnly&&r.width>0&&r.height>0&&s.visibility==='visible'&&s.display!=='none'&&s.opacity!=='0';}
-  function find(){const all=[...document.querySelectorAll('input')].filter(visible);const passwords=all.filter(e=>e.type==='password');if(passwords.length===1&&!passwords[0].autocomplete.includes('new-password'))return passwords[0];if(passwords.length)return null;
-    // On two-step login pages, require a positively identified username/email field.
-    const logins=all.filter(e=>['text','email','tel'].includes(e.type)&&! /search|captcha|otp|code|pin|token/i.test(e.name+' '+e.id)&&! /one-time-code|new-password|cc-/.test(e.autocomplete)&&(/\b(username|email|tel)\b/.test(e.autocomplete)||/login|username|identifier|account/i.test(e.name+' '+e.id)|| (e.type==='email'&&/login|signin|auth/i.test(location.pathname+' '+(e.form?.id||'')+' '+(e.form?.action||'')))));return logins.length===1?logins[0]:null;
-  }
+  function find(){try{const result=globalThis.__ppInspectOrFill?.(origin,null,null,'email',true);return result?.ok?result.anchor:null;}catch{return null;}}
   function hide(){if(host){host.hidden=true;host.style.display='none';}}
-  function position(){if(!host||host.hidden||!anchor)return;const r=anchor.getBoundingClientRect();const w=Math.min(395,innerWidth-24);host.style.width=w+'px';const x=Math.max(12,Math.min(innerWidth-w-12,r.left));const below=r.bottom+8, above=r.top-host.offsetHeight-8;host.style.left=x+'px';host.style.top=Math.max(12,Math.min(innerHeight-host.offsetHeight-12,below+host.offsetHeight+165<=innerHeight?below:above>12?above:below))+'px';}
+  function position(){
+    if(!host||host.hidden||!anchor)return;
+    const r=anchor.getBoundingClientRect(), w=Math.min(395,Math.max(1,innerWidth-24));
+    host.style.width=w+'px';const h=host.offsetHeight;
+    // Prefer beside the login form on desktop; fall back to above/below on narrow screens.
+    const form=(anchor.form||anchor).getBoundingClientRect();
+    let x,y;
+    if(form.right+w+24<=innerWidth){x=form.right+12;y=r.top;}
+    else if(form.left-w-24>=0){x=form.left-w-12;y=r.top;}
+    else {x=r.left;y=r.bottom+h+200<=innerHeight?r.bottom+8:r.top-h-8;}
+    host.style.left=Math.max(12,Math.min(innerWidth-w-12,x))+'px';
+    host.style.top=Math.max(12,Math.min(innerHeight-h-12,y))+'px';
+  }
   function mount(){host=document.createElement('div');host.style.cssText='all:initial;position:fixed;z-index:2147483647;display:block;box-sizing:border-box;';
     const shadow=host.attachShadow({mode:'closed'});const style=document.createElement('style');style.textContent=CSS_TEXT;const card=document.createElement('section');card.className='pp-card';const top=document.createElement('div');top.className='pp-head';heading=document.createElement('strong');const close=document.createElement('button');close.type='button';close.className='pp-close';close.textContent='×';close.setAttribute('aria-label','Закрыть');close.onclick=e=>{if(e.isTrusted){dismissed=true;hide();}};top.append(heading,close);picker=document.createElement('div');status=document.createElement('div');status.className='pp-status';status.setAttribute('role','status');card.append(top,picker,status);shadow.append(style,card);document.documentElement.append(host);
   }
-  function render(rows){current=rows;if(!rows.length){lastKey='';hide();return;}if(!host||!host.isConnected){mount();lastKey='';}const key=JSON.stringify(rows);if(lastKey!==key){lastKey=key;heading.textContent='Найдено аккаунтов: '+rows.length;status.textContent=location.protocol==='http:'?'Заполнение доступно только через HTTPS.':'';globalThis.__ppPicker(picker,rows,async a=>{status.textContent='Заполнение…';try{const r=await send('inline-fill',{source:a.source,id:a.id});if(!r?.ok)throw new Error(r?.error||'Не удалось заполнить форму.');status.textContent=r.mode==='login'?'Логин заполнен. Продолжите вход.':'Данные заполнены.';finished=true;hide();}catch(e){status.textContent=e.message||'Ошибка заполнения.';}},{disabled:location.protocol!=='https:'});}if(!dismissed&&!finished){host.hidden=false;host.style.display='block';position();}}
-  async function scan(force=false){if(document.hidden)return;const a=find();if(a!==anchor){anchor=a;dismissed=false;finished=false;}if(!anchor){hide();return;}if(dismissed||finished){hide();return;}if(loading)return;if(!force&&lastFetch&&Date.now()-lastFetch<25000){if(current.length)render(current);return;}loading=true;try{const r=await send('inline-matches');lastFetch=Date.now();if(!r?.ok){current=[];lastKey='';hide();return;}if(find()&&anchor)render(r.accounts||[]);}catch{current=[];lastKey='';hide();}finally{loading=false;}}
+  function render(rows){current=rows;if(!rows.length){lastKey='';hide();return;}if(!host||!host.isConnected){mount();lastKey='';}const key=JSON.stringify(rows);if(lastKey!==key){lastKey=key;heading.textContent='Почтовые ящики · '+rows.length;status.textContent=location.protocol==='http:'?'Заполнение доступно только через HTTPS.':'';globalThis.__ppPicker(picker,rows,async a=>{status.textContent='Заполнение…';try{const r=await send('inline-fill',{source:a.source,id:a.id});if(!r?.ok)throw new Error(r?.error||'Не удалось заполнить форму.');status.textContent=r.mode==='login'?'Логин заполнен. Продолжите вход.':'Данные заполнены.';finished=true;hide();}catch(e){status.textContent=e.message||'Ошибка заполнения.';}},{disabled:location.protocol!=='https:'});}if(!dismissed&&!finished){host.hidden=false;host.style.display='block';position();}}
+  async function scan(force=false){if(document.hidden)return false;const a=find();if(a!==anchor){anchor=a;dismissed=false;finished=false;}if(!anchor){hide();return false;}if(dismissed||finished){hide();return false;}if(loading)return !!anchor;if(!force&&lastFetch&&Date.now()-lastFetch<25000){if(current.length)render(current);return !!current.length;}loading=true;try{const r=await send('inline-matches');lastFetch=Date.now();if(!r?.ok){current=[];lastKey='';hide();return false;}if(find()&&anchor){render(r.accounts||[]);return !!current.length;}return false;}catch{current=[];lastKey='';hide();return false;}finally{loading=false;}}
   function schedule(){if(timer)return;timer=setTimeout(()=>{timer=null;scan();},180);}
   const observer=new MutationObserver(records=>{if(records.some(r=>r.target!==host))schedule();});observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['type','class','style','hidden','disabled','readonly','autocomplete']});
   addEventListener('scroll',position,true);addEventListener('resize',position);document.addEventListener('visibilitychange',()=>{if(!document.hidden)scan(true);else hide();});document.addEventListener('focusin',schedule);setInterval(()=>scan(true),30000);
-  chrome.runtime.onMessage.addListener((m,s)=>{if(s.id!==chrome.runtime.id)return;if(m?.type==='inline-refresh'){lastFetch=0;current=[];lastKey='';hide();scan(true);}});
+  chrome.runtime.onMessage.addListener((m,s,respond)=>{
+    if(s.id!==chrome.runtime.id)return;
+    if(m?.type==='inline-refresh'){lastFetch=0;current=[];lastKey='';hide();scan(true);}
+    if(m?.type==='inline-show'){
+      dismissed=false;finished=false;lastFetch=0;
+      scan(true).then(found=>respond(found?{ok:true}:{ok:false,error:'Форма входа не найдена или нет доступных ящиков. Откройте страницу входа.'}));
+      return true;
+    }
+  });
   globalThis.__ppInline={refresh:()=>scan(true)};scan(true);
 })();

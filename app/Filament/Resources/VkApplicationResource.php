@@ -89,5 +89,7 @@ class VkApplicationResource extends Resource
                 ]]);
             });
     }
+    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedVkTokens::class]; }
+
     public static function getPages(): array { return ['index'=>Pages\ListVkApplications::route('/'),'create'=>Pages\CreateVkApplication::route('/create'),'edit'=>Pages\EditVkApplication::route('/{record}/edit')]; }
 }

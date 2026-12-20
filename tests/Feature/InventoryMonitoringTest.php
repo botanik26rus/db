@@ -124,7 +124,7 @@ class InventoryMonitoringTest extends TestCase
         $domain=$owner->domains()->create(['name'=>'example.test','domain_registrar_id'=>$reg->id]);
         $domain->forceFill(['dns_nameservers'=>'ns1.reg.ru'])->save();
         $data=app(PersonalBackup::class)->snapshot($owner,true);
-        $this->assertSame(11,$data['version']);
+        $this->assertSame(12,$data['version']);
         $target=User::factory()->create();
         app(BackupRestore::class)->restore($target,$data,true);
         $this->assertSame('ns1.reg.ru',$target->domains()->sole()->dns_nameservers);

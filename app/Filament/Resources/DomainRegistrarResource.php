@@ -69,16 +69,20 @@ class DomainRegistrarResource extends Resource
             ])
             ->defaultSort('name')
             ->recordActions([
-                Actions\EditAction::make()->label('Изменить'),
+                Actions\Action::make('relatedRecords')->label('Связанные записи')->icon('heroicon-o-link')
+                    ->authorize(fn (DomainRegistrar $record) => \Illuminate\Support\Facades\Gate::allows('view',$record))
+                    ->url(fn (DomainRegistrar $record) => static::getUrl('view',['record'=>$record])), Actions\EditAction::make()->label('Изменить'),
                 Actions\DeleteAction::make()
                     ->label('Удалить'),
             ]);
     }
 
+    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedDomains::class, \App\Filament\RelationManagers\LinkedRegistrarAccounts::class]; }
+
     public static function getPages(): array
     {
         return [
-            'index' => Pages\ManageDomainRegistrars::route('/'),
+            'index' => Pages\ManageDomainRegistrars::route('/'), 'view'=>Pages\ViewDomainRegistrar::route('/{record}'),
         ];
     }
 }

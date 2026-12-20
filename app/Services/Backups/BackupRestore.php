@@ -166,6 +166,15 @@ final class BackupRestore
             }
             unset($row);
             $data['tables']['vk_account_groups'] = [];
+            $data['version'] = 11;
+        }
+        if (($data['version'] ?? null) === 11) {
+            if (!is_array($data['tables']['vk_accounts'] ?? null)) throw new RuntimeException('Invalid legacy VK backup');
+            foreach ($data['tables']['vk_accounts'] as &$row) {
+                if (!is_array($row) || array_key_exists('phone_number_id',$row)) throw new RuntimeException('Invalid legacy VK phone relation');
+                $row['phone_number_id'] = null;
+            }
+            unset($row);
             $data['version'] = BackupSchema::VERSION;
         }
         return $data;
@@ -209,7 +218,7 @@ final class BackupRestore
         foreach ($added as $table) $data['tables'][$table] = [];
         if ($version < 5) foreach (BackupSchema::MONITOR_DEFAULTS as $table=>$defaults) {
             if (! is_array($data['tables'][$table]) || ! array_is_list($data['tables'][$table])) throw new RuntimeException('Invalid legacy table');
-            $oldFields = array_diff_key(array_flip(BackupSchema::columns($table,$data['secrets'])),$defaults,BackupSchema::VK_TASK_DEFAULTS[$table]??[], array_flip(['browser_enabled','browser_url','groups_synced_at']));
+            $oldFields = array_diff_key(array_flip(BackupSchema::columns($table,$data['secrets'])),$defaults,BackupSchema::VK_TASK_DEFAULTS[$table]??[], array_flip(['browser_enabled','browser_url','groups_synced_at','phone_number_id']));
             foreach ($data['tables'][$table] as &$row) {
                 if (! is_array($row) || array_diff_key($row,$oldFields) || array_diff_key($oldFields,$row)) throw new RuntimeException('Invalid legacy row');
                 $row += $defaults;

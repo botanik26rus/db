@@ -120,6 +120,8 @@ class RegistrarAccountResource extends Resource
         return $query->orderBy('label')->get()->mapWithKeys(fn (RegistrarAccount $account) => [$account->id => $account->registrar->name.' — '.$account->label])->all();
     }
 
+    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedDomains::class]; }
+
     public static function getPages(): array
     {
         return ['index' => Pages\ListRegistrarAccounts::route('/'), 'create' => Pages\CreateRegistrarAccount::route('/create'), 'edit' => Pages\EditRegistrarAccount::route('/{record}/edit')];

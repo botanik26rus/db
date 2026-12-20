@@ -120,6 +120,8 @@ class PhoneNumberResource extends Resource
             TextColumn::make('placement')->label('Телефон / слот')->state(fn (PhoneNumber $record) => $record->placementLabel())->wrap(),
             TextColumn::make('person.name')->label('Владелец')->searchable()->placeholder('—'),
             TextColumn::make('profiles_count')->label('Профилей')->counts(['profiles'=>fn (Builder $query) => $query->ownedBy(auth()->id())])->state(fn (PhoneNumber $record) => $record->type === 'adapter' ? $record->profiles_count : null)->placeholder('—'),
+            TextColumn::make('vk_accounts_count')->label('ВК')->counts(['vkAccounts'=>fn (Builder $query) => $query->ownedBy(auth()->id())->withTrashed()])
+                ->badge()->color('gray')->sortable()->url(fn (PhoneNumber $record) => static::getUrl('edit',['record'=>$record]))->toggleable(),
             TextColumn::make('contract_number')->label('Договор')->searchable()->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('contract_signed_on')->label('Дата договора')->date('d.m.Y')->sortable()->toggleable(isToggledHiddenByDefault: true),
             TextColumn::make('cabinet_url')->label('Личный кабинет')->limit(45)->toggleable(isToggledHiddenByDefault: true),
@@ -145,6 +147,8 @@ class PhoneNumberResource extends Resource
                 return view('filament.email-accounts.reveal-password',['password'=>$sim->password ?? 'Пароль не задан']);
             });
     }
+
+    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedVkAccounts::class, \App\Filament\RelationManagers\LinkedProfiles::class]; }
 
     public static function getPages(): array
     {

@@ -46,6 +46,9 @@ class PhoneNumber extends Model
             if (in_array($sim->type, ['virtual','unknown'], true) && $sim->number === null) self::invalid('number', 'Укажите номер телефона.');
             if ($sim->type === 'adapter' && ($sim->number !== null || $sim->adapter_id !== null)) self::invalid('number', 'Номер телефона указывается в профиле eSIM, не в адаптере.');
             if ($sim->type === 'adapter' && trim((string) $sim->description) === '') self::invalid('description', 'Укажите название адаптера.');
+            if ($sim->exists && $sim->isDirty(['number','type']) && ($sim->number === null || $sim->type === 'adapter') && $sim->vkAccounts()->withTrashed()->exists()) {
+                self::invalid('number', 'Сначала отвяжите аккаунты ВКонтакте от этого номера (включая корзину).');
+            }
             if ($sim->exists && $sim->isDirty('type') && $sim->type !== 'adapter' && $sim->profiles()->exists()) self::invalid('type', 'Сначала отвяжите профили eSIM.');
             if ($sim->mobile_device_slot_id !== null && self::query()->where('mobile_device_slot_id', $sim->mobile_device_slot_id)->when($sim->exists, fn ($q) => $q->whereKeyNot($sim->id))->exists()) self::invalid('mobile_device_slot_id', 'Этот слот уже занят.');
             if ($sim->cabinet_url !== null && (! is_string($sim->cabinet_url) || ! filter_var($sim->cabinet_url, FILTER_VALIDATE_URL) || ! preg_match('~^https?://~i', $sim->cabinet_url))) self::invalid('cabinet_url', 'Укажите корректный HTTP(S)-адрес.');
@@ -69,6 +72,7 @@ class PhoneNumber extends Model
     public function person(): BelongsTo { return $this->belongsTo(Person::class); }
     public function slot(): BelongsTo { return $this->belongsTo(MobileDeviceSlot::class, 'mobile_device_slot_id'); }
     public function adapter(): BelongsTo { return $this->belongsTo(self::class, 'adapter_id'); }
+    public function vkAccounts(): HasMany { return $this->hasMany(VkAccount::class); }
     public function profiles(): HasMany { return $this->hasMany(self::class, 'adapter_id'); }
 
     public function placementLabel(): string
