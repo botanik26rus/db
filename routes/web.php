@@ -19,6 +19,12 @@ Route::middleware(['auth','throttle:20,1'])->prefix('oauth/vk')->group(function 
     Route::post('/callback', [\App\Http\Controllers\VkOAuthController::class,'legacy'])->name('vk.oauth.legacy');
 });
 
+Route::middleware(['auth', \Illuminate\Session\Middleware\AuthenticateSession::class, 'throttle:20,1'])->prefix('oauth/ok')->group(function () {
+    Route::get('/choose', [\App\Http\Controllers\OkOAuthController::class,'choose'])->name('ok.oauth.choose');
+    Route::post('/start', [\App\Http\Controllers\OkOAuthController::class,'start'])->name('ok.oauth.start');
+    Route::get('/callback', [\App\Http\Controllers\OkOAuthController::class,'callback'])->name('ok.oauth.callback');
+});
+
 // Browser extension uses the current web session, never a stored panel password.
 Route::middleware(['auth', \Illuminate\Session\Middleware\AuthenticateSession::class, 'throttle:120,1'])
     ->prefix('admin/browser-access-api')->group(function () {

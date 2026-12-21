@@ -14,5 +14,5 @@ class EditOkAccountToken extends EditRecord
         return $data;
     }
     protected function afterSave(): void { $this->data['access_token']=null; $this->data['refresh_token']=null; $this->data['session_secret_key']=null; }
-    protected function getHeaderActions(): array { return [OkAccountTokenResource::secretsAction(), OkAccountTokenResource::checkAction(), OkAccountTokenResource::checkAction(true), OkAccountTokenResource::primaryAction(), Actions\DeleteAction::make()->modalDescription('Удаляется только локальная запись.')]; }
+    protected function getHeaderActions(): array { return [OkAccountTokenResource::secretsAction(), OkAccountTokenResource::checkAction(), OkAccountTokenResource::checkAction(true), OkAccountTokenResource::lifecycleAction(true), OkAccountTokenResource::lifecycleAction(), OkAccountTokenResource::primaryAction(), Actions\DeleteAction::make()->modalDescription('Удаляется только локальная запись.')]; }
 }

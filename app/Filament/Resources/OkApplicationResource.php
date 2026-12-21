@@ -37,10 +37,17 @@ class OkApplicationResource extends Resource
                 TextInput::make('application_key')->label('Публичный ключ')->maxLength(255),
                 OkSecrets::field('client_secret','Секретный ключ'),
                 TextInput::make('scope')->label('Запрошенные разрешения')->maxLength(1024)
-                    ->helperText('Известные: '.implode(', ', OkApplication::PERMISSIONS).'. Запрос прав: api-support@ok.ru. Сохранённый список не подтверждает выдачу.')->columnSpanFull(),
+                    ->helperText('Известные: '.implode(', ', OkApplication::PERMISSIONS).'. Запрос прав: api-support@ok.ru. Сохранённый список не подтверждает выдачу. Адрес возврата классического OAuth: '.\App\Services\Ok\OkOAuth::callback())->columnSpanFull(),
                 Textarea::make('notes')->label('Заметка')->maxLength(4096)->columnSpanFull(),
             ]),
         ]);
+    }
+    public static function settingsAction(): Actions\Action
+    {
+        return Actions\Action::make('openOkApp')->label('Настройки приложения в ОК')->icon('heroicon-o-arrow-top-right-on-square')
+            ->authorize(fn (OkApplication $record)=>\Illuminate\Support\Facades\Gate::allows('view',$record))
+            ->visible(fn (OkApplication $record)=>ctype_digit((string)$record->client_id))
+            ->url(fn (OkApplication $record)=>'https://ok.ru/game/'.$record->client_id)->openUrlInNewTab();
     }
     public static function secretsAction(): Actions\Action { return OkSecrets::reveal(self::class,['client_secret'=>'Секретный ключ']); }
     public static function table(Table $table): Table
@@ -51,7 +58,7 @@ class OkApplicationResource extends Resource
             TextColumn::make('application_key')->label('Публичный ключ'),
             TextColumn::make('secret_present')->label('Секретный ключ')->state(fn(OkApplication $record)=>filled($record->getRawOriginal('client_secret'))?'Есть':'Нет')->badge(),
             TextColumn::make('tokens_count')->label('Токены')->counts(['tokens'=>fn(Builder $query)=>$query->ownedBy(auth()->id())]),
-        ])->recordActions([self::secretsAction(),Actions\EditAction::make(),Actions\DeleteAction::make()->visible(fn(OkApplication $record)=>!$record->tokens()->exists())]);
+        ])->recordActions([self::settingsAction(),self::secretsAction(),Actions\EditAction::make(),Actions\DeleteAction::make()->visible(fn(OkApplication $record)=>!$record->tokens()->exists())]);
     }
     public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedOkApplicationTokens::class]; }
     public static function getPages(): array { return ['index'=>Pages\ListOkApplications::route('/'),'create'=>Pages\CreateOkApplication::route('/create'),'edit'=>Pages\EditOkApplication::route('/{record}/edit')]; }

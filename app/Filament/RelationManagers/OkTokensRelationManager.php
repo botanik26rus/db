@@ -120,14 +120,23 @@ abstract class OkTokensRelationManager extends RelationManager
             ])
             ->filters([SelectFilter::make('status')->label('Статус')->options(OkAccountToken::STATUSES)])
             ->headerActions([
+                Action::make('getToken')->label('Получить токен')->icon('heroicon-o-key')
+                    ->authorize(fn () => $this->canAdd())
+                    ->url(fn () => route('ok.oauth.choose',[($this->accountContext() ? 'account' : 'application') => $this->owner()->id],absolute:false)),
                 Action::make('manual')->label('Добавить токен вручную')->icon('heroicon-o-plus')
                     ->authorize(fn () => $this->canAdd())->schema($this->tokenForm(true))
-                    ->modalDescription('Укажите уже полученный OK REST токен. Проверка выполняется отдельно.')
+                    ->modalDescription('Внесите токен, например сгенерированный создателем в настройках своего приложения ОК. Проверка выполняется отдельно.')
                     ->action(fn (#[\SensitiveParameter] array $data) => $this->addManual($data)),
             ])
             ->recordActions([
                 OkAccountTokenResource::checkAction()->authorize(fn (OkAccountToken $record) => $this->canManage() && Gate::allows('update', $record)),
                 OkAccountTokenResource::checkAction(true)->authorize(fn (OkAccountToken $record) => $this->canManage() && Gate::allows('update', $record)),
+                OkAccountTokenResource::lifecycleAction(true)->authorize(fn (OkAccountToken $record) => $this->canManage() && Gate::allows('update', $record)),
+                OkAccountTokenResource::lifecycleAction()->authorize(fn (OkAccountToken $record) => $this->canManage() && Gate::allows('update', $record)),
+                Action::make('reauthorize')->label('Получить новый токен')->icon('heroicon-o-key')
+                    ->authorize(fn (OkAccountToken $record) => $this->canManage() && Gate::allows('update',$record) && Gate::allows('create',OkAccountToken::class))
+                    ->visible(fn (OkAccountToken $record) => !$record->account?->trashed())
+                    ->url(fn (OkAccountToken $record) => route('ok.oauth.choose',array_filter(['account'=>$record->ok_account_id,'application'=>$record->ok_application_id]),absolute:false)),
                 OkAccountTokenResource::primaryAction()->authorize(fn (OkAccountToken $record) => $this->canManage() && Gate::allows('update', $record))->requiresConfirmation(),
                 OkAccountTokenResource::secretsAction(),
                 Action::make('edit')->label('Изменить')->icon('heroicon-o-pencil-square')
@@ -179,7 +188,7 @@ abstract class OkTokensRelationManager extends RelationManager
         foreach ([
             'access_token' => ['Access token', ''],
             'session_secret_key' => ['Session secret key', 'Если выдан вместе с токеном; иначе используется секрет приложения.'],
-            'refresh_token' => ['Refresh token', 'Автоматический обмен не выполняется.'],
+            'refresh_token' => ['Refresh token', 'Можно обменять явным действием с исходным приложением; старые значения могут быть несовместимы.'],
         ] as $name => [$label, $details]) {
             $field = OkSecrets::field($name, $label, $details)->required($create && $name === 'access_token');
             if ($create) {

@@ -32,7 +32,7 @@ class OkAccountToken extends Model
         }
         return self::STATUSES[$this->status] ?? 'Не проверен';
     }
-    public const SOURCES = ['legacy'=>'Перенесённый','manual'=>'Вручную'];
+    public const SOURCES = ['legacy'=>'Перенесённый','manual'=>'Вручную','oauth'=>'OAuth OK'];
     protected static function booted(): void
     {
         static::saving(function (self $record) {

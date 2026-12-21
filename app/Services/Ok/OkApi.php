@@ -35,6 +35,43 @@ final class OkApi
         return $json;
     }
 
+    /** A candidate must pass the same signed REST identity check before it can be persisted. */
+    public function assertIdentity(OkAccountToken $token, OkApplication $app, string $expected): void
+    {
+        if (!filled($token->access_token) || !filled($app->application_key) ||
+            (!filled($token->session_secret_key) && !filled($app->client_secret))) {
+            throw new OkTokenException('missing');
+        }
+        try {
+            $uid=$this->call($token,$app,'users.getLoggedInUser');
+        } catch (RuntimeException $error) {
+            throw new OkTokenException(preg_match('/^(api_[0-9]{1,9}|network|response)$/D',$error->getMessage()) ? $error->getMessage() : 'response');
+        }
+        if (!is_string($uid) && !is_int($uid)) throw new OkTokenException('response');
+        if ((string)$uid!==$expected) throw new OkTokenException('identity_mismatch');
+    }
+
+    /** Permission is checked at the provider; a requested scope is not proof of a grant. */
+    public function assertLongPermission(OkAccountToken $token, OkApplication $app): void
+    {
+        try {
+            $permission=$this->call($token,$app,'users.hasAppPermission',['ext_perm'=>'LONG_ACCESS_TOKEN']);
+        } catch (RuntimeException $error) {
+            throw new OkTokenException(preg_match('/^(api_[0-9]{1,9}|network|response)$/D',$error->getMessage()) ? $error->getMessage() : 'response');
+        }
+        if ($permission!==true) throw new OkTokenException('no_long_permission');
+    }
+
+    public function touchSession(OkAccountToken $token, OkApplication $app): void
+    {
+        try {
+            $result=$this->call($token,$app,'auth.touchSession');
+        } catch (RuntimeException $error) {
+            throw new OkTokenException(preg_match('/^(api_[0-9]{1,9}|network|response)$/D',$error->getMessage()) ? $error->getMessage() : 'response');
+        }
+        if ($result!==true) throw new OkTokenException('touch_failed');
+    }
+
     /** Check the identity, optionally refresh account counters. Never log the body or keys. */
     public function check(int $owner,int $id,bool $profile=false): string
     {

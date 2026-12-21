@@ -4,7 +4,7 @@ namespace App\Filament\Resources;
 use App\Models\{OkAccount, OkAccountToken, OkApplication};
 use App\Filament\Resources\OkAccountTokenResource\Pages;
 use App\Filament\Support\{PanelTable, OkSecrets};
-use App\Services\Ok\OkApi;
+use App\Services\Ok\{OkApi, OkOAuth, OkTokenException};
 use Filament\Actions;
 use Filament\Forms\Components\{Select,DateTimePicker};
 use Filament\Notifications\Notification;
@@ -53,7 +53,7 @@ class OkAccountTokenResource extends Resource
                     ->helperText('Для перенесённых токенов выберите исходное приложение; соответствие автоматически не угадывается.'),
                 OkSecrets::field('access_token','Access token')->required(fn(string $operation)=>$operation==='create'),
                 OkSecrets::field('session_secret_key','Session secret key','Если выдан вместе с токеном; иначе подпись рассчитывается с секретным ключом приложения.'),
-                OkSecrets::field('refresh_token','Refresh token (исходное значение)','Автоматический обмен не выполняется.'),
+                OkSecrets::field('refresh_token','Refresh token','Можно обменять явным действием с исходным приложением, если ОК поддерживает этот refresh token.'),
                 DateTimePicker::make('expires_at')->label('Истекает (если известно)')->timezone(config('app.display_timezone')),
             ]),
         ]);
@@ -87,6 +87,31 @@ class OkAccountTokenResource extends Resource
         ($result==='valid'?$notice->success():$notice->warning())->send();
     }
 
+    public static function lifecycleAction(bool $refresh=false): Actions\Action
+    {
+        return Actions\Action::make($refresh?'refreshToken':'extendToken')
+            ->label($refresh?'Обновить через refresh token':'Продлить сессию на 30 дней')
+            ->icon($refresh?'heroicon-o-arrow-path-rounded-square':'heroicon-o-clock')
+            ->visible(fn (OkAccountToken $record)=>filled($record->ok_application_id) && !$record->account?->trashed())
+            ->authorize(fn (OkAccountToken $record)=>Gate::allows('update',$record))
+            ->requiresConfirmation()
+            ->modalDescription($refresh
+                ? 'Обмен через классический OAuth исходного приложения. Перенесённый refresh token может быть несовместим. ОК может заменить его на новый; локальная запись изменится только после подтверждения OK ID.'
+                : 'ОК должен подтвердить разрешение LONG_ACCESS_TOKEN. Продление выполняется вызовом auth.touchSession (лимит 10 вызовов в месяц на пользователя). Access token при этом не заменяется.')
+            ->action(function (OkAccountToken $record) use ($refresh) {
+                try {
+                    $fresh=self::getEloquentQuery()->findOrFail($record->id);
+                    Gate::authorize('update',$fresh);
+                    $service=app(OkOAuth::class);
+                    if ($refresh) $service->refresh((int)auth()->id(),$fresh->id);
+                    else $service->extend((int)auth()->id(),$fresh->id);
+                    Notification::make()->title($refresh?'Токен обновлён':'Сессия продлена на 30 дней')->success()->send();
+                } catch (\Throwable $error) {
+                    Notification::make()->title($refresh?'Не удалось обновить токен':'Не удалось продлить сессию')
+                        ->body(OkTokenException::label($error instanceof OkTokenException ? $error->reason : 'response'))->warning()->send();
+                }
+            });
+    }
     public static function primaryAction(): Actions\Action
     {
         return Actions\Action::make('makePrimary')->label('Выбрать основным')->icon('heroicon-o-star')
@@ -123,7 +148,7 @@ class OkAccountTokenResource extends Resource
             TextColumn::make('checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone')),
             TextColumn::make('check_error')->label('Причина / ошибка')->formatStateUsing(fn($state)=>OkAccountToken::CHECK_ERRORS[$state]??$state)->placeholder('—')->toggleable(),
             TextColumn::make('expires_at')->label('Истекает')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone')),
-        ])->defaultSort('id','desc')->recordActions([self::secretsAction(),self::checkAction(),self::checkAction(true),self::primaryAction(),Actions\EditAction::make(),Actions\DeleteAction::make()->modalDescription('Удаляется только локальная запись. Токен может оставаться действительным в ОК.')]);
+        ])->defaultSort('id','desc')->recordActions([self::secretsAction(),self::checkAction(),self::checkAction(true),self::lifecycleAction(true),self::lifecycleAction(),self::primaryAction(),Actions\EditAction::make(),Actions\DeleteAction::make()->modalDescription('Удаляется только локальная запись. Токен может оставаться действительным в ОК.')]);
     }
     public static function getPages(): array { return ['index'=>Pages\ListOkAccountTokens::route('/'),'create'=>Pages\CreateOkAccountToken::route('/create'),'edit'=>Pages\EditOkAccountToken::route('/{record}/edit')]; }
 }
