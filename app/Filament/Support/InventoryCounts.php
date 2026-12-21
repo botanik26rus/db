@@ -57,7 +57,7 @@ final class InventoryCounts
                 'count' => $query->count(),
                 'scope' => $shared ? 'Общий справочник' : 'Мои записи',
                 'icon' => $icons[$table] ?? 'heroicon-o-circle-stack',
-                'url' => $resource && $resource::hasPage('index') ? $resource::getUrl('index', panel: 'admin') : null,
+                'url' => $table !== 'ok_account_tokens' && $resource && $resource::hasPage('index') ? $resource::getUrl('index', panel: 'admin') : null,
             ];
             if ($table === 'vk_account_groups') $cards[$table]['scope'] = 'Группы моих аккаунтов · без корзины';
             if ($table === 'ok_accounts') {

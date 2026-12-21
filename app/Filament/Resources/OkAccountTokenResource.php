@@ -28,8 +28,12 @@ class OkAccountTokenResource extends Resource
     protected static ?string $modelLabel='токен Одноклассников';
     protected static ?string $pluralModelLabel='Токены Одноклассников';
     protected static ?int $navigationSort=6;
+    protected static bool $shouldRegisterNavigation = false;
     public static function getEloquentQuery(): Builder {
-        return parent::getEloquentQuery()->ownedBy(auth()->id())
+        return self::scopeQuery(parent::getEloquentQuery());
+    }
+    public static function scopeQuery(Builder $query): Builder {
+        return $query->ownedBy(auth()->id())
             ->whereHas('account',fn(Builder $query)=>$query->ownedBy(auth()->id()))
             ->where(fn(Builder $query)=>$query->whereNull('ok_application_id')->orWhereHas('application',fn(Builder $query)=>$query->ownedBy(auth()->id())));
     }

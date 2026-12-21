@@ -64,7 +64,7 @@ class OkAccountResource extends Resource
                 \Illuminate\Support\Facades\Gate::authorize('update',$record);
                 $account=self::getEloquentQuery()->findOrFail($record->id);
                 $token=$account->tokens()->ownedBy(auth()->id())->where('is_primary',true)->first();
-                if (!$token) { \Filament\Notifications\Notification::make()->title('Выберите основной токен в разделе «Токены Одноклассников»')->warning()->send(); return; }
+                if (!$token) { \Filament\Notifications\Notification::make()->title('Выберите основной токен на вкладке «Токены» карточки аккаунта')->warning()->send(); return; }
                 $result=app(\App\Services\Ok\OkApi::class)->check(auth()->id(),$token->id,$profile);
                 $notice=\Filament\Notifications\Notification::make()->title(\App\Models\OkAccountToken::STATUSES[$result]??($result==='partial'?'Токен валиден, профиль недоступен':'Запись изменилась'));
                 ($result==='valid'?$notice->success():$notice->warning())->send();

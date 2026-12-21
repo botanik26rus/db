@@ -14,5 +14,5 @@ class EditOkApplication extends EditRecord
         return $data;
     }
     protected function afterSave(): void { $this->data['client_secret']=null; }
-    protected function getHeaderActions(): array { return [OkApplicationResource::secretsAction(), Actions\Action::make('addToken')->label('Добавить токен')->icon('heroicon-o-key')->url(fn()=>\App\Filament\Resources\OkAccountTokenResource::getUrl('create',['application'=>$this->record->id])), Actions\DeleteAction::make()->visible(fn()=>!$this->record->tokens()->exists())]; }
+    protected function getHeaderActions(): array { return [OkApplicationResource::secretsAction(), Actions\DeleteAction::make()->visible(fn()=>!$this->record->tokens()->exists())]; }
 }

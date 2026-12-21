@@ -146,6 +146,74 @@ class OkInventoryTest extends TestCase
         ])->assertCanSeeTableRecords([$token])->assertSee('Synthetic');
     }
 
+    public function test_tokens_are_managed_from_both_tabs_without_separate_navigation(): void
+    {
+        $owner=User::factory()->create();
+        $other=User::factory()->create();
+        [$account,$app,$existing]=$this->fixture($owner);
+        [$otherAccount,$otherApp]=$this->fixture($other);
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+        $this->actingAs($owner);
+        $this->assertFalse(OkAccountTokenResource::shouldRegisterNavigation());
+        $this->assertNull(\App\Filament\Support\InventoryCounts::forUser($owner)['ok_account_tokens']['url']);
+
+        Http::preventStrayRequests();
+        Http::fake(['https://api.ok.ru/fb.do'=>fn($request)=>$request['method']==='users.getLoggedInUser'
+            ? Http::response('"123456789"',200,['Content-Type'=>'application/json'])
+            : Http::response([['uid'=>'123456789','name'=>'Updated','friends_count'=>17,'followers_count'=>3]])]);
+
+        $accountTab=\Livewire\Livewire::test(\App\Filament\RelationManagers\LinkedOkAccountTokens::class,[
+            'ownerRecord'=>$account,'pageClass'=>\App\Filament\Resources\OkAccountResource\Pages\EditOkAccount::class,
+        ])->assertCanSeeTableRecords([$existing]);
+        $accountTab->callAction(\Filament\Actions\Testing\TestAction::make('manual')->table(),data:[
+            'ok_application_id'=>$app->id,'access_token'=>'second-token','session_secret_key'=>'second-key',
+        ])->assertHasNoActionErrors();
+        $token=$account->tokens()->whereKeyNot($existing->id)->sole();
+        $this->assertSame($app->id,$token->ok_application_id);
+        $this->assertSame('second-token',$token->access_token);
+        $this->assertNull($token->status);
+        Http::assertNothingSent();
+
+        $accountTab->callAction(\Filament\Actions\Testing\TestAction::make('checkToken')->table($token))->assertHasNoActionErrors();
+        $this->assertSame('valid',$token->fresh()->status);
+        $accountTab->callAction(\Filament\Actions\Testing\TestAction::make('makePrimary')->table($token))->assertHasNoActionErrors();
+        $this->assertTrue($token->fresh()->is_primary);
+
+        $applicationTab=\Livewire\Livewire::test(\App\Filament\RelationManagers\LinkedOkApplicationTokens::class,[
+            'ownerRecord'=>$app,'pageClass'=>\App\Filament\Resources\OkApplicationResource\Pages\EditOkApplication::class,
+        ])->assertCanSeeTableRecords([$existing,$token])->assertDontSee('second-token');
+        $applicationTab->callAction(\Filament\Actions\Testing\TestAction::make('refreshProfile')->table($token))->assertHasNoActionErrors();
+        $this->assertSame('Updated',$account->fresh()->username);
+        $applicationTab->callAction(\Filament\Actions\Testing\TestAction::make('edit')->table($token),data:[
+            'access_token'=>'','session_secret_key'=>'','refresh_token'=>'new-refresh',
+        ])->assertHasNoActionErrors();
+        $token->refresh();
+        $this->assertSame('second-token',$token->access_token);
+        $this->assertSame('second-key',$token->session_secret_key);
+        $this->assertSame('new-refresh',$token->refresh_token);
+        $this->assertNull($token->status);
+        $this->assertNull($token->is_primary);
+
+        $applicationTab->callAction(\Filament\Actions\Testing\TestAction::make('manual')->table(),data:[
+            'ok_account_id'=>$account->id,'access_token'=>'third-token',
+        ])->assertHasNoActionErrors();
+        $third=$app->tokens()->whereNotIn('id',[$existing->id,$token->id])->sole();
+        $this->assertSame($account->id,$third->ok_account_id);
+        $this->assertSame('third-token',$third->access_token);
+
+        $applicationTab->callAction(\Filament\Actions\Testing\TestAction::make('delete')->table($third))->assertHasNoActionErrors();
+        $this->assertDatabaseMissing('ok_account_tokens',['id'=>$third->id]);
+        $this->assertDatabaseHas('ok_account_tokens',['id'=>$existing->id]);
+        $this->assertSame(2,$account->tokens()->count());
+        Http::assertSentCount(3);
+
+        $accountTab->callAction(\Filament\Actions\Testing\TestAction::make('manual')->table(),data:[
+            'ok_application_id'=>$otherApp->id,'access_token'=>'foreign-app-token',
+        ])->assertHasActionErrors(['ok_application_id']);
+        $this->assertSame(2,$account->tokens()->count());
+        $this->assertSame(1,$otherAccount->tokens()->count());
+    }
+
     public function test_api_signature_identity_and_profile(): void {
         $owner=User::factory()->create(); [$account,$app,$token]=$this->fixture($owner);
         Http::preventStrayRequests();

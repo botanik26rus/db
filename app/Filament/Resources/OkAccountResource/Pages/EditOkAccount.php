@@ -23,5 +23,5 @@ class EditOkAccount extends EditRecord
         });
     }
     protected function afterSave(): void { $this->data['pass']=null; $this->data['code']=null; }
-    protected function getHeaderActions(): array { return [OkAccountResource::secretsAction(), OkAccountResource::primaryCheckAction(), OkAccountResource::primaryCheckAction(true), Actions\Action::make('addToken')->label('Добавить токен')->icon('heroicon-o-key')->url(fn()=>\App\Filament\Resources\OkAccountTokenResource::getUrl('create',['account'=>$this->record->id]))->visible(fn()=>!$this->record->trashed()), Actions\DeleteAction::make(),Actions\RestoreAction::make(),Actions\ForceDeleteAction::make()]; }
+    protected function getHeaderActions(): array { return [OkAccountResource::secretsAction(), OkAccountResource::primaryCheckAction(), OkAccountResource::primaryCheckAction(true), Actions\DeleteAction::make(),Actions\RestoreAction::make(),Actions\ForceDeleteAction::make()]; }
 }
