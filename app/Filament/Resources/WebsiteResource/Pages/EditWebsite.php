@@ -11,6 +11,11 @@ class EditWebsite extends EditRecord
 {
     protected static string $resource = WebsiteResource::class;
     public function hasCombinedRelationManagerTabsWithContent(): bool { return true; }
-    public function getContentTabComponent(): Tab { return Tab::make('Основное')->icon('heroicon-o-globe-alt'); }
+    public function getContentTabComponent(): Tab
+    {
+        return parent::getContentTabComponent()
+            ->label('Основное')
+            ->icon('heroicon-o-globe-alt');
+    }
     protected function getHeaderActions(): array { return [DeleteAction::make()->label('Удалить')->modalDescription('Сайт, его пользователи и базы данных будут удалены из учёта.')]; }
 }

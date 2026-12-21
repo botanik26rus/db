@@ -16,7 +16,7 @@
 - Учёт аккаунтов ВКонтакте: поиск по VK ID, имени, email, логину/телефону и короткому адресу, сортировка и фильтр статуса токена, ручная проверка из списка.
 - Электронная почта, телефоны и их слоты с IMEI, физические SIM, eSIM, виртуальные номера, адаптеры eSIM с профилями и персоны.
 - Хостеры, VPS-серверы, IP-адреса, серверные доступы и сроки оплаты.
-- Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями.
+- Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями; ручной импорт веб-доменов из HestiaCP для одного или всех пользователей панели.
 - Многопользовательская панель с разграничением доступа к записям пользователей и общими справочниками.
 - Экспорт Excel с гиперссылками и связями, JSON и ZIP; восстановление из JSON/ZIP. Секреты включаются в ZIP при выбранном режиме; пароль архива необязателен. Незащищённый архив с секретами требует осторожного хранения.
 - Единый адаптивный интерфейс на Filament, светлая и тёмная темы.
@@ -49,7 +49,7 @@ The project is being developed around practical digital resource and infrastruct
 - VK account inventory: search by VK ID, name, email, login/phone and screen name; sort and filter token status, and check a token directly from the list.
 - Email accounts, phones and slots with IMEI, physical SIMs, eSIM profiles, virtual numbers, eSIM adapters with profiles, and persons.
 - Hosting providers, VPS servers, IP addresses, server credentials, and payment dates.
-- Websites: domains, CMS/platforms, hosting, user accounts and databases with encrypted passwords.
+- Websites: domains, CMS/platforms, hosting, user accounts and databases with encrypted passwords; manual web-domain import from HestiaCP for one or all panel users.
 - Multi-user panel with owner-scoped records and shared reference data.
 - Excel export with hyperlinks and relationships, JSON and ZIP export, and JSON/ZIP restore. Secrets are included in ZIP only in the selected mode; an archive password is optional. Unencrypted archives containing secrets must be stored carefully.
 - Unified responsive Filament interface with light and dark themes.

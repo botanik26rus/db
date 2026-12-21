@@ -103,7 +103,9 @@ class WebsiteInventoryTest extends TestCase
         $this->assertFalse(Gate::allows('create',CmsPlatform::class));
         $this->get(WebsiteResource::getUrl('index',panel:'admin'))->assertOk();
         Livewire::test(CreateWebsite::class)->fillForm(['name'=>'Second site','url'=>'https://second.example.test'])->call('create')->assertHasNoFormErrors();
-        Livewire::test(EditWebsite::class,['record'=>$site->getRouteKey()])->assertSee('Основное')->assertSee('Пользователи')->assertSee('Базы данных');
+        Livewire::test(EditWebsite::class,['record'=>$site->getRouteKey()])
+            ->assertSee('Основное')->assertSee('Пользователи')->assertSee('Базы данных')
+            ->assertSee('Основные сведения')->assertSee('Название сайта')->assertSee('Example site');
         Livewire::test(AccountsRelationManager::class,['ownerRecord'=>$site,'pageClass'=>EditWebsite::class])
             ->callAction(TestAction::make('create')->table(),data:['login'=>'admin','password'=>'synthetic-site'])->assertHasNoActionErrors();
         Livewire::test(DatabasesRelationManager::class,['ownerRecord'=>$site,'pageClass'=>EditWebsite::class])

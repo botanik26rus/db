@@ -3,11 +3,109 @@
 namespace App\Filament\Resources\WebsiteResource\Pages;
 
 use App\Filament\Resources\WebsiteResource;
-use Filament\Actions\CreateAction;
+use App\Models\{CmsPlatform, VpsHoster, VpsServer, Website};
+use App\Services\Hestia\{HestiaException, HestiaWebsiteImporter};
+use Filament\Actions\{Action, CreateAction};
+use Filament\Forms\Components\{Select, Textarea, TextInput};
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Components\Section;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
 
 class ListWebsites extends ListRecords
 {
     protected static string $resource = WebsiteResource::class;
-    protected function getHeaderActions(): array { return [CreateAction::make()->label('Добавить сайт')->icon('heroicon-o-plus')]; }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('importHestia')
+                ->label('HestiaCP: импорт / обновление')
+                ->icon('heroicon-o-arrow-down-tray')
+                ->authorize(fn (): bool => Gate::allows('create', Website::class))
+                ->modalHeading('Импорт и обновление сайтов HestiaCP')
+                ->modalDescription('По умолчанию загружаются сайты всех пользователей HestiaCP. Новые записи будут добавлены, сопоставленные — обновлены; локальные сайты не удаляются. Только чтение API, ключи не сохраняются.')
+                ->modalSubmitActionLabel('Загрузить и обновить сайты')
+                ->schema([
+                    TextInput::make('panel_url')
+                        ->label('Адрес панели')
+                        ->placeholder('https://panel.example.com:8083')
+                        ->helperText('HTTPS, стандартный путь /api/ добавляется автоматически.')
+                        ->url()->required()->maxLength(2048),
+                    TextInput::make('access_key')
+                        ->label('Access Key')
+                        ->required()->maxLength(512)->autocomplete('off'),
+                    TextInput::make('secret_key')
+                        ->label('Secret Key')
+                        ->password()->revealable()->autocomplete('new-password')
+                        ->required()->maxLength(1024)
+                        ->helperText('Используется только для этого запроса и не записывается в базу.'),
+                    TextInput::make('hestia_user')
+                        ->label('Пользователь HestiaCP')
+                        ->placeholder('Пусто — все пользователи')
+                        ->maxLength(64)
+                        ->regex('/^[a-zA-Z0-9](?:[a-zA-Z0-9_.-]{0,63})$/')
+                        ->helperText('Оставьте пустым для загрузки и обновления сайтов всех пользователей; тогда ключу нужны права v-list-users и v-list-web-domains.'),
+                    Section::make('Общие значения для новых сайтов')
+                        ->description('HestiaCP передаёт адрес, статус, путь к файлам и дату. Здесь можно задать значения, которые будут применены ко всем новым записям. Поля существующих сайтов не перезаписываются.')
+                        ->columns(['md' => 2])
+                        ->schema([
+                            Select::make('cms_platform_id')
+                                ->label('CMS / платформа')
+                                ->options(fn (): array => CmsPlatform::query()->orderBy('name')->pluck('name', 'id')->all())
+                                ->searchable()->preload()->exists('cms_platforms', 'id'),
+                            TextInput::make('platform_version')
+                                ->label('Версия CMS / платформы')
+                                ->maxLength(255),
+                            Select::make('hosting_type')
+                                ->label('Тип размещения')
+                                ->options(Website::TYPES)
+                                ->rule(Rule::in(array_keys(Website::TYPES))),
+                            Select::make('vps_hoster_id')
+                                ->label('Хостер')
+                                ->options(fn (): array => VpsHoster::query()->ownedBy(auth()->id())->orderBy('name')->pluck('name', 'id')->all())
+                                ->searchable()->preload()
+                                ->rule(fn () => Rule::exists('vps_hosters', 'id')->where('user_id', auth()->id())),
+                            Select::make('vps_server_id')
+                                ->label('VPS для новых сайтов')
+                                ->options(fn (): array => VpsServer::query()->ownedBy(auth()->id())->orderBy('name')->pluck('name', 'id')->all())
+                                ->searchable()->preload()
+                                ->rule(fn () => Rule::exists('vps_servers', 'id')->where('user_id', auth()->id()))
+                                ->helperText('При выборе VPS хостер и тип размещения определяются автоматически.'),
+                            Textarea::make('notes')
+                                ->label('Общая заметка')
+                                ->rows(3)->maxLength(12000)->columnSpanFull()
+                                ->helperText('Будет добавлена к служебным сведениям HestiaCP в каждой новой записи.'),
+                        ]),
+                ])
+                ->action(function (array $data): void {
+                    try {
+                        $counts = app(HestiaWebsiteImporter::class)->import(
+                            auth()->user(),
+                            $data['panel_url'],
+                            $data['access_key'],
+                            $data['secret_key'],
+                            $data['hestia_user'] ?? null,
+                            isset($data['vps_server_id']) ? (int) $data['vps_server_id'] : null,
+                            [
+                                'cms_platform_id' => $data['cms_platform_id'] ?? null,
+                                'platform_version' => $data['platform_version'] ?? null,
+                                'hosting_type' => $data['hosting_type'] ?? null,
+                                'vps_hoster_id' => $data['vps_hoster_id'] ?? null,
+                                'notes' => $data['notes'] ?? null,
+                            ],
+                        );
+                        Notification::make()
+                            ->title('Синхронизация HestiaCP завершена')
+                            ->body("Добавлено: {$counts['created']}; обновлено: {$counts['updated']}; без изменений: {$counts['unchanged']}; пропущено: {$counts['skipped']}.")
+                            ->success()->send();
+                        $this->resetTable();
+                    } catch (HestiaException $e) {
+                        Notification::make()->title($e->getMessage())->danger()->send();
+                    }
+                }),
+            CreateAction::make()->label('Добавить сайт')->icon('heroicon-o-plus'),
+        ];
+    }
 }

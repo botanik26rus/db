@@ -1,0 +1,418 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 08ff1e9..8eb7965 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -64,6 +64,7 @@ ## Обязательный стандарт интерфейса Filament
+ - Все самостоятельные страницы создания наследуют `App\Filament\Support\CreateInventoryRecord`. Четыре кнопки: «Создать» (сохранить и открыть карточку), «Создать и закрыть» (сохранить и вернуться в список), «Создать и ещё создать» (сохранить и очистить форму), «Отменить» (не сохранять). Для модальных форм создания записей таблицы использовать `PanelTable::modalCreate()` с разрешённым следующим действием (`edit` или просмотр для неизменяемой записи); повторное создание не переносит секреты. Сохранять штатную валидацию и авторизацию Filament, не создавать дубли и не отправлять секреты в URL/лог. Inline-выбор из справочника внутри другой формы не является отдельной таблицей: сохраняет стандартную форму выбора.
+ - Главная — `App\Filament\Pages\Dashboard`, виджет `InventoryOverview`: приветствие, фактическая установленная версия Filament из Composer, счётчики всех пользовательских сущностей. Источник перечня сущностей — `BackupSchema::MODULES`, подсчёт в `InventoryCounts`: записи пользователей строго по владельцу, общие справочники явно помечены, пользователи только по административной политике, корзина отдельно. Новые модули должны быть добавлены в реестр резервного копирования и политики, автоматически появляться в счётчиках; добавить подходящую иконку и уточнить scope для новых общих/дочерних типов, нестандартных связей или мягкого удаления. Проверять, что Super Admin не видит численность записей других пользователей. Не добавлять технические таблицы в счётчики. Кликабельные карточки главной ведут на список сущности, а не изменяют правило некликабельных строк таблиц.
+ - Не менять схему БД, алгоритмы экспорта, права и шифрование при чисто визуальных изменениях. Проверять все режимы создания, расположение и доступность действий, отсутствие клика по строкам и изоляцию счётчиков. Для проверки интерфейса нужен реальный Laravel/Filament с зависимостями.
++- В `EditWebsite::getContentTabComponent()` обязательно начинать с `parent::getContentTabComponent()`, затем менять только label/icon: родительский метод вставляет форму и действия в объединённую вкладку «Основное». Возврат нового пустого `Tab::make()` оставляет вкладку без содержимого. Регрессионный тест должен проверять не только названия вкладок, но и видимые поля формы.
+ 
+ - Колонка «Действия» во всех таблицах компактная: ширина по содержимому (не меньше заголовка и всех видимых иконок с отступами), без растягивания; `recordActionsAlignment('start')` и общие CSS-правила. Иконки выравнивать слева под заголовком; не задавать фиксированный максимум, не обрезать действия, сохранять адаптивность.
+ 
+@@ -174,7 +175,7 @@ ## HestiaCP: импорт сайтов
+ 
+ - Ручное действие `importHestia` находится в списке «Сайты». Импорт возможен для одного указанного пользователя HestiaCP или всех пользователей; во втором случае нужен административный ключ. Разрешены только HTTPS endpoint сервера или стандартный `/api/`, Access/Secret Key и читающие команды `v-list-users json`, `v-list-web-domains USER json`. Пароль, legacy API key, операции записи HestiaCP и произвольные API-пути не использовать. Ключи не сохранять в БД, `.env`, backup, логах или уведомлениях; сырые ответы и секреты не раскрывать.
+ - Сопоставление только внутри текущего владельца по нормализованному хосту корневого HTTP/HTTPS URL, включая IDN и стандартные порты. Не давать Super Admin доступ к чужим сайтам. Неоднозначные локальные дубли, повторы и некорректные удалённые строки пропускать. Все удалённые чтения завершать до транзакции; локальные записи при ошибке API сохранять.
+-- Повторный импорт обновляет только URL, статус и непустой `DOCUMENT_ROOT`/`DOCROOT` сопоставленного сайта. Название, заметки, `started_on`, CMS, домен, хостер, VPS и владельца не перезаписывать. Новым сайтам можно назначить выбранный собственный VPS, существующие связи не менять. Алиасы, IP и backend доступны в заметках новых записей, алиасы не создают отдельные сайты. Локальные сайты, отсутствующие в HestiaCP, не удалять; связи по совпадению имени не угадывать.
++- Повторный импорт обновляет только URL, статус и непустой `DOCUMENT_ROOT`/`DOCROOT` сопоставленного сайта. Название, заметки, `started_on`, CMS, домен, хостер, VPS и владельца не перезаписывать. В модальном окне можно задать общие CMS, версию платформы, тип размещения, собственного хостера/VPS и заметку для всех **новых** записей; VPS определяет хостера и тип `vps`. Эти значения проверять на сервере до сетевого запроса, не применять к существующим сайтам и не назначать один домен всем записям. Алиасы, IP и backend доступны в заметках новых записей, алиасы не создают отдельные сайты. Локальные сайты, отсутствующие в HestiaCP, не удалять; связи по совпадению имени не угадывать.
+ - Новых таблиц, полей и формата резервных копий нет: используются существующие поля `websites`, уже зарегистрированные в BackupSchema. Почтовые домены, ящики и их пароли этой интеграцией не запрашивать; отдельный почтовый импорт не реализован. Проверять единственный/полный импорт, идемпотентность, реальное действие Filament, только разрешённые команды, изоляцию владельца и VPS, сохранность ручных данных и безопасные ошибки. Реальную панель и версию API проверять отдельно с ключом минимальных прав.
+ - Документация: https://hestiacp.com/docs/server-administration/rest-api , https://hestiacp.com/docs/reference/cli .
+ 
+diff --git a/INSTALL.md b/INSTALL.md
+index 83278c0..f33514b 100644
+--- a/INSTALL.md
++++ b/INSTALL.md
+@@ -198,15 +198,17 @@ ### Взаимные связи и Chrome 1.3.0 (дельта v4)
+ 
+ ### HestiaCP: импорт сайтов
+ 
+-В разделе «Веб-инфраструктура → Сайты» нажмите «Импорт HestiaCP». Укажите HTTPS-адрес панели (например, `https://panel.example.com:8083`), Access Key и Secret Key. Стандартный `/api/` добавляется автоматически; произвольные пути, HTTP, логин в URL, query string и fragment не принимаются. Поле «Пользователь HestiaCP» ограничивает импорт одним аккаунтом; пустое поле загружает сайты всех доступных административному ключу пользователей. Можно выбрать собственный VPS: он назначается только новым локальным сайтам.
++В разделе «Веб-инфраструктура → Сайты» нажмите «HestiaCP: импорт / обновление». Укажите HTTPS-адрес панели (например, `https://panel.example.com:8083`), Access Key и Secret Key. Стандартный `/api/` добавляется автоматически; произвольные пути, HTTP, логин в URL, query string и fragment не принимаются. Поле «Пользователь HestiaCP» ограничивает операцию одним аккаунтом; пустое поле загружает новые и обновляет сопоставленные сайты всех доступных административному ключу пользователей.
++
++Перед загрузкой в разделе «Общие значения для новых сайтов» можно один раз выбрать CMS / платформу, её версию, тип размещения, собственного хостера и VPS, а также ввести общую заметку. Эти значения применяются ко **всем новым записям** текущего импорта; при выборе VPS хостер и тип `vps` определяются автоматически. Общие значения и служебные заметки не перезаписывают поля существующих сайтов. HestiaCP самостоятельно передаёт адрес, статус, путь к файлам и дату; общий домен для разных сайтов не назначается.
+ 
+ 1. Включите REST API в настройках сервера HestiaCP и разрешите **публичный IP сервера Digital Inventory**, с которого выполняются исходящие HTTPS-запросы. Это не IP браузера. Не используйте `allow-all` ради упрощения настройки. Разрешите исходящее соединение на HTTPS-порт панели, обычно 8083; TLS-сертификат должен проходить стандартную проверку PHP.
+ 2. Используйте только Access/Secret Key. Пароль и прежний общий API key в HestiaCP считаются устаревшими и этой интеграцией не поддерживаются. Для всех пользователей создайте ключ начального администратора с отдельным профилем, содержащим только `ROLE='admin'` и `COMMANDS='v-list-users,v-list-web-domains'`. Для импорта одного своего аккаунта, если это разрешено версией и политикой HestiaCP, достаточно пользовательского профиля с `ROLE='user'` и `COMMANDS='v-list-web-domains'`. Не выдавайте профилю `*` или команды изменения.
+ 3. Ключи применяются только к текущему действию, не сохраняются в БД, резервных копиях или настройках `.env`. Не включайте журналирование HTTP-тел, Livewire payload или отладчики запросов: форма всё равно передаёт введённые ключи серверу для одного запроса. На production обязательны `APP_DEBUG=false` и HTTPS самой панели Digital Inventory.
+ 4. Импорт отправляет только читающие `v-list-users json` (когда пользователь не указан) и `v-list-web-domains USER json`. Он не создаёт, не изменяет, не приостанавливает и не удаляет объекты HestiaCP. Домены сопоставляются по нормализованному хосту внутри текущего владельца, включая IDN; HTTP/HTTPS и стандартные порты не создают дубль. Алиасы сохраняются в заметках новых сайтов, а не становятся отдельными записями.
+-5. Повторный импорт обновляет у сопоставленных записей URL, статус и непустой путь `DOCUMENT_ROOT`. Название, заметки, дата начала, CMS, домен, хостер, VPS и владелец сохраняются. Отсутствующие в ответе локальные сайты не удаляются. Неоднозначные локальные дубли и повторы/ошибочные строки ответа пропускаются. CMS, регистратор, домен и хостинг по имени не угадываются. Почта и пароли ящиков этой функцией не запрашиваются.
++5. Повторный запуск кнопки обновляет у сопоставленных записей всех выбранных пользователей HestiaCP URL, статус и непустой путь `DOCUMENT_ROOT`. Название, заметки, дата начала, CMS, домен, хостер, VPS и владелец сохраняются. Отсутствующие в ответе локальные сайты не удаляются. Неоднозначные локальные дубли и повторы/ошибочные строки ответа пропускаются. CMS, регистратор, домен и хостинг по имени не угадываются. Почта и пароли ящиков этой функцией не запрашиваются. Автоматического фонового расписания нет: синхронизация выполняется явным нажатием кнопки.
+ 
+-Дельта не добавляет таблиц, миграций, переменных `.env`, Composer/NPM-зависимостей или фоновых задач; существующие поля `websites` уже входят в BackupSchema. После установки выполните `php artisan optimize:clear` и `php artisan test --filter=HestiaWebsiteImportTest` на отдельной тестовой БД. Подменённые HTTP-ответы не заменяют проверку с собственной панелью: сначала испытайте ключ с минимальными правами на одном пользователе и убедитесь, что в HestiaCP нет изменений.
++Дельта не добавляет таблиц, миграций, переменных `.env`, Composer/NPM-зависимостей или фоновых задач; существующие поля `websites` уже входят в BackupSchema. После установки выполните `php artisan optimize:clear` и `php artisan test --filter='HestiaWebsiteImportTest|WebsiteInventoryTest'` на отдельной тестовой БД. Вкладка «Основное» карточки сайта должна показывать разделы «Основные сведения», «Размещение» и «Примечание» вместе с формой сохранения. Подменённые HTTP-ответы не заменяют проверку с собственной панелью: сначала испытайте ключ с минимальными правами на одном пользователе и убедитесь, что в HestiaCP нет изменений.
+ 
+ Документация HestiaCP: https://hestiacp.com/docs/server-administration/rest-api и https://hestiacp.com/docs/reference/cli .
+ 
+diff --git a/app/Filament/Resources/WebsiteResource/Pages/EditWebsite.php b/app/Filament/Resources/WebsiteResource/Pages/EditWebsite.php
+index 87bb5d9..876a382 100644
+--- a/app/Filament/Resources/WebsiteResource/Pages/EditWebsite.php
++++ b/app/Filament/Resources/WebsiteResource/Pages/EditWebsite.php
+@@ -11,6 +11,11 @@ class EditWebsite extends EditRecord
+ {
+     protected static string $resource = WebsiteResource::class;
+     public function hasCombinedRelationManagerTabsWithContent(): bool { return true; }
+-    public function getContentTabComponent(): Tab { return Tab::make('Основное')->icon('heroicon-o-globe-alt'); }
++    public function getContentTabComponent(): Tab
++    {
++        return parent::getContentTabComponent()
++            ->label('Основное')
++            ->icon('heroicon-o-globe-alt');
++    }
+     protected function getHeaderActions(): array { return [DeleteAction::make()->label('Удалить')->modalDescription('Сайт, его пользователи и базы данных будут удалены из учёта.')]; }
+ }
+diff --git a/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php b/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
+index 0a4a98f..a10c8c5 100644
+--- a/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
++++ b/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
+@@ -3,12 +3,13 @@
+ namespace App\Filament\Resources\WebsiteResource\Pages;
+ 
+ use App\Filament\Resources\WebsiteResource;
+-use App\Models\{VpsServer, Website};
++use App\Models\{CmsPlatform, VpsHoster, VpsServer, Website};
+ use App\Services\Hestia\{HestiaException, HestiaWebsiteImporter};
+ use Filament\Actions\{Action, CreateAction};
+-use Filament\Forms\Components\{Select, TextInput};
++use Filament\Forms\Components\{Select, Textarea, TextInput};
+ use Filament\Notifications\Notification;
+ use Filament\Resources\Pages\ListRecords;
++use Filament\Schemas\Components\Section;
+ use Illuminate\Support\Facades\Gate;
+ use Illuminate\Validation\Rule;
+ 
+@@ -20,11 +21,12 @@ protected function getHeaderActions(): array
+     {
+         return [
+             Action::make('importHestia')
+-                ->label('Импорт HestiaCP')
++                ->label('HestiaCP: импорт / обновление')
+                 ->icon('heroicon-o-arrow-down-tray')
+                 ->authorize(fn (): bool => Gate::allows('create', Website::class))
+-                ->modalDescription('Только чтение API. Ключи не сохраняются. Новые сайты будут добавлены, сопоставленные — обновлены; локальные сайты не удаляются.')
+-                ->modalSubmitActionLabel('Загрузить сайты')
++                ->modalHeading('Импорт и обновление сайтов HestiaCP')
++                ->modalDescription('По умолчанию загружаются сайты всех пользователей HestiaCP. Новые записи будут добавлены, сопоставленные — обновлены; локальные сайты не удаляются. Только чтение API, ключи не сохраняются.')
++                ->modalSubmitActionLabel('Загрузить и обновить сайты')
+                 ->schema([
+                     TextInput::make('panel_url')
+                         ->label('Адрес панели')
+@@ -41,15 +43,41 @@ protected function getHeaderActions(): array
+                         ->helperText('Используется только для этого запроса и не записывается в базу.'),
+                     TextInput::make('hestia_user')
+                         ->label('Пользователь HestiaCP')
++                        ->placeholder('Пусто — все пользователи')
+                         ->maxLength(64)
+                         ->regex('/^[a-zA-Z0-9](?:[a-zA-Z0-9_.-]{0,63})$/')
+-                        ->helperText('Оставьте пустым для всех пользователей; тогда ключу нужны права v-list-users и v-list-web-domains.'),
+-                    Select::make('vps_server_id')
+-                        ->label('VPS для новых сайтов')
+-                        ->options(fn (): array => VpsServer::query()->ownedBy(auth()->id())->orderBy('name')->pluck('name', 'id')->all())
+-                        ->searchable()->preload()
+-                        ->rule(fn () => Rule::exists('vps_servers', 'id')->where('user_id', auth()->id()))
+-                        ->helperText('Необязательно. Для уже существующих сайтов привязка не меняется.'),
++                        ->helperText('Оставьте пустым для загрузки и обновления сайтов всех пользователей; тогда ключу нужны права v-list-users и v-list-web-domains.'),
++                    Section::make('Общие значения для новых сайтов')
++                        ->description('HestiaCP передаёт адрес, статус, путь к файлам и дату. Здесь можно задать значения, которые будут применены ко всем новым записям. Поля существующих сайтов не перезаписываются.')
++                        ->columns(['md' => 2])
++                        ->schema([
++                            Select::make('cms_platform_id')
++                                ->label('CMS / платформа')
++                                ->options(fn (): array => CmsPlatform::query()->orderBy('name')->pluck('name', 'id')->all())
++                                ->searchable()->preload()->exists('cms_platforms', 'id'),
++                            TextInput::make('platform_version')
++                                ->label('Версия CMS / платформы')
++                                ->maxLength(255),
++                            Select::make('hosting_type')
++                                ->label('Тип размещения')
++                                ->options(Website::TYPES)
++                                ->rule(Rule::in(array_keys(Website::TYPES))),
++                            Select::make('vps_hoster_id')
++                                ->label('Хостер')
++                                ->options(fn (): array => VpsHoster::query()->ownedBy(auth()->id())->orderBy('name')->pluck('name', 'id')->all())
++                                ->searchable()->preload()
++                                ->rule(fn () => Rule::exists('vps_hosters', 'id')->where('user_id', auth()->id())),
++                            Select::make('vps_server_id')
++                                ->label('VPS для новых сайтов')
++                                ->options(fn (): array => VpsServer::query()->ownedBy(auth()->id())->orderBy('name')->pluck('name', 'id')->all())
++                                ->searchable()->preload()
++                                ->rule(fn () => Rule::exists('vps_servers', 'id')->where('user_id', auth()->id()))
++                                ->helperText('При выборе VPS хостер и тип размещения определяются автоматически.'),
++                            Textarea::make('notes')
++                                ->label('Общая заметка')
++                                ->rows(3)->maxLength(12000)->columnSpanFull()
++                                ->helperText('Будет добавлена к служебным сведениям HestiaCP в каждой новой записи.'),
++                        ]),
+                 ])
+                 ->action(function (array $data): void {
+                     try {
+@@ -60,9 +88,16 @@ protected function getHeaderActions(): array
+                             $data['secret_key'],
+                             $data['hestia_user'] ?? null,
+                             isset($data['vps_server_id']) ? (int) $data['vps_server_id'] : null,
++                            [
++                                'cms_platform_id' => $data['cms_platform_id'] ?? null,
++                                'platform_version' => $data['platform_version'] ?? null,
++                                'hosting_type' => $data['hosting_type'] ?? null,
++                                'vps_hoster_id' => $data['vps_hoster_id'] ?? null,
++                                'notes' => $data['notes'] ?? null,
++                            ],
+                         );
+                         Notification::make()
+-                            ->title('Импорт HestiaCP завершён')
++                            ->title('Синхронизация HestiaCP завершена')
+                             ->body("Добавлено: {$counts['created']}; обновлено: {$counts['updated']}; без изменений: {$counts['unchanged']}; пропущено: {$counts['skipped']}.")
+                             ->success()->send();
+                         $this->resetTable();
+diff --git a/app/Services/Hestia/HestiaWebsiteImporter.php b/app/Services/Hestia/HestiaWebsiteImporter.php
+index abfcfa7..37d4eed 100644
+--- a/app/Services/Hestia/HestiaWebsiteImporter.php
++++ b/app/Services/Hestia/HestiaWebsiteImporter.php
+@@ -2,7 +2,7 @@
+ 
+ namespace App\Services\Hestia;
+ 
+-use App\Models\{User, VpsServer, Website};
++use App\Models\{CmsPlatform, User, VpsHoster, VpsServer, Website};
+ use App\Support\DomainName;
+ use Illuminate\Support\Facades\{DB, Gate};
+ 
+@@ -17,11 +17,10 @@ public function import(
+         #[\SensitiveParameter] string $secretKey,
+         ?string $onlyUser = null,
+         ?int $serverId = null,
++        array $defaults = [],
+     ): array {
+         Gate::forUser($owner)->authorize('create', Website::class);
+-        if ($serverId !== null && ! VpsServer::query()->ownedBy($owner)->whereKey($serverId)->exists()) {
+-            throw new HestiaException('Выберите VPS-сервер, принадлежащий текущему пользователю.');
+-        }
++        $preset = $this->prepareDefaults($owner, $serverId, $defaults);
+ 
+         $client = HestiaClient::connect($panelUrl, $accessKey, $secretKey);
+         $onlyUser = trim((string) $onlyUser);
+@@ -50,7 +49,7 @@ public function import(
+             }
+         }
+ 
+-        return DB::transaction(function () use ($owner, $rows, $skipped, $serverId): array {
++        return DB::transaction(function () use ($owner, $rows, $skipped, $preset): array {
+             User::query()->whereKey($owner->id)->lockForUpdate()->firstOrFail();
+             $counts = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => $skipped];
+             $existing = [];
+@@ -94,10 +93,10 @@ public function import(
+                     'file_path' => $row['file_path'],
+                     'started_on' => $row['started_on'],
+                     'notes' => $row['notes'],
++                    ...$preset['attributes'],
+                 ];
+-                if ($serverId !== null) {
+-                    $attributes['vps_server_id'] = $serverId;
+-                    $attributes['hosting_type'] = 'vps';
++                if ($preset['notes'] !== null) {
++                    $attributes['notes'] = $preset['notes']."\n\n".$row['notes'];
+                 }
+                 $site = $owner->websites()->create($attributes);
+                 $existing[$key] = $site;
+@@ -108,6 +107,70 @@ public function import(
+         }, 3);
+     }
+ 
++    private function prepareDefaults(User $owner, ?int $serverId, array $defaults): array
++    {
++        $attributes = [];
++
++        $cmsId = $defaults['cms_platform_id'] ?? null;
++        if ($cmsId !== null && $cmsId !== '') {
++            if ((! is_int($cmsId) && ! (is_string($cmsId) && ctype_digit($cmsId)))
++                || ! CmsPlatform::query()->whereKey((int) $cmsId)->exists()) {
++                throw new HestiaException('Выберите существующую CMS / платформу.');
++            }
++            $attributes['cms_platform_id'] = (int) $cmsId;
++        }
++
++        $hosterId = $defaults['vps_hoster_id'] ?? null;
++        if ($hosterId !== null && $hosterId !== '') {
++            if ((! is_int($hosterId) && ! (is_string($hosterId) && ctype_digit($hosterId)))
++                || ! VpsHoster::query()->ownedBy($owner)->whereKey((int) $hosterId)->exists()) {
++                throw new HestiaException('Выберите хостера, принадлежащего текущему пользователю.');
++            }
++            $attributes['vps_hoster_id'] = (int) $hosterId;
++        }
++
++        $hostingType = $defaults['hosting_type'] ?? null;
++        if ($hostingType !== null && $hostingType !== '') {
++            if (! is_string($hostingType) || ! array_key_exists($hostingType, Website::TYPES)) {
++                throw new HestiaException('Выберите корректный тип размещения.');
++            }
++            $attributes['hosting_type'] = $hostingType;
++        }
++
++        $version = self::text($defaults['platform_version'] ?? null, 256);
++        if (($defaults['platform_version'] ?? null) !== null && ($defaults['platform_version'] ?? null) !== ''
++            && ($version === null || mb_strlen($version) > 255)) {
++            throw new HestiaException('Версия CMS / платформы должна быть не длиннее 255 символов.');
++        }
++        if ($version !== null) {
++            $attributes['platform_version'] = $version;
++        }
++
++        $notes = $defaults['notes'] ?? null;
++        if ($notes !== null && $notes !== '') {
++            if (! is_string($notes)) {
++                throw new HestiaException('Общая заметка должна быть текстом.');
++            }
++            $notes = str_replace(["\r\n", "\r"], "\n", trim($notes));
++            if ($notes === '' || mb_strlen($notes) > 12000 || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $notes)) {
++                throw new HestiaException('Общая заметка должна быть не длиннее 12 000 символов и содержать только допустимый текст.');
++            }
++        } else {
++            $notes = null;
++        }
++
++        if ($serverId !== null) {
++            if (! VpsServer::query()->ownedBy($owner)->whereKey($serverId)->exists()) {
++                throw new HestiaException('Выберите VPS-сервер, принадлежащий текущему пользователю.');
++            }
++            unset($attributes['vps_hoster_id']);
++            $attributes['vps_server_id'] = $serverId;
++            $attributes['hosting_type'] = 'vps';
++        }
++
++        return ['attributes' => $attributes, 'notes' => $notes];
++    }
++
+     private function remoteSite(string $user, string $domain, array $record): ?array
+     {
+         $name = DomainName::normalize($domain);
+diff --git a/tests/Feature/HestiaWebsiteImportTest.php b/tests/Feature/HestiaWebsiteImportTest.php
+index 8f4cfff..6866044 100644
+--- a/tests/Feature/HestiaWebsiteImportTest.php
++++ b/tests/Feature/HestiaWebsiteImportTest.php
+@@ -167,11 +167,14 @@ public function test_single_user_skips_user_listing_and_assigns_vps_only_to_new_
+         $owner = User::factory()->create();
+         $oldServer = $this->server($owner, 'Old VPS');
+         $newServer = $this->server($owner, 'New VPS');
++        $cms = CmsPlatform::where('name', 'WordPress')->sole();
+         $existing = $owner->websites()->create([
+             'name' => 'Existing',
+             'url' => 'http://one.test',
+             'status' => 'active',
+             'vps_server_id' => $oldServer->id,
++            'platform_version' => 'Ручная версия',
++            'notes' => 'Ручная заметка',
+         ]);
+ 
+         Http::fake(function (Request $request) {
+@@ -192,20 +195,35 @@ public function test_single_user_skips_user_listing_and_assigns_vps_only_to_new_
+             'secret',
+             'alice',
+             $newServer->id,
++            [
++                'cms_platform_id' => $cms->id,
++                'platform_version' => '6.8.3',
++                'hosting_type' => 'vps',
++                'vps_hoster_id' => $oldServer->vps_hoster_id,
++                'notes' => 'Общая заметка для всех новых сайтов',
++            ],
+         );
+ 
+         $this->assertSame(['created' => 1, 'updated' => 0, 'unchanged' => 1, 'skipped' => 0], $counts);
+-        $this->assertSame($oldServer->id, $existing->fresh()->vps_server_id);
++        $existing->refresh();
++        $this->assertSame($oldServer->id, $existing->vps_server_id);
++        $this->assertNull($existing->cms_platform_id);
++        $this->assertSame('Ручная версия', $existing->platform_version);
++        $this->assertSame('Ручная заметка', $existing->notes);
+         $created = $owner->websites()->where('name', 'two.test')->sole();
+         $this->assertSame($newServer->id, $created->vps_server_id);
+         $this->assertSame($newServer->vps_hoster_id, $created->vps_hoster_id);
+         $this->assertSame('vps', $created->hosting_type);
++        $this->assertSame($cms->id, $created->cms_platform_id);
++        $this->assertSame('6.8.3', $created->platform_version);
++        $this->assertStringStartsWith('Общая заметка для всех новых сайтов', $created->notes);
++        $this->assertStringContainsString('Импортировано из HestiaCP.', $created->notes);
+         Http::assertSentCount(1);
+         Http::assertSent(fn (Request $request): bool => $request['cmd'] === 'v-list-web-domains'
+             && $request['arg1'] === 'alice' && $request['arg2'] === 'json');
+     }
+ 
+-    public function test_foreign_vps_is_rejected_before_any_api_request(): void
++    public function test_foreign_vps_and_hoster_defaults_are_rejected_before_any_api_request(): void
+     {
+         $owner = User::factory()->create();
+         $other = User::factory()->create();
+@@ -227,6 +245,24 @@ public function test_foreign_vps_is_rejected_before_any_api_request(): void
+             Http::assertNothingSent();
+             $this->assertSame(0, $owner->websites()->count());
+         }
++
++        try {
++            app(HestiaWebsiteImporter::class)->import(
++                $owner,
++                'https://panel.example.test:8083',
++                'access',
++                'secret',
++                'alice',
++                null,
++                ['vps_hoster_id' => $foreignServer->vps_hoster_id],
++            );
++            $this->fail('Foreign hoster was accepted.');
++        } catch (HestiaException $e) {
++            $this->assertStringContainsString('принадлежащего текущему пользователю', $e->getMessage());
++        } finally {
++            Http::assertNothingSent();
++            $this->assertSame(0, $owner->websites()->count());
++        }
+     }
+ 
+     public function test_api_failure_is_sanitized_and_does_not_change_local_sites(): void
+@@ -287,9 +323,10 @@ public function test_endpoint_rejects_insecure_or_nonstandard_urls_without_netwo
+         Http::assertNothingSent();
+     }
+ 
+-    public function test_filament_header_action_imports_sites(): void
++    public function test_filament_header_action_imports_sites_with_common_defaults(): void
+     {
+         $owner = User::factory()->create();
++        $cms = CmsPlatform::where('name', 'WordPress')->sole();
+         $this->actingAs($owner);
+         Http::fake(['https://panel.example.test:8083/api/' => Http::response([
+             'ui.test' => [
+@@ -306,6 +343,10 @@ public function test_filament_header_action_imports_sites(): void
+                 'access_key' => 'ui-access',
+                 'secret_key' => 'ui-secret',
+                 'hestia_user' => 'alice',
++                'cms_platform_id' => $cms->id,
++                'platform_version' => '6.8.3',
++                'hosting_type' => 'dedicated',
++                'notes' => 'Общая заметка из окна импорта',
+             ])
+             ->assertHasNoActionErrors();
+ 
+@@ -313,6 +354,10 @@ public function test_filament_header_action_imports_sites(): void
+         $this->assertSame('ui.test', $site->name);
+         $this->assertSame('https://ui.test', $site->url);
+         $this->assertSame('/home/alice/web/ui.test/public_html', $site->file_path);
++        $this->assertSame($cms->id, $site->cms_platform_id);
++        $this->assertSame('6.8.3', $site->platform_version);
++        $this->assertSame('dedicated', $site->hosting_type);
++        $this->assertStringStartsWith('Общая заметка из окна импорта', $site->notes);
+         Http::assertSentCount(1);
+         Http::assertSent(fn (Request $request): bool => $request['cmd'] === 'v-list-web-domains'
+             && $request['arg1'] === 'alice' && $request['arg2'] === 'json');
+diff --git a/tests/Feature/WebsiteInventoryTest.php b/tests/Feature/WebsiteInventoryTest.php
+index 111cfc8..227140e 100644
+--- a/tests/Feature/WebsiteInventoryTest.php
++++ b/tests/Feature/WebsiteInventoryTest.php
+@@ -103,7 +103,9 @@ public function test_forms_tabs_and_nested_create(): void
+         $this->assertFalse(Gate::allows('create',CmsPlatform::class));
+         $this->get(WebsiteResource::getUrl('index',panel:'admin'))->assertOk();
+         Livewire::test(CreateWebsite::class)->fillForm(['name'=>'Second site','url'=>'https://second.example.test'])->call('create')->assertHasNoFormErrors();
+-        Livewire::test(EditWebsite::class,['record'=>$site->getRouteKey()])->assertSee('Основное')->assertSee('Пользователи')->assertSee('Базы данных');
++        Livewire::test(EditWebsite::class,['record'=>$site->getRouteKey()])
++            ->assertSee('Основное')->assertSee('Пользователи')->assertSee('Базы данных')
++            ->assertSee('Основные сведения')->assertSee('Название сайта')->assertSee('Example site');
+         Livewire::test(AccountsRelationManager::class,['ownerRecord'=>$site,'pageClass'=>EditWebsite::class])
+             ->callAction(TestAction::make('create')->table(),data:['login'=>'admin','password'=>'synthetic-site'])->assertHasNoActionErrors();
+         Livewire::test(DatabasesRelationManager::class,['ownerRecord'=>$site,'pageClass'=>EditWebsite::class])

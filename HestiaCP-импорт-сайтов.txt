@@ -1,0 +1,840 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 7aa0b56..08ff1e9 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -170,7 +170,13 @@ ## Взаимные связи сущностей, локальный телеф
+ - Обратные отношения реализовывать как read-only RelationManager (пагинация, поиск, ссылки в карточку, никакого attach/detach/delete); для новых менеджеров использовать `app/Filament/RelationManagers/ReadOnlyLinks.php`, проверять Gate::view в canViewForRecord и table, обязательный ownedBy на каждом дочернем запросе, даже под Super Admin и в общих справочниках. Выбирать только нужные столбцы, eager load необходимых родителей вместо N+1, не выбирать пароли/токены в обратной таблице. Уже существующие обратные связи сайтов, слотов, серверов и т. п. сохранять. Для модального общего справочника доступна read-only ViewRecord («Связанные записи») отдельно от штатного редактирования: регистратор → домены/подключения, CMS → сайты, почтовый домен → ящики. Ящик → хостеры/пользователи сайтов, персона → SIM, номер/адаптер → ВК/профили eSIM, подключение регистратора → домены, приложение ВК → токены/аккаунты. Не создавать новых связей на основании совпадения текстовых полей без согласования.
+ - BackupSchema v12: phone_number_id — переносимая необязательная связь после phone_numbers; v1–v11 дополняются NULL, ID ремапятся, неверная ссылка отклоняется. Никаких изменений существующих данных при миграции. Сохранять совместимость старых бэкапов, тестировать на отдельной БД.
+ - Chrome 1.3.0: основная UI — закрытый Shadow DOM непосредственно рядом с формой входа на разрешённом совпадающем веб-хосте. Popup больше не выбирает аккаунт и не запрашивает пароль, только состояние, подключение, разрешения, повторный показ. Использовать единый `form.js` (self-contained функция, импорт service worker и изолированный content script) для обнаружения и заполнения; только явный доверенный клик, точный origin, разрешение на хост, активная вкладка, документ, HTTPS, серверная owner scope/CSRF. Пароль не сохранять и не выводить в UI, не отправлять форму, не запрашивать широкие разрешения без отдельного согласования. Номер версии в manifest, popup/options/README обновлять при каждом выпуске; скачиваемый ZIP и ссылка в панели формируются динамически. Учитывать новые разрешённые хосты после явного действия пользователя.
+-- HestiaCP: только предварительное исследование, реализацию не начинать без согласования. Возможен административный access/secret key с ограничением на чтение v-list-users, v-list-mail-domains, v-list-mail-accounts; точную панель/версию и формат ответов уточнить, импортировать только доступные метаданные, не получать или изменять пароль ящика через API. Изоляцию пользователей панели и существующие почтовые записи сохранять. Документация: https://hestiacp.com/docs/server-administration/rest-api , https://hestiacp.com/docs/reference/cli .
++## HestiaCP: импорт сайтов
++
++- Ручное действие `importHestia` находится в списке «Сайты». Импорт возможен для одного указанного пользователя HestiaCP или всех пользователей; во втором случае нужен административный ключ. Разрешены только HTTPS endpoint сервера или стандартный `/api/`, Access/Secret Key и читающие команды `v-list-users json`, `v-list-web-domains USER json`. Пароль, legacy API key, операции записи HestiaCP и произвольные API-пути не использовать. Ключи не сохранять в БД, `.env`, backup, логах или уведомлениях; сырые ответы и секреты не раскрывать.
++- Сопоставление только внутри текущего владельца по нормализованному хосту корневого HTTP/HTTPS URL, включая IDN и стандартные порты. Не давать Super Admin доступ к чужим сайтам. Неоднозначные локальные дубли, повторы и некорректные удалённые строки пропускать. Все удалённые чтения завершать до транзакции; локальные записи при ошибке API сохранять.
++- Повторный импорт обновляет только URL, статус и непустой `DOCUMENT_ROOT`/`DOCROOT` сопоставленного сайта. Название, заметки, `started_on`, CMS, домен, хостер, VPS и владельца не перезаписывать. Новым сайтам можно назначить выбранный собственный VPS, существующие связи не менять. Алиасы, IP и backend доступны в заметках новых записей, алиасы не создают отдельные сайты. Локальные сайты, отсутствующие в HestiaCP, не удалять; связи по совпадению имени не угадывать.
++- Новых таблиц, полей и формата резервных копий нет: используются существующие поля `websites`, уже зарегистрированные в BackupSchema. Почтовые домены, ящики и их пароли этой интеграцией не запрашивать; отдельный почтовый импорт не реализован. Проверять единственный/полный импорт, идемпотентность, реальное действие Filament, только разрешённые команды, изоляцию владельца и VPS, сохранность ручных данных и безопасные ошибки. Реальную панель и версию API проверять отдельно с ключом минимальных прав.
++- Документация: https://hestiacp.com/docs/server-administration/rest-api , https://hestiacp.com/docs/reference/cli .
+ 
+ ## Одноклассники — первая дельта (2026-12-21)
+ 
+diff --git a/INSTALL.md b/INSTALL.md
+index f629367..83278c0 100644
+--- a/INSTALL.md
++++ b/INSTALL.md
+@@ -196,7 +196,19 @@ ### Взаимные связи и Chrome 1.3.0 (дельта v4)
+ 
+ Скачайте архив расширения версии 1.3.0 в нижней части меню. Распакуйте и замените файлы в прежней папке расширения, затем нажмите «Обновить» на chrome://extensions (для сохранения настроек и ID). В настройках расширения однократно разрешите показ на найденных хостах веб-почты. На новом хосте выдайте разрешение аналогично. Откройте/обновите страницу входа; после обнаружения формы появится встроенный выбор. Меню плагина не содержит списка ящиков и не выдаёт пароль; кнопка «Показать выбор на странице» позволяет повторно открыть его. Нестандартные формы, iframe и страницы с неоднозначными полями могут не поддерживаться. Настроенный HTTPS-origin проверяется и при получении доступа, и на этапе заполнения.
+ 
+-Исследование HestiaCP (если имеется в виду эта панель): административный REST API допускает ключ с ограниченным профилем чтения, команды `v-list-users`, `v-list-mail-domains USER JSON` и `v-list-mail-accounts USER DOMAIN JSON` позволяют последовательно получить пользователей, почтовые домены и ящики. Интеграция пока не реализована, версия панели и доступ не проверены. Не запрашивать root-пароль, не пытаться получать существующие пароли ящиков и не перезаписывать сохранённые вручную пароли. Источники: https://hestiacp.com/docs/server-administration/rest-api и https://hestiacp.com/docs/reference/cli .
++### HestiaCP: импорт сайтов
++
++В разделе «Веб-инфраструктура → Сайты» нажмите «Импорт HestiaCP». Укажите HTTPS-адрес панели (например, `https://panel.example.com:8083`), Access Key и Secret Key. Стандартный `/api/` добавляется автоматически; произвольные пути, HTTP, логин в URL, query string и fragment не принимаются. Поле «Пользователь HestiaCP» ограничивает импорт одним аккаунтом; пустое поле загружает сайты всех доступных административному ключу пользователей. Можно выбрать собственный VPS: он назначается только новым локальным сайтам.
++
++1. Включите REST API в настройках сервера HestiaCP и разрешите **публичный IP сервера Digital Inventory**, с которого выполняются исходящие HTTPS-запросы. Это не IP браузера. Не используйте `allow-all` ради упрощения настройки. Разрешите исходящее соединение на HTTPS-порт панели, обычно 8083; TLS-сертификат должен проходить стандартную проверку PHP.
++2. Используйте только Access/Secret Key. Пароль и прежний общий API key в HestiaCP считаются устаревшими и этой интеграцией не поддерживаются. Для всех пользователей создайте ключ начального администратора с отдельным профилем, содержащим только `ROLE='admin'` и `COMMANDS='v-list-users,v-list-web-domains'`. Для импорта одного своего аккаунта, если это разрешено версией и политикой HestiaCP, достаточно пользовательского профиля с `ROLE='user'` и `COMMANDS='v-list-web-domains'`. Не выдавайте профилю `*` или команды изменения.
++3. Ключи применяются только к текущему действию, не сохраняются в БД, резервных копиях или настройках `.env`. Не включайте журналирование HTTP-тел, Livewire payload или отладчики запросов: форма всё равно передаёт введённые ключи серверу для одного запроса. На production обязательны `APP_DEBUG=false` и HTTPS самой панели Digital Inventory.
++4. Импорт отправляет только читающие `v-list-users json` (когда пользователь не указан) и `v-list-web-domains USER json`. Он не создаёт, не изменяет, не приостанавливает и не удаляет объекты HestiaCP. Домены сопоставляются по нормализованному хосту внутри текущего владельца, включая IDN; HTTP/HTTPS и стандартные порты не создают дубль. Алиасы сохраняются в заметках новых сайтов, а не становятся отдельными записями.
++5. Повторный импорт обновляет у сопоставленных записей URL, статус и непустой путь `DOCUMENT_ROOT`. Название, заметки, дата начала, CMS, домен, хостер, VPS и владелец сохраняются. Отсутствующие в ответе локальные сайты не удаляются. Неоднозначные локальные дубли и повторы/ошибочные строки ответа пропускаются. CMS, регистратор, домен и хостинг по имени не угадываются. Почта и пароли ящиков этой функцией не запрашиваются.
++
++Дельта не добавляет таблиц, миграций, переменных `.env`, Composer/NPM-зависимостей или фоновых задач; существующие поля `websites` уже входят в BackupSchema. После установки выполните `php artisan optimize:clear` и `php artisan test --filter=HestiaWebsiteImportTest` на отдельной тестовой БД. Подменённые HTTP-ответы не заменяют проверку с собственной панелью: сначала испытайте ключ с минимальными правами на одном пользователе и убедитесь, что в HestiaCP нет изменений.
++
++Документация HestiaCP: https://hestiacp.com/docs/server-administration/rest-api и https://hestiacp.com/docs/reference/cli .
+ 
+ **Команды выпуска v4 (локальный компьютер, отдельная тестовая БД):**
+ 
+diff --git a/README.md b/README.md
+index b469489..14b8c90 100644
+--- a/README.md
++++ b/README.md
+@@ -16,7 +16,7 @@ ### Текущие возможности
+ - Учёт аккаунтов ВКонтакте: поиск по VK ID, имени, email, логину/телефону и короткому адресу, сортировка и фильтр статуса токена, ручная проверка из списка.
+ - Электронная почта, телефоны и их слоты с IMEI, физические SIM, eSIM, виртуальные номера, адаптеры eSIM с профилями и персоны.
+ - Хостеры, VPS-серверы, IP-адреса, серверные доступы и сроки оплаты.
+-- Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями.
++- Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями; ручной импорт веб-доменов из HestiaCP для одного или всех пользователей панели.
+ - Многопользовательская панель с разграничением доступа к записям пользователей и общими справочниками.
+ - Экспорт Excel с гиперссылками и связями, JSON и ZIP; восстановление из JSON/ZIP. Секреты включаются в ZIP при выбранном режиме; пароль архива необязателен. Незащищённый архив с секретами требует осторожного хранения.
+ - Единый адаптивный интерфейс на Filament, светлая и тёмная темы.
+@@ -49,7 +49,7 @@ ### Current features
+ - VK account inventory: search by VK ID, name, email, login/phone and screen name; sort and filter token status, and check a token directly from the list.
+ - Email accounts, phones and slots with IMEI, physical SIMs, eSIM profiles, virtual numbers, eSIM adapters with profiles, and persons.
+ - Hosting providers, VPS servers, IP addresses, server credentials, and payment dates.
+-- Websites: domains, CMS/platforms, hosting, user accounts and databases with encrypted passwords.
++- Websites: domains, CMS/platforms, hosting, user accounts and databases with encrypted passwords; manual web-domain import from HestiaCP for one or all panel users.
+ - Multi-user panel with owner-scoped records and shared reference data.
+ - Excel export with hyperlinks and relationships, JSON and ZIP export, and JSON/ZIP restore. Secrets are included in ZIP only in the selected mode; an archive password is optional. Unencrypted archives containing secrets must be stored carefully.
+ - Unified responsive Filament interface with light and dark themes.
+diff --git a/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php b/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
+index c9dd3a6..0a4a98f 100644
+--- a/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
++++ b/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
+@@ -3,11 +3,74 @@
+ namespace App\Filament\Resources\WebsiteResource\Pages;
+ 
+ use App\Filament\Resources\WebsiteResource;
+-use Filament\Actions\CreateAction;
++use App\Models\{VpsServer, Website};
++use App\Services\Hestia\{HestiaException, HestiaWebsiteImporter};
++use Filament\Actions\{Action, CreateAction};
++use Filament\Forms\Components\{Select, TextInput};
++use Filament\Notifications\Notification;
+ use Filament\Resources\Pages\ListRecords;
++use Illuminate\Support\Facades\Gate;
++use Illuminate\Validation\Rule;
+ 
+ class ListWebsites extends ListRecords
+ {
+     protected static string $resource = WebsiteResource::class;
+-    protected function getHeaderActions(): array { return [CreateAction::make()->label('Добавить сайт')->icon('heroicon-o-plus')]; }
++
++    protected function getHeaderActions(): array
++    {
++        return [
++            Action::make('importHestia')
++                ->label('Импорт HestiaCP')
++                ->icon('heroicon-o-arrow-down-tray')
++                ->authorize(fn (): bool => Gate::allows('create', Website::class))
++                ->modalDescription('Только чтение API. Ключи не сохраняются. Новые сайты будут добавлены, сопоставленные — обновлены; локальные сайты не удаляются.')
++                ->modalSubmitActionLabel('Загрузить сайты')
++                ->schema([
++                    TextInput::make('panel_url')
++                        ->label('Адрес панели')
++                        ->placeholder('https://panel.example.com:8083')
++                        ->helperText('HTTPS, стандартный путь /api/ добавляется автоматически.')
++                        ->url()->required()->maxLength(2048),
++                    TextInput::make('access_key')
++                        ->label('Access Key')
++                        ->required()->maxLength(512)->autocomplete('off'),
++                    TextInput::make('secret_key')
++                        ->label('Secret Key')
++                        ->password()->revealable()->autocomplete('new-password')
++                        ->required()->maxLength(1024)
++                        ->helperText('Используется только для этого запроса и не записывается в базу.'),
++                    TextInput::make('hestia_user')
++                        ->label('Пользователь HestiaCP')
++                        ->maxLength(64)
++                        ->regex('/^[a-zA-Z0-9](?:[a-zA-Z0-9_.-]{0,63})$/')
++                        ->helperText('Оставьте пустым для всех пользователей; тогда ключу нужны права v-list-users и v-list-web-domains.'),
++                    Select::make('vps_server_id')
++                        ->label('VPS для новых сайтов')
++                        ->options(fn (): array => VpsServer::query()->ownedBy(auth()->id())->orderBy('name')->pluck('name', 'id')->all())
++                        ->searchable()->preload()
++                        ->rule(fn () => Rule::exists('vps_servers', 'id')->where('user_id', auth()->id()))
++                        ->helperText('Необязательно. Для уже существующих сайтов привязка не меняется.'),
++                ])
++                ->action(function (array $data): void {
++                    try {
++                        $counts = app(HestiaWebsiteImporter::class)->import(
++                            auth()->user(),
++                            $data['panel_url'],
++                            $data['access_key'],
++                            $data['secret_key'],
++                            $data['hestia_user'] ?? null,
++                            isset($data['vps_server_id']) ? (int) $data['vps_server_id'] : null,
++                        );
++                        Notification::make()
++                            ->title('Импорт HestiaCP завершён')
++                            ->body("Добавлено: {$counts['created']}; обновлено: {$counts['updated']}; без изменений: {$counts['unchanged']}; пропущено: {$counts['skipped']}.")
++                            ->success()->send();
++                        $this->resetTable();
++                    } catch (HestiaException $e) {
++                        Notification::make()->title($e->getMessage())->danger()->send();
++                    }
++                }),
++            CreateAction::make()->label('Добавить сайт')->icon('heroicon-o-plus'),
++        ];
++    }
+ }
+diff --git a/app/Services/Hestia/HestiaClient.php b/app/Services/Hestia/HestiaClient.php
+new file mode 100644
+index 0000000..2381e09
+--- /dev/null
++++ b/app/Services/Hestia/HestiaClient.php
+@@ -0,0 +1,159 @@
++<?php
++
++namespace App\Services\Hestia;
++
++use Illuminate\Http\Client\ConnectionException;
++use Illuminate\Support\Facades\Http;
++use JsonException;
++
++final class HestiaClient
++{
++    public const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
++    public const MAX_USERS = 500;
++
++    private function __construct(
++        private string $endpoint,
++        #[\SensitiveParameter] private string $accessKey,
++        #[\SensitiveParameter] private string $secretKey,
++    ) {
++    }
++
++    public static function connect(
++        string $panelUrl,
++        #[\SensitiveParameter] string $accessKey,
++        #[\SensitiveParameter] string $secretKey,
++    ): self {
++        if ($accessKey === '' || strlen($accessKey) > 512 || $secretKey === '' || strlen($secretKey) > 1024) {
++            throw new HestiaException('Укажите Access Key и Secret Key HestiaCP.');
++        }
++
++        return new self(self::endpoint($panelUrl), $accessKey, $secretKey);
++    }
++
++    public static function endpoint(string $url): string
++    {
++        $url = trim($url);
++        if ($url === '' || strlen($url) > 2048 || preg_match('/[\\\\\x00-\x20\x7f]/', $url)) {
++            throw new HestiaException('Укажите корректный HTTPS-адрес панели HestiaCP.');
++        }
++
++        $parts = parse_url($url);
++        if (! $parts || strtolower($parts['scheme'] ?? '') !== 'https'
++            || isset($parts['user']) || isset($parts['pass'])
++            || isset($parts['query']) || isset($parts['fragment'])) {
++            throw new HestiaException('Адрес HestiaCP должен использовать HTTPS, без логина, запроса и фрагмента.');
++        }
++        if (! in_array($parts['path'] ?? '', ['', '/', '/api', '/api/'], true)) {
++            throw new HestiaException('В адресе HestiaCP укажите только сервер или стандартный путь /api/.');
++        }
++
++        $sourceHost = $parts['host'] ?? '';
++        if (str_starts_with($sourceHost, '[') && str_ends_with($sourceHost, ']')) {
++            $ip = filter_var(substr($sourceHost, 1, -1), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6);
++            if (! $ip) {
++                throw new HestiaException('Некорректный IPv6-адрес панели HestiaCP.');
++            }
++            $host = '['.inet_ntop(inet_pton($ip)).']';
++        } elseif (filter_var($sourceHost, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
++            $host = $sourceHost;
++        } else {
++            $host = strtolower($sourceHost);
++            if (! preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $host)) {
++                throw new HestiaException('Некорректное имя сервера HestiaCP.');
++            }
++        }
++
++        $port = $parts['port'] ?? 443;
++        if ($port < 1 || $port > 65535) {
++            throw new HestiaException('Некорректный порт панели HestiaCP.');
++        }
++
++        return 'https://'.$host.($port === 443 ? '' : ':'.$port).'/api/';
++    }
++
++    public static function user(string $user): string
++    {
++        if (! preg_match('/^[a-zA-Z0-9](?:[a-zA-Z0-9_.-]{0,63})$/D', $user)) {
++            throw new HestiaException('Некорректное имя пользователя HestiaCP.');
++        }
++
++        return $user;
++    }
++
++    /** @return list<string> */
++    public function users(): array
++    {
++        $data = $this->call('v-list-users', ['json']);
++        if (count($data) > self::MAX_USERS) {
++            throw new HestiaException('Панель вернула слишком много пользователей для одного импорта.');
++        }
++
++        $users = [];
++        foreach (array_keys($data) as $user) {
++            if (! is_string($user)) {
++                throw new HestiaException('HestiaCP вернула неожиданный формат списка пользователей.');
++            }
++            $users[] = self::user($user);
++        }
++        sort($users, SORT_STRING);
++
++        return $users;
++    }
++
++    public function domains(string $user): array
++    {
++        return $this->call('v-list-web-domains', [self::user($user), 'json']);
++    }
++
++    private function call(string $command, array $arguments): array
++    {
++        $payload = [
++            'access_key' => $this->accessKey,
++            'secret_key' => $this->secretKey,
++            'cmd' => $command,
++        ];
++        foreach (array_values($arguments) as $index => $argument) {
++            $payload['arg'.($index + 1)] = $argument;
++        }
++
++        try {
++            $response = Http::connectTimeout(5)
++                ->timeout(25)
++                ->withOptions(['allow_redirects' => false])
++                ->asForm()
++                ->acceptJson()
++                ->post($this->endpoint, $payload);
++        } catch (ConnectionException) {
++            throw new HestiaException('Не удалось подключиться к HestiaCP. Проверьте HTTPS, порт и доступность API с сервера проекта.');
++        }
++
++        $exitCode = $response->header('Hestia-Exit-Code');
++        if (! $response->successful() || ($exitCode !== '' && $exitCode !== '0')) {
++            $message = match ($response->status()) {
++                401, 403 => 'HestiaCP отклонила доступ. Проверьте ключи, профиль команд и разрешённый IP сервера проекта.',
++                404 => 'API HestiaCP не найден. Проверьте адрес панели и стандартный путь /api/.',
++                default => 'HestiaCP вернула ошибку API. Проверьте разрешения ключа и журнал панели.',
++            };
++            throw new HestiaException($message);
++        }
++
++        $body = $response->body();
++        if (strlen($body) > self::MAX_RESPONSE_BYTES) {
++            throw new HestiaException('Ответ HestiaCP превышает допустимый размер 5 МБ.');
++        }
++        if ($body === '') {
++            return [];
++        }
++
++        try {
++            $data = json_decode($body, true, 32, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
++        } catch (JsonException) {
++            throw new HestiaException('HestiaCP вернула некорректный JSON. Проверьте версию панели и формат API.');
++        }
++        if (! is_array($data)) {
++            throw new HestiaException('HestiaCP вернула неожиданный формат данных.');
++        }
++
++        return $data;
++    }
++}
+diff --git a/app/Services/Hestia/HestiaException.php b/app/Services/Hestia/HestiaException.php
+new file mode 100644
+index 0000000..3a4540e
+--- /dev/null
++++ b/app/Services/Hestia/HestiaException.php
+@@ -0,0 +1,9 @@
++<?php
++
++namespace App\Services\Hestia;
++
++use RuntimeException;
++
++final class HestiaException extends RuntimeException
++{
++}
+diff --git a/app/Services/Hestia/HestiaWebsiteImporter.php b/app/Services/Hestia/HestiaWebsiteImporter.php
+new file mode 100644
+index 0000000..abfcfa7
+--- /dev/null
++++ b/app/Services/Hestia/HestiaWebsiteImporter.php
+@@ -0,0 +1,181 @@
++<?php
++
++namespace App\Services\Hestia;
++
++use App\Models\{User, VpsServer, Website};
++use App\Support\DomainName;
++use Illuminate\Support\Facades\{DB, Gate};
++
++final class HestiaWebsiteImporter
++{
++    public const MAX_DOMAINS = 10000;
++
++    public function import(
++        User $owner,
++        string $panelUrl,
++        #[\SensitiveParameter] string $accessKey,
++        #[\SensitiveParameter] string $secretKey,
++        ?string $onlyUser = null,
++        ?int $serverId = null,
++    ): array {
++        Gate::forUser($owner)->authorize('create', Website::class);
++        if ($serverId !== null && ! VpsServer::query()->ownedBy($owner)->whereKey($serverId)->exists()) {
++            throw new HestiaException('Выберите VPS-сервер, принадлежащий текущему пользователю.');
++        }
++
++        $client = HestiaClient::connect($panelUrl, $accessKey, $secretKey);
++        $onlyUser = trim((string) $onlyUser);
++        $users = $onlyUser !== '' ? [HestiaClient::user($onlyUser)] : $client->users();
++
++        // All network reads finish before the database transaction starts.
++        $rows = [];
++        $seen = [];
++        $skipped = 0;
++        foreach ($users as $user) {
++            foreach ($client->domains($user) as $domain => $record) {
++                if (! is_string($domain) || ! is_array($record)) {
++                    ++$skipped;
++                    continue;
++                }
++                $row = $this->remoteSite($user, $domain, $record);
++                if ($row === null || isset($seen[$row['name']])) {
++                    ++$skipped;
++                    continue;
++                }
++                if (count($rows) >= self::MAX_DOMAINS) {
++                    throw new HestiaException('Импорт ограничен 10 000 сайтами за одну операцию.');
++                }
++                $seen[$row['name']] = true;
++                $rows[] = $row;
++            }
++        }
++
++        return DB::transaction(function () use ($owner, $rows, $skipped, $serverId): array {
++            User::query()->whereKey($owner->id)->lockForUpdate()->firstOrFail();
++            $counts = ['created' => 0, 'updated' => 0, 'unchanged' => 0, 'skipped' => $skipped];
++            $existing = [];
++
++            foreach ($owner->websites()->get() as $site) {
++                $key = self::siteKey($site->url);
++                if ($key === null) {
++                    continue;
++                }
++                // Ambiguous manual duplicates are never selected automatically.
++                $existing[$key] = array_key_exists($key, $existing) ? null : $site;
++            }
++
++            foreach ($rows as $row) {
++                $key = self::siteKey($row['url']);
++                if ($key !== null && array_key_exists($key, $existing)) {
++                    $site = $existing[$key];
++                    if (! $site instanceof Website) {
++                        ++$counts['skipped'];
++                        continue;
++                    }
++
++                    $changes = ['url' => $row['url'], 'status' => $row['status']];
++                    if ($row['file_path'] !== null) {
++                        $changes['file_path'] = $row['file_path'];
++                    }
++                    $site->fill($changes);
++                    if ($site->isDirty()) {
++                        $site->save();
++                        ++$counts['updated'];
++                    } else {
++                        ++$counts['unchanged'];
++                    }
++                    continue;
++                }
++
++                $attributes = [
++                    'name' => $row['name'],
++                    'url' => $row['url'],
++                    'status' => $row['status'],
++                    'file_path' => $row['file_path'],
++                    'started_on' => $row['started_on'],
++                    'notes' => $row['notes'],
++                ];
++                if ($serverId !== null) {
++                    $attributes['vps_server_id'] = $serverId;
++                    $attributes['hosting_type'] = 'vps';
++                }
++                $site = $owner->websites()->create($attributes);
++                $existing[$key] = $site;
++                ++$counts['created'];
++            }
++
++            return $counts;
++        }, 3);
++    }
++
++    private function remoteSite(string $user, string $domain, array $record): ?array
++    {
++        $name = DomainName::normalize($domain);
++        if ($name === null) {
++            return null;
++        }
++
++        $https = ($record['SSL'] ?? null) === 'yes';
++        $notes = ['Импортировано из HestiaCP.', 'Пользователь HestiaCP: '.$user.'.'];
++        foreach (['IP' => 'IP', 'ALIAS' => 'Алиасы', 'BACKEND' => 'Backend'] as $field => $label) {
++            $value = self::text($record[$field] ?? null, 1000);
++            if ($value !== null) {
++                $notes[] = $label.': '.$value.'.';
++            }
++        }
++
++        return [
++            'name' => $name,
++            'url' => ($https ? 'https' : 'http').'://'.$name,
++            'status' => ($record['SUSPENDED'] ?? null) === 'yes' ? 'disabled' : 'active',
++            'file_path' => self::text($record['DOCUMENT_ROOT'] ?? $record['DOCROOT'] ?? null, 2048),
++            'started_on' => self::date($record['DATE'] ?? null),
++            'notes' => implode("\n", $notes),
++        ];
++    }
++
++    public static function siteKey(?string $url): ?string
++    {
++        if (! is_string($url) || $url === '') {
++            return null;
++        }
++        $parts = parse_url($url);
++        if (! $parts || ! in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
++            || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])
++            || ! in_array($parts['path'] ?? '', ['', '/'], true)) {
++            return null;
++        }
++        $host = DomainName::normalize($parts['host'] ?? '');
++        if ($host === null) {
++            return null;
++        }
++
++        $scheme = strtolower($parts['scheme']);
++        $port = $parts['port'] ?? null;
++        $default = $port === null || ($scheme === 'https' && $port === 443) || ($scheme === 'http' && $port === 80);
++
++        return $host.($default ? '' : ':'.$port);
++    }
++
++    private static function text(mixed $value, int $limit): ?string
++    {
++        if (! is_string($value) && ! is_numeric($value)) {
++            return null;
++        }
++        $value = trim((string) $value);
++        if ($value === '' || preg_match('/[\x00-\x1f\x7f]/', $value)) {
++            return null;
++        }
++
++        return mb_substr($value, 0, $limit);
++    }
++
++    private static function date(mixed $value): ?string
++    {
++        if (! is_string($value) || ! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $parts)) {
++            return null;
++        }
++
++        return checkdate((int) $parts[2], (int) $parts[3], (int) $parts[1]) ? $value : null;
++    }
++}
+diff --git a/tests/Feature/HestiaWebsiteImportTest.php b/tests/Feature/HestiaWebsiteImportTest.php
+new file mode 100644
+index 0000000..8f4cfff
+--- /dev/null
++++ b/tests/Feature/HestiaWebsiteImportTest.php
+@@ -0,0 +1,320 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Filament\Resources\WebsiteResource\Pages\ListWebsites;
++use App\Models\{CmsPlatform, DomainRegistrar, User};
++use App\Services\Hestia\{HestiaClient, HestiaException, HestiaWebsiteImporter};
++use Filament\Facades\Filament;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Http\Client\Request;
++use Illuminate\Support\Facades\Http;
++use Livewire\Livewire;
++use Tests\TestCase;
++
++class HestiaWebsiteImportTest extends TestCase
++{
++    use RefreshDatabase;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        config(['app.key' => 'base64:'.base64_encode(str_repeat('x', 32))]);
++        Http::preventStrayRequests();
++        Filament::setCurrentPanel(Filament::getPanel('admin'));
++    }
++
++    private function server(User $owner, string $name = 'Panel VPS')
++    {
++        $hoster = $owner->vpsHosters()->create(['name' => $name.' host']);
++
++        return $owner->vpsServers()->create([
++            'name' => $name,
++            'vps_hoster_id' => $hoster->id,
++        ]);
++    }
++
++    private function domains(): array
++    {
++        return [
++            'alice' => [
++                'Example.TEST.' => [
++                    'IP' => '192.0.2.10',
++                    'DOCUMENT_ROOT' => '/home/alice/web/example.test/public_html',
++                    'ALIAS' => 'www.example.test,alias.example.test',
++                    'SSL' => 'yes',
++                    'BACKEND' => 'default',
++                    'SUSPENDED' => 'no',
++                    'DATE' => '2024-05-06',
++                ],
++            ],
++            'bob' => [
++                'second.test' => [
++                    'IP' => '192.0.2.20',
++                    'DOCROOT' => '/home/bob/web/second.test/public_html',
++                    'ALIAS' => 'www.second.test',
++                    'SSL' => 'no',
++                    'SUSPENDED' => 'yes',
++                    'DATE' => '2023-04-05',
++                ],
++                'example.test' => ['SSL' => 'no', 'SUSPENDED' => 'no'],
++                'not-a-domain' => ['SSL' => 'no'],
++            ],
++        ];
++    }
++
++    public function test_all_users_import_is_idempotent_and_preserves_manual_data_and_owner_isolation(): void
++    {
++        $owner = User::factory()->create();
++        $owner->forceFill(['is_super_admin' => true])->save();
++        $other = User::factory()->create();
++        $registrar = DomainRegistrar::firstOrCreate(['name' => 'Hestia test registrar']);
++        $domain = $owner->domains()->create(['name' => 'example.test', 'domain_registrar_id' => $registrar->id]);
++        $cms = CmsPlatform::where('name', 'WordPress')->sole();
++        $server = $this->server($owner, 'Existing VPS');
++        $site = $owner->websites()->create([
++            'name' => 'Ручное название',
++            'url' => 'http://example.test',
++            'status' => 'development',
++            'domain_id' => $domain->id,
++            'cms_platform_id' => $cms->id,
++            'vps_server_id' => $server->id,
++            'file_path' => '/old/manual/path',
++            'started_on' => '2019-01-02',
++            'notes' => 'Ручные заметки не перезаписывать',
++        ]);
++        $keep = $owner->websites()->create(['name' => 'Локальный сайт', 'url' => 'https://keep.test']);
++        $foreign = $other->websites()->create(['name' => 'Чужой сайт', 'url' => 'http://example.test']);
++
++        $sent = [];
++        Http::fake(function (Request $request) use (&$sent) {
++            $sent[] = [
++                'url' => $request->url(),
++                'cmd' => $request['cmd'],
++                'arg1' => $request['arg1'] ?? null,
++                'arg2' => $request['arg2'] ?? null,
++                'access_key' => $request['access_key'],
++                'secret_key' => $request['secret_key'],
++            ];
++
++            $data = match ($request['cmd']) {
++                'v-list-users' => ['bob' => ['ROLE' => 'user'], 'alice' => ['ROLE' => 'user']],
++                'v-list-web-domains' => $this->domains()[$request['arg1']] ?? [],
++                default => null,
++            };
++            if ($data === null) {
++                return Http::response('Unexpected command', 500);
++            }
++
++            return Http::response($data, 200, ['Hestia-Exit-Code' => '0']);
++        });
++
++        $service = app(HestiaWebsiteImporter::class);
++        $arguments = [$owner, 'https://panel.example.test:8083', 'synthetic-access', 'synthetic-secret'];
++        $this->assertSame(
++            ['created' => 1, 'updated' => 1, 'unchanged' => 0, 'skipped' => 2],
++            $service->import(...$arguments),
++        );
++        $this->assertSame(
++            ['created' => 0, 'updated' => 0, 'unchanged' => 2, 'skipped' => 2],
++            $service->import(...$arguments),
++        );
++
++        $site->refresh();
++        $this->assertSame('Ручное название', $site->name);
++        $this->assertSame('https://example.test', $site->url);
++        $this->assertSame('active', $site->status);
++        $this->assertSame('/home/alice/web/example.test/public_html', $site->file_path);
++        $this->assertSame('2019-01-02', $site->started_on->format('Y-m-d'));
++        $this->assertSame('Ручные заметки не перезаписывать', $site->notes);
++        $this->assertSame($domain->id, $site->domain_id);
++        $this->assertSame($cms->id, $site->cms_platform_id);
++        $this->assertSame($server->id, $site->vps_server_id);
++        $this->assertSame('Локальный сайт', $keep->fresh()->name);
++        $this->assertSame('http://example.test', $foreign->fresh()->url);
++        $this->assertSame('Чужой сайт', $foreign->fresh()->name);
++        $this->assertSame(3, $owner->websites()->count());
++        $this->assertSame(1, $other->websites()->count());
++
++        $created = $owner->websites()->where('name', 'second.test')->sole();
++        $this->assertSame('http://second.test', $created->url);
++        $this->assertSame('disabled', $created->status);
++        $this->assertSame('/home/bob/web/second.test/public_html', $created->file_path);
++        $this->assertSame('2023-04-05', $created->started_on->format('Y-m-d'));
++        $this->assertStringContainsString('Пользователь HestiaCP: bob.', $created->notes);
++        $this->assertSame(0, $owner->websites()->whereIn('name', ['www.example.test', 'alias.example.test', 'www.second.test'])->count());
++        $serialized = json_encode($owner->websites()->get(), JSON_THROW_ON_ERROR);
++        $this->assertStringNotContainsString('synthetic-access', $serialized);
++        $this->assertStringNotContainsString('synthetic-secret', $serialized);
++
++        $this->assertSame([
++            ['v-list-users', 'json', null],
++            ['v-list-web-domains', 'alice', 'json'],
++            ['v-list-web-domains', 'bob', 'json'],
++            ['v-list-users', 'json', null],
++            ['v-list-web-domains', 'alice', 'json'],
++            ['v-list-web-domains', 'bob', 'json'],
++        ], array_map(fn (array $row): array => [$row['cmd'], $row['arg1'], $row['arg2']], $sent));
++        foreach ($sent as $row) {
++            $this->assertSame('https://panel.example.test:8083/api/', $row['url']);
++            $this->assertSame('synthetic-access', $row['access_key']);
++            $this->assertSame('synthetic-secret', $row['secret_key']);
++        }
++    }
++
++    public function test_single_user_skips_user_listing_and_assigns_vps_only_to_new_sites(): void
++    {
++        $owner = User::factory()->create();
++        $oldServer = $this->server($owner, 'Old VPS');
++        $newServer = $this->server($owner, 'New VPS');
++        $existing = $owner->websites()->create([
++            'name' => 'Existing',
++            'url' => 'http://one.test',
++            'status' => 'active',
++            'vps_server_id' => $oldServer->id,
++        ]);
++
++        Http::fake(function (Request $request) {
++            if ($request['cmd'] !== 'v-list-web-domains' || $request['arg1'] !== 'alice') {
++                return Http::response('Unexpected command', 500);
++            }
++
++            return Http::response([
++                'one.test' => ['SSL' => 'no', 'SUSPENDED' => 'no'],
++                'two.test' => ['SSL' => 'yes', 'SUSPENDED' => 'no', 'DATE' => '2025-02-03'],
++            ], 200, ['Hestia-Exit-Code' => '0']);
++        });
++
++        $counts = app(HestiaWebsiteImporter::class)->import(
++            $owner,
++            'https://panel.example.test:8083/api/',
++            'access',
++            'secret',
++            'alice',
++            $newServer->id,
++        );
++
++        $this->assertSame(['created' => 1, 'updated' => 0, 'unchanged' => 1, 'skipped' => 0], $counts);
++        $this->assertSame($oldServer->id, $existing->fresh()->vps_server_id);
++        $created = $owner->websites()->where('name', 'two.test')->sole();
++        $this->assertSame($newServer->id, $created->vps_server_id);
++        $this->assertSame($newServer->vps_hoster_id, $created->vps_hoster_id);
++        $this->assertSame('vps', $created->hosting_type);
++        Http::assertSentCount(1);
++        Http::assertSent(fn (Request $request): bool => $request['cmd'] === 'v-list-web-domains'
++            && $request['arg1'] === 'alice' && $request['arg2'] === 'json');
++    }
++
++    public function test_foreign_vps_is_rejected_before_any_api_request(): void
++    {
++        $owner = User::factory()->create();
++        $other = User::factory()->create();
++        $foreignServer = $this->server($other);
++
++        try {
++            app(HestiaWebsiteImporter::class)->import(
++                $owner,
++                'https://panel.example.test:8083',
++                'access',
++                'secret',
++                'alice',
++                $foreignServer->id,
++            );
++            $this->fail('Foreign VPS was accepted.');
++        } catch (HestiaException $e) {
++            $this->assertStringContainsString('принадлежащий текущему пользователю', $e->getMessage());
++        } finally {
++            Http::assertNothingSent();
++            $this->assertSame(0, $owner->websites()->count());
++        }
++    }
++
++    public function test_api_failure_is_sanitized_and_does_not_change_local_sites(): void
++    {
++        $owner = User::factory()->create();
++        $site = $owner->websites()->create([
++            'name' => 'Manual',
++            'url' => 'https://example.test',
++            'status' => 'development',
++            'notes' => 'Keep this',
++        ]);
++        Http::fake(['https://panel.example.test:8083/api/' => Http::response(
++            'synthetic-secret synthetic-access private-remote-diagnostic',
++            403,
++        )]);
++
++        try {
++            app(HestiaWebsiteImporter::class)->import(
++                $owner,
++                'https://panel.example.test:8083',
++                'synthetic-access',
++                'synthetic-secret',
++                'alice',
++            );
++            $this->fail('API failure was not handled.');
++        } catch (HestiaException $e) {
++            $this->assertStringNotContainsString('private-remote-diagnostic', $e->getMessage());
++            $this->assertStringNotContainsString('synthetic-secret', $e->getMessage());
++            $this->assertStringNotContainsString('synthetic-access', $e->getMessage());
++        }
++
++        $site->refresh();
++        $this->assertSame('development', $site->status);
++        $this->assertSame('Keep this', $site->notes);
++        $this->assertSame(1, $owner->websites()->count());
++        Http::assertSentCount(1);
++    }
++
++    public function test_endpoint_rejects_insecure_or_nonstandard_urls_without_network_access(): void
++    {
++        $this->assertSame('https://panel.example.test:8083/api/', HestiaClient::endpoint('https://panel.example.test:8083'));
++        $this->assertSame('https://panel.example.test/api/', HestiaClient::endpoint('https://PANEL.EXAMPLE.TEST/api'));
++
++        foreach ([
++            'http://panel.example.test:8083',
++            'https://user:password@panel.example.test:8083',
++            'https://panel.example.test:8083/custom-api/',
++            'https://panel.example.test:8083/?token=secret',
++            'https://panel.example.test:8083/#fragment',
++        ] as $url) {
++            try {
++                HestiaClient::endpoint($url);
++                $this->fail('Unsafe endpoint accepted: '.$url);
++            } catch (HestiaException) {
++                $this->addToAssertionCount(1);
++            }
++        }
++        Http::assertNothingSent();
++    }
++
++    public function test_filament_header_action_imports_sites(): void
++    {
++        $owner = User::factory()->create();
++        $this->actingAs($owner);
++        Http::fake(['https://panel.example.test:8083/api/' => Http::response([
++            'ui.test' => [
++                'DOCUMENT_ROOT' => '/home/alice/web/ui.test/public_html',
++                'SSL' => 'yes',
++                'SUSPENDED' => 'no',
++                'DATE' => '2026-01-02',
++            ],
++        ], 200, ['Hestia-Exit-Code' => '0'])]);
++
++        Livewire::test(ListWebsites::class)
++            ->callAction('importHestia', data: [
++                'panel_url' => 'https://panel.example.test:8083',
++                'access_key' => 'ui-access',
++                'secret_key' => 'ui-secret',
++                'hestia_user' => 'alice',
++            ])
++            ->assertHasNoActionErrors();
++
++        $site = $owner->websites()->sole();
++        $this->assertSame('ui.test', $site->name);
++        $this->assertSame('https://ui.test', $site->url);
++        $this->assertSame('/home/alice/web/ui.test/public_html', $site->file_path);
++        Http::assertSentCount(1);
++        Http::assertSent(fn (Request $request): bool => $request['cmd'] === 'v-list-web-domains'
++            && $request['arg1'] === 'alice' && $request['arg2'] === 'json');
++    }
++}
