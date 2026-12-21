@@ -10,7 +10,7 @@ final class LinkedOkAccountTokens extends ReadOnlyLinks
     protected static ?string $title='Токены';
     protected function relatedQuery(Builder $query): Builder {
         return $query->select(['id','user_id','ok_account_id','ok_application_id','source','status','is_primary'])
-            ->with(['application'=>fn(Builder $query)=>$query->ownedBy(auth()->id())->select(['id','user_id','name'])]);
+            ->with(['application'=>fn($query)=>$query->ownedBy(auth()->id())->select(['id','user_id','name'])]);
     }
     protected function relatedColumns(): array {
         return [

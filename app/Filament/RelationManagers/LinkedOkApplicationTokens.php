@@ -11,7 +11,7 @@ final class LinkedOkApplicationTokens extends ReadOnlyLinks
     protected function relatedQuery(Builder $query): Builder {
         return $query->select(['id','user_id','ok_account_id','ok_application_id','source','status'])
             ->whereHas('account',fn(Builder $query)=>$query->ownedBy(auth()->id()))
-            ->with(['account'=>fn(Builder $query)=>$query->ownedBy(auth()->id())->select(['id','user_id','okid','username','deleted_at'])]);
+            ->with(['account'=>fn($query)=>$query->ownedBy(auth()->id())->select(['id','user_id','okid','username','deleted_at'])]);
     }
     protected function relatedColumns(): array {
         return [

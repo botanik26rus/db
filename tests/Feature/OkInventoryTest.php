@@ -117,6 +117,35 @@ class OkInventoryTest extends TestCase
         } finally { Schema::dropIfExists('ok_acc'); }
     }
 
+    public function test_ok_token_relation_tabs_render_eager_loaded_relations_without_exposing_other_owners(): void
+    {
+        $owner=User::factory()->create();
+        $owner->forceFill(['is_super_admin'=>true])->save();
+        $other=User::factory()->create();
+        [$account,$app,$token]=$this->fixture($owner);
+        [$otherAccount,$otherApp,$otherToken]=$this->fixture($other);
+        // Existing inconsistent foreign keys must not disclose names or records of other owners.
+        $otherApp->update(['name'=>'Hidden foreign app']);
+        $otherAccount->update(['username'=>'Hidden foreign profile']);
+        DB::table('ok_account_tokens')->where('id',$otherToken->id)->update(['ok_account_id'=>$account->id,'ok_application_id'=>$app->id]);
+        $inconsistent=OkAccountToken::query()->findOrFail($otherToken->id);
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+        $this->actingAs($owner);
+        \Livewire\Livewire::test(\App\Filament\RelationManagers\LinkedOkAccountTokens::class,[
+            'ownerRecord'=>$account,'pageClass'=>\App\Filament\Resources\OkAccountResource\Pages\EditOkAccount::class,
+        ])->assertCanSeeTableRecords([$token])->assertCanNotSeeTableRecords([$inconsistent])->assertSee('Test')
+            ->assertDontSee('test-token')->assertDontSee('Hidden foreign app');
+        \Livewire\Livewire::test(\App\Filament\RelationManagers\LinkedOkApplicationTokens::class,[
+            'ownerRecord'=>$app,'pageClass'=>\App\Filament\Resources\OkApplicationResource\Pages\EditOkApplication::class,
+        ])->assertCanSeeTableRecords([$token])->assertCanNotSeeTableRecords([$inconsistent])->assertSee('Synthetic')
+            ->assertDontSee('test-token')->assertDontSee('Hidden foreign profile');
+        // Eager-loading the account of a token from trash must still render the record.
+        $account->delete();
+        \Livewire\Livewire::test(\App\Filament\RelationManagers\LinkedOkApplicationTokens::class,[
+            'ownerRecord'=>$app,'pageClass'=>\App\Filament\Resources\OkApplicationResource\Pages\EditOkApplication::class,
+        ])->assertCanSeeTableRecords([$token])->assertSee('Synthetic');
+    }
+
     public function test_api_signature_identity_and_profile(): void {
         $owner=User::factory()->create(); [$account,$app,$token]=$this->fixture($owner);
         Http::preventStrayRequests();
