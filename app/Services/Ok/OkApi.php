@@ -40,9 +40,9 @@ final class OkApi
         $token=OkAccountToken::query()->ownedBy($owner)->findOrFail($id);
         $account=OkAccount::query()->ownedBy($owner)->findOrFail($token->ok_account_id);
         $app=OkApplication::query()->ownedBy($owner)->find($token->ok_application_id);
-        $status='missing'; $error=null; $changes=[];
+        $status=trim((string)$account->okid)===''?'missing_identity':'missing'; $error=null; $changes=[];
         try {
-            if ($app && filled($app->application_key) && filled($token->access_token) && (filled($token->session_secret_key) || filled($app->client_secret))) {
+            if ($status!=='missing_identity' && $app && filled($app->application_key) && filled($token->access_token) && (filled($token->session_secret_key) || filled($app->client_secret))) {
                 $uid=$this->call($token,$app,'users.getLoggedInUser');
                 if (!is_string($uid) && !is_int($uid)) throw new RuntimeException('response');
                 $status=(string)$uid===(string)$account->okid ? 'valid' : 'mismatch';

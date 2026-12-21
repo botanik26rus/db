@@ -13,6 +13,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\{Builder, SoftDeletingScope};
+use Filament\Schemas\Components\Utilities\Get;
 use Illuminate\Validation\Rule;
 use BackedEnum;
 use UnitEnum;
@@ -31,9 +32,12 @@ class OkAccountResource extends Resource
     {
         return $schema->components([
             Section::make('Аккаунт')->icon('heroicon-o-user')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->schema([
-                TextInput::make('okid')->label('OK ID')->required()->maxLength(255)
-                    ->rule(fn(?OkAccount $record)=>Rule::unique('ok_accounts','okid')->where('user_id',auth()->id())->ignore($record?->id))
-                    ->disabled(fn(?OkAccount $record)=>$record?->tokens()->exists()??false),
+                TextInput::make('okid')->label('OK ID')->maxLength(255)
+                    ->required(fn(?OkAccount $record)=>!$record || trim((string)$record->okid)!=='')
+                    ->rule(fn(?OkAccount $record, Get $get)=>$record && (string)$get('okid')===(string)$record->okid
+                        ? 'nullable' : Rule::unique('ok_accounts','okid')->where('user_id',auth()->id())->ignore($record?->id))
+                    ->disabled(fn(?OkAccount $record)=>$record && trim((string)$record->okid)!=='' && $record->tokens()->exists())
+                    ->helperText(fn(?OkAccount $record)=>$record && trim((string)$record->okid)==='' ? 'Исходный OK ID отсутствует. Можно заполнить его, не удаляя перенесённые токены.' : null),
                 TextInput::make('username')->label('Имя')->maxLength(100),
                 TextInput::make('login')->label('Логин')->maxLength(255),
                 OkSecrets::field('pass','Пароль'),
@@ -69,7 +73,8 @@ class OkAccountResource extends Resource
     public static function table(Table $table): Table
     {
         return PanelTable::apply($table)->columns([
-            TextColumn::make('okid')->label('OK ID')->searchable()->sortable()->color('primary')->url(fn(OkAccount $record)=>$record->profileUrl())->openUrlInNewTab(),
+            TextColumn::make('legacy_id')->label('ID в старой таблице')->toggleable(isToggledHiddenByDefault:true)->sortable(),
+            TextColumn::make('okid')->label('OK ID')->placeholder('Не указан')->searchable()->sortable()->color('primary')->url(fn(OkAccount $record)=>$record->profileUrl())->openUrlInNewTab(),
             TextColumn::make('username')->label('Имя')->searchable()->sortable(),
             TextColumn::make('login')->label('Логин')->searchable(),
             TextColumn::make('friends')->label('Друзья')->sortable(),

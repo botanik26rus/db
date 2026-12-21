@@ -18,9 +18,8 @@ return new class extends Migration {
             DB::table('ok_acc')->orderBy('id')->chunkById(250,function ($rows) use ($owner) {
                 foreach ($rows as $row) {
                     if (OkAccount::withTrashed()->ownedBy((int)$owner)->where('legacy_id',$row->id)->exists()) continue;
-                    if (trim((string)$row->okid)==='' || OkAccount::withTrashed()->ownedBy((int)$owner)->where('okid',$row->okid)->exists()) {
-                        throw new RuntimeException('Blank or duplicate OK identity in legacy inventory. No records imported. Resolve source conflicts before retrying.');
-                    }
+                    // The source primary key, not OK ID, identifies a legacy row.
+                    // Preserve empty, whitespace-only and duplicate OK IDs verbatim.
                     $account = new OkAccount;
                     $account->forceFill([
                         'user_id'=>(int)$owner,'legacy_id'=>$row->id,'okid'=>$row->okid,

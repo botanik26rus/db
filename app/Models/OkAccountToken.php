@@ -13,7 +13,7 @@ class OkAccountToken extends Model
     protected $guarded = ['id','user_id','source','status','checked_at','check_error','is_primary'];
     protected $hidden = ['access_token','refresh_token','session_secret_key'];
     protected $casts = ['access_token'=>'encrypted','refresh_token'=>'encrypted','session_secret_key'=>'encrypted','checked_at'=>'datetime','expires_at'=>'datetime','is_primary'=>'boolean'];
-    public const STATUSES = ['valid'=>'Валиден','invalid'=>'Невалиден','mismatch'=>'Другой аккаунт','error'=>'Ошибка API','missing'=>'Нет ключей / токена'];
+    public const STATUSES = ['valid'=>'Валиден','invalid'=>'Невалиден','mismatch'=>'Другой аккаунт','error'=>'Ошибка API','missing'=>'Нет ключей / токена','missing_identity'=>'Не указан OK ID'];
     public const SOURCES = ['legacy'=>'Перенесённый','manual'=>'Вручную'];
     protected static function booted(): void
     {

@@ -267,7 +267,7 @@ final class BackupRestore
                 }
                 if ($table === 'domain_registrars' && $row['api_driver'] !== null && ! array_key_exists($row['api_driver'], RegistrarDrivers::options())) throw new RuntimeException('Unsupported driver');
                 foreach (match ($table) {
-                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'ok_accounts'=>['okid'], 'ok_applications'=>['name','client_id'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
+                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'ok_applications'=>['name','client_id'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
                 } as $field) {
                     if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
                 }
@@ -280,6 +280,9 @@ final class BackupRestore
                 if ($table === 'email_domains' && (\App\Models\EmailDomain::normalizeHost($row['name']) !== $row['name'] || ($row['webmail_host'] !== null && (!is_string($row['webmail_host']) || \App\Models\EmailDomain::normalizeHost($row['webmail_host'],true) !== $row['webmail_host'])))) throw new RuntimeException('Invalid email domain');
                 if ($table === 'email_accounts' && $data['secrets'] && ! is_string($row['password'])) throw new RuntimeException('Invalid password');
                 if (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true) && $data['secrets'] && $row['password'] !== null && (! is_string($row['password']) || strlen($row['password']) > 16384)) throw new RuntimeException('Invalid password');
+                if ($table === 'ok_accounts' && (!is_string($row['okid']) || mb_strlen($row['okid'])>255 ||
+                    ($row['legacy_id']===null && trim($row['okid'])==='') ||
+                    ($row['legacy_id']!==null && !$this->id($row['legacy_id'])))) throw new RuntimeException('Invalid OK identity');
                 if ($table === 'ok_applications' && !ctype_digit($row['client_id'])) throw new RuntimeException('Invalid OK application');
                 if ($table === 'ok_account_tokens' && (!array_key_exists((string)$row['source'],\App\Models\OkAccountToken::SOURCES) || !in_array($row['is_primary'],[null,true,1,'1'],true))) throw new RuntimeException('Invalid OK token metadata');
                 if ($data['secrets'] && in_array($table,BackupSchema::OK_TABLES,true)) foreach (BackupSchema::MODULES[$table][3] as $secret) {

@@ -70,6 +70,53 @@ class OkInventoryTest extends TestCase
         } finally { Schema::dropIfExists('ok_acc'); }
     }
 
+    public function test_legacy_conflicts_are_lossless_and_backup_restorable(): void {
+        $owner=User::factory()->create();
+        config(['data_ownership.legacy_owner_id'=>(string)$owner->id]);
+        Schema::create('ok_acc',function(Blueprint $t) {
+            $t->increments('id');
+            foreach (['okid','username','login','pass','desc','time','code','token','rtoken','friends','image','price'] as $field) $t->string($field);
+            foreach (['followers','eros_rew','is_del'] as $field) $t->integer($field)->default(0);
+        });
+        try {
+            foreach ([10=>'321',11=>'321',12=>'',13=>'',14=>'  '] as $oldId=>$okid) {
+                DB::table('ok_acc')->insert(['id'=>$oldId,'okid'=>$okid,'username'=>'Legacy','login'=>'login-'.$oldId,'pass'=>'pass-'.$oldId,
+                    'desc'=>'memo','time'=>'old-time','code'=>'code-'.$oldId,'token'=>'token-'.$oldId,'rtoken'=>'rtoken-'.$oldId,
+                    'friends'=>'007','followers'=>3,'image'=>'old.png','price'=>'15','eros_rew'=>1,'is_del'=>$oldId===11?1:0]);
+            }
+            $schemaFix=require database_path('migrations/2026_12_21_100050_allow_legacy_ok_identity_conflicts.php');
+            $schemaFix->up(); // retry after schema is already fixed
+            $migration=require database_path('migrations/2026_12_21_100100_import_legacy_ok_accounts.php');
+            $migration->up();
+            $migration->up();
+            $accounts=$owner->okAccounts()->withTrashed()->orderBy('legacy_id')->get();
+            $this->assertSame(5,$accounts->count());
+            $this->assertSame(['321','321','','','  '],$accounts->pluck('okid')->all());
+            $this->assertSame(5,DB::table('ok_acc')->count());
+            foreach ($accounts as $account) {
+                $this->assertSame('pass-'.$account->legacy_id,$account->pass);
+                $this->assertSame('token-'.$account->legacy_id,$account->tokens()->sole()->access_token);
+            }
+            $this->assertTrue($accounts[1]->trashed());
+            $accounts[0]->update(['username'=>'Edited duplicate']);
+            $accounts[2]->update(['username'=>'Edited empty']);
+            $this->assertSame('', $accounts[2]->fresh()->okid);
+            Http::fake();
+            $this->assertSame('missing_identity',app(OkApi::class)->check($owner->id,$accounts[2]->tokens()->sole()->id));
+            Http::assertNothingSent();
+            $target=User::factory()->create();
+            app(BackupRestore::class)->restore($target,app(PersonalBackup::class)->snapshot($owner,true),true);
+            $this->assertSame(['321','321','','','  '],$target->okAccounts()->withTrashed()->orderBy('legacy_id')->pluck('okid')->all());
+            $this->assertSame(5,$target->okAccountTokens()->count());
+            // Filling a missing identity is safe and retains its previous token.
+            $accounts[2]->update(['okid'=>'555']);
+            $this->assertSame('token-12',$accounts[2]->tokens()->sole()->access_token);
+            $this->assertNull($accounts[2]->tokens()->sole()->status);
+            $this->expectException(ValidationException::class);
+            $owner->okAccounts()->create(['okid'=>'321']);
+        } finally { Schema::dropIfExists('ok_acc'); }
+    }
+
     public function test_api_signature_identity_and_profile(): void {
         $owner=User::factory()->create(); [$account,$app,$token]=$this->fixture($owner);
         Http::preventStrayRequests();

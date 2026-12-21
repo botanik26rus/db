@@ -16,8 +16,22 @@ class OkAccount extends Model
     protected static function booted(): void
     {
         static::saving(function (self $record) {
-            if ($record->exists && $record->isDirty('okid') && $record->tokens()->exists()) {
-                throw ValidationException::withMessages(['okid'=>'Сначала удалите связанные токены.']);
+            // Imported rows are independent inventory entries, even if OK ID was blank or repeated.
+            if (!$record->exists && $record->legacy_id !== null) return;
+            if ($record->exists && !$record->isDirty('okid')) return;
+            if ($record->exists && trim((string)$record->getOriginal('okid')) !== '' && $record->tokens()->exists()) {
+                throw ValidationException::withMessages(['okid'=>'Сначала отвяжите связанные токены.']);
+            }
+            if (trim((string)$record->okid) === '') throw ValidationException::withMessages(['okid'=>'Укажите OK ID.']);
+            $same = self::withTrashed()->ownedBy($record->user_id)->where('okid',$record->okid);
+            if ($record->exists) $same->where('id','!=',$record->id);
+            if ($same->exists()) throw ValidationException::withMessages(['okid'=>'Аккаунт с таким OK ID уже есть.']);
+        });
+        static::updated(function (self $record) {
+            if ($record->wasChanged('okid')) {
+                $record->tokens()->ownedBy($record->user_id)->update([
+                    'status'=>null,'checked_at'=>null,'check_error'=>null,'is_primary'=>null,
+                ]);
             }
         });
     }
