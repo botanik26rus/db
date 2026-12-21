@@ -70,6 +70,10 @@ final class BackupRestore
                             $row['password'] = $row['password'] ?? '';
                         } elseif (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true)) {
                             $row['password'] = $row['password'] ?? null;
+                        } elseif ($table === 'ok_account_tokens') {
+                            $row = array_replace($row, array_fill_keys(['status','checked_at','check_error'],null));
+                            if (!$data['secrets']) $row['access_token']=$row['refresh_token']=$row['session_secret_key']=null;
+                            if (empty($row['access_token'])) $row['is_primary']=null;
                         } elseif ($table === 'vk_account_tokens') {
                             $row = array_replace($row, array_fill_keys(['status','checked_at','check_error','refresh_attempted_at','refresh_error','permissions_mask','permissions_checked_at','permissions_error'],null));
                             if (!$data['secrets'] || empty($row['access_token'])) { $row['is_primary']=null; $row['access_token']=$row['refresh_token']=$row['device_id']=null; }
@@ -175,7 +179,15 @@ final class BackupRestore
                 $row['phone_number_id'] = null;
             }
             unset($row);
-            $data['version'] = BackupSchema::VERSION;
+            $data['version'] = 12;
+        }
+        if (($data['version'] ?? null) === 12) {
+            if (!is_array($data['tables'] ?? null)) throw new RuntimeException('Invalid legacy backup');
+            foreach (BackupSchema::OK_TABLES as $table) {
+                if (array_key_exists($table,$data['tables'])) throw new RuntimeException('Unexpected OK table in legacy backup');
+                $data['tables'][$table]=[];
+            }
+            $data['version']=13;
         }
         return $data;
     }
@@ -201,7 +213,7 @@ final class BackupRestore
         }
         if (! in_array($version, [1, 2, 3, 4, 5], true)) return $data;
         $added = [...BackupSchema::OAUTH_TABLES, ...($version < 4 ? BackupSchema::WEBSITE_TABLES : []), ...($version < 3 ? BackupSchema::MOBILE_TABLES : []), ...($version === 1 ? BackupSchema::VPS_TABLES : [])];
-        $legacy = array_diff_key(BackupSchema::MODULES, array_flip([...$added, 'email_domains', 'vk_account_groups']));
+        $legacy = array_diff_key(BackupSchema::MODULES, array_flip([...$added, 'email_domains', 'vk_account_groups', ...BackupSchema::OK_TABLES]));
         if (! is_bool($data['secrets'] ?? null) || ! is_array($data['tables'] ?? null) || array_diff_key($legacy, $data['tables']) || array_diff_key($data['tables'], $legacy)
             || ! is_array($data['tables']['phone_numbers']) || ! array_is_list($data['tables']['phone_numbers'])) {
             throw new RuntimeException('Unsupported backup format');
@@ -255,7 +267,7 @@ final class BackupRestore
                 }
                 if ($table === 'domain_registrars' && $row['api_driver'] !== null && ! array_key_exists($row['api_driver'], RegistrarDrivers::options())) throw new RuntimeException('Unsupported driver');
                 foreach (match ($table) {
-                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
+                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'ok_accounts'=>['okid'], 'ok_applications'=>['name','client_id'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
                 } as $field) {
                     if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
                 }
@@ -268,6 +280,11 @@ final class BackupRestore
                 if ($table === 'email_domains' && (\App\Models\EmailDomain::normalizeHost($row['name']) !== $row['name'] || ($row['webmail_host'] !== null && (!is_string($row['webmail_host']) || \App\Models\EmailDomain::normalizeHost($row['webmail_host'],true) !== $row['webmail_host'])))) throw new RuntimeException('Invalid email domain');
                 if ($table === 'email_accounts' && $data['secrets'] && ! is_string($row['password'])) throw new RuntimeException('Invalid password');
                 if (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true) && $data['secrets'] && $row['password'] !== null && (! is_string($row['password']) || strlen($row['password']) > 16384)) throw new RuntimeException('Invalid password');
+                if ($table === 'ok_applications' && !ctype_digit($row['client_id'])) throw new RuntimeException('Invalid OK application');
+                if ($table === 'ok_account_tokens' && (!array_key_exists((string)$row['source'],\App\Models\OkAccountToken::SOURCES) || !in_array($row['is_primary'],[null,true,1,'1'],true))) throw new RuntimeException('Invalid OK token metadata');
+                if ($data['secrets'] && in_array($table,BackupSchema::OK_TABLES,true)) foreach (BackupSchema::MODULES[$table][3] as $secret) {
+                    if ($row[$secret] !== null && !is_string($row[$secret])) throw new RuntimeException('Invalid OK secret');
+                }
                 if ($table === 'vk_applications' && (!in_array($row['mode'],['classic','vkid'],true) || !ctype_digit((string)$row['client_id']))) throw new RuntimeException('Invalid VK application');
                 if ($table === 'vk_account_tokens' && (!array_key_exists((string)$row['auth_mode'], \App\Models\VkAccountToken::AUTH_MODES) || ($row['requested_scope'] !== null && !is_string($row['requested_scope'])))) throw new RuntimeException('Invalid VK token metadata');
                 if ($table === 'vk_accounts' && (!in_array($row['friend_token_policy'],['auto','selected','off'],true) || !in_array($row['stats_auto_enabled'],[true,false,0,1,'0','1'],true))) throw new RuntimeException('Invalid VK task settings');

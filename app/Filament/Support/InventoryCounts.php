@@ -27,6 +27,9 @@ final class InventoryCounts
             'persons' => 'heroicon-o-identification',
             'mobile_devices' => 'heroicon-o-device-phone-mobile',
             'mobile_device_slots' => 'heroicon-o-rectangle-stack',
+            'ok_accounts' => 'heroicon-o-user-group',
+            'ok_applications' => 'heroicon-o-key',
+            'ok_account_tokens' => 'heroicon-o-lock-closed',
             'vk_accounts' => 'heroicon-o-user-group',
             'vk_account_groups' => 'heroicon-o-users',
             'vps_hosters' => 'heroicon-o-building-office-2',
@@ -57,6 +60,10 @@ final class InventoryCounts
                 'url' => $resource && $resource::hasPage('index') ? $resource::getUrl('index', panel: 'admin') : null,
             ];
             if ($table === 'vk_account_groups') $cards[$table]['scope'] = 'Группы моих аккаунтов · без корзины';
+            if ($table === 'ok_accounts') {
+                $cards[$table]['scope'] = 'Мои записи · без корзины';
+                $cards['ok_trash'] = ['label'=>'Корзина Одноклассников','count'=>\App\Models\OkAccount::onlyTrashed()->ownedBy($owner)->count(),'scope'=>'Мои удалённые записи','icon'=>'heroicon-o-trash','url'=>null];
+            }
             if ($model === VkAccount::class) {
                 $cards[$table]['scope'] = 'Мои записи · без корзины';
                 $cards['vk_trash'] = [

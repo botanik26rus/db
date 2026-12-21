@@ -22,7 +22,7 @@ final class PersonalBackup
                 if (! in_array($table, BackupSchema::SHARED_TABLES, true)) {
                     $query->ownedBy($user);
                 }
-                if ($table === 'vk_accounts') {
+                if (in_array($table,['vk_accounts','ok_accounts'],true)) {
                     $query->withTrashed();
                 }
                 $data['tables'][$table] = [];
@@ -31,7 +31,7 @@ final class PersonalBackup
                     foreach (BackupSchema::columns($table, $secrets) as $column) {
                         // Read raw values for dates, booleans and IDs; only explicitly listed
                         // encrypted fields are decrypted for the protected backup.
-                        $row[$column] = $secrets && in_array($column, ['credentials','password','browser_password','client_secret','service_token','access_token','refresh_token','device_id'], true)
+                        $row[$column] = $secrets && (in_array($column, ['credentials','password','browser_password','client_secret','service_token','access_token','refresh_token','device_id','session_secret_key'], true) || ($table==='ok_accounts' && in_array($column,['pass','code'],true)))
                             ? $record->getAttribute($column) : $record->getRawOriginal($column);
                     }
                     if ($table === 'vk_accounts') {

@@ -17,6 +17,7 @@ abstract class TestCase extends BaseTestCase
             }
             unset($row);
         }
+        foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($data['tables'][$table]);
         unset($data['tables']['email_domains'], $data['tables']['vk_account_groups']);
         foreach ($data['tables']['vk_accounts'] as &$row) unset($row['groups_synced_at'],$row['phone_number_id']);
         unset($row);

@@ -2,14 +2,15 @@
 
 namespace App\Services\Backups;
 
-use App\Models\{Domain, DomainRegistrar, EmailAccount, EmailDomain, PhoneNumber, Person, MobileDevice, MobileDeviceSlot, RegistrarAccount, User, VkAccount, VpsHoster, VpsServer, VpsServerAccount, CmsPlatform, Website, WebsiteAccount, WebsiteDatabase, VkApplication, VkAccountToken, VkAccountGroup};
+use App\Models\{Domain, DomainRegistrar, EmailAccount, EmailDomain, PhoneNumber, Person, MobileDevice, MobileDeviceSlot, RegistrarAccount, User, VkAccount, VpsHoster, VpsServer, VpsServerAccount, CmsPlatform, Website, WebsiteAccount, WebsiteDatabase, VkApplication, VkAccountToken, VkAccountGroup, OkAccount, OkApplication, OkAccountToken};
 use Filament\Facades\Filament;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 12;
+    public const VERSION = 13;
+    public const OK_TABLES = ['ok_accounts','ok_applications','ok_account_tokens'];
     public const BROWSER_TABLES = ['website_accounts', 'website_databases', 'email_accounts', 'registrar_accounts', 'vps_hosters', 'vps_server_accounts', 'vk_accounts', 'phone_numbers'];
     public const VK_TASK_DEFAULTS = ['vk_accounts'=>['friend_token_policy'=>'auto','stats_auto_enabled'=>true], 'vk_account_tokens'=>['source'=>'oauth','permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'for_friends'=>null]];
     public const MONITOR_DEFAULTS = ['vk_accounts'=>['token_status'=>null,'token_checked_at'=>null,'token_error'=>null,'stats_checked_at'=>null,'stats_attempted_at'=>null,'stats_error'=>null,'vk_last_seen_at'=>null,'vk_online'=>null,'vk_screen_name'=>null,'vk_profile_status'=>null,'vk_photo_url'=>null], 'domains'=>['dns_nameservers'=>null,'dns_public_ips'=>null,'dns_records'=>null,'dns_zone_status'=>null,'dns_checked_at'=>null]];
@@ -42,11 +43,15 @@ final class BackupSchema
         'website_accounts' => [WebsiteAccount::class, 'Пользователи сайтов', ['website_id','email_account_id','login','role','login_url','notes', 'browser_enabled','browser_url'], ['password'], ['website_id'=>'websites','email_account_id'=>'email_accounts']],
         'website_databases' => [WebsiteDatabase::class, 'Базы данных сайтов', ['website_id','name','engine','host','port','login','admin_url','notes', 'browser_enabled','browser_url'], ['password'], ['website_id'=>'websites']],
         'vk_account_groups' => [VkAccountGroup::class, 'Группы ВКонтакте', ['vk_account_id','vk_group_id','name','screen_name','group_type','visibility','members_count','group_role','activity','verified'], [], ['vk_account_id'=>'vk_accounts']],
+        'ok_accounts' => [OkAccount::class, 'Аккаунты Одноклассников', ['legacy_id','okid','username','login','desc','time','friends','followers','image','price','eros_rew','legacy_is_del','has_phone','has_email','profile_checked_at','deleted_at'], ['pass','code'], []],
+        'ok_applications' => [OkApplication::class, 'Приложения Одноклассников', ['name','client_id','application_key','scope','notes'], ['client_secret'], []],
+        'ok_account_tokens' => [OkAccountToken::class, 'Токены Одноклассников', ['ok_account_id','ok_application_id','source','status','checked_at','check_error','expires_at','is_primary'], ['access_token','refresh_token','session_secret_key'], ['ok_account_id'=>'ok_accounts','ok_application_id'=>'ok_applications']],
     ];
 
     public static function nullableLink(string $table, string $field): bool
     {
-        return ($table === 'vk_accounts' && $field === 'phone_number_id')
+        return ($table === 'ok_account_tokens' && $field === 'ok_application_id')
+            || ($table === 'vk_accounts' && $field === 'phone_number_id')
             || ($table === 'email_accounts' && $field === 'email_domain_id')
             || ($table === 'websites' && in_array($field, ['domain_id','cms_platform_id','vps_hoster_id','vps_server_id'], true))
             || ($table === 'website_accounts' && $field === 'email_account_id')

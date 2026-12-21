@@ -1,0 +1,106 @@
+<?php
+namespace Tests\Feature;
+
+use App\Models\{OkAccount, OkApplication, OkAccountToken, User};
+use App\Filament\Resources\{OkAccountResource,OkApplicationResource,OkAccountTokenResource};
+use App\Services\Backups\{BackupSchema, BackupRestore, PersonalBackup};
+use App\Services\Ok\OkApi;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\{DB, Gate, Http, Schema};
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class OkInventoryTest extends TestCase
+{
+    use RefreshDatabase;
+    protected function setUp(): void {
+        parent::setUp();
+        config(['app.key'=>'base64:'.base64_encode(str_repeat('b',32))]);
+    }
+
+    private function fixture(User $owner): array {
+        $account=$owner->okAccounts()->create(['okid'=>'123456789','username'=>'Synthetic','pass'=>'test-pass','code'=>'test-code']);
+        $app=$owner->okApplications()->create(['name'=>'Test','client_id'=>'567','application_key'=>'public','client_secret'=>'test-secret']);
+        $token=$owner->okAccountTokens()->create(['ok_account_id'=>$account->id,'ok_application_id'=>$app->id,'access_token'=>'test-token','refresh_token'=>'test-refresh','session_secret_key'=>'test-session']);
+        return [$account,$app,$token];
+    }
+
+    public function test_owner_scope_and_secrets(): void {
+        $owner=User::factory()->create(); $other=User::factory()->create();
+        [$account,$app,$token]=$this->fixture($owner);
+        $other->forceFill(['is_super_admin'=>true])->save();
+        $this->actingAs($other);
+        foreach ([$account,$app,$token] as $record) $this->assertFalse(Gate::allows('view',$record));
+        foreach ([OkAccountResource::class,OkApplicationResource::class,OkAccountTokenResource::class] as $resource) $this->assertSame(0,$resource::getEloquentQuery()->count());
+        $this->assertNotSame('test-pass',$account->getRawOriginal('pass'));
+        $this->assertNotSame('test-token',$token->getRawOriginal('access_token'));
+        $this->assertArrayNotHasKey('pass',$account->toArray());
+        $this->assertArrayNotHasKey('access_token',$token->toArray());
+        $this->expectException(ValidationException::class);
+        $other->okAccountTokens()->create(['ok_account_id'=>$account->id,'ok_application_id'=>$app->id,'access_token'=>'alien']);
+    }
+
+    public function test_legacy_import_preserves_fields_and_trash_without_touching_source(): void {
+        $user=User::factory()->create();
+        config(['data_ownership.legacy_owner_id'=>(string)$user->id]);
+        Schema::create('ok_acc',function(Blueprint $t) {
+            $t->increments('id');
+            foreach (['okid','username','login','pass','desc','time','code','token','rtoken','friends','image','price'] as $field) $t->string($field);
+            foreach (['followers','eros_rew','is_del'] as $field) $t->integer($field)->default(0);
+        });
+        try {
+            DB::table('ok_acc')->insert(['id'=>42,'okid'=>'009876','username'=>'Legacy','login'=>'old-login','pass'=>'old-pass','desc'=>'memo','time'=>'old-time','code'=>'old-code','token'=>'old-token','rtoken'=>'old-rtoken','friends'=>'007','followers'=>3,'image'=>'old.png','price'=>'15','eros_rew'=>1,'is_del'=>2]);
+            $migration=require database_path('migrations/2026_12_21_100100_import_legacy_ok_accounts.php');
+            $migration->up(); $migration->up();
+            $this->assertSame(1,DB::table('ok_acc')->count());
+            $this->assertSame('old-pass',DB::table('ok_acc')->value('pass'));
+            $account=$user->okAccounts()->withTrashed()->sole();
+            $this->assertTrue($account->trashed());
+            $this->assertSame(42,(int)$account->legacy_id);
+            $this->assertSame('009876',$account->okid);
+            $this->assertSame('007',$account->friends);
+            $this->assertSame('old-pass',$account->pass);
+            $this->assertSame('old-code',$account->code);
+            $token=$account->tokens()->sole();
+            $this->assertNull($token->ok_application_id);
+            $this->assertSame('old-token',$token->access_token);
+            $this->assertSame('old-rtoken',$token->refresh_token);
+            $this->assertNotSame('old-token',$token->getRawOriginal('access_token'));
+        } finally { Schema::dropIfExists('ok_acc'); }
+    }
+
+    public function test_api_signature_identity_and_profile(): void {
+        $owner=User::factory()->create(); [$account,$app,$token]=$this->fixture($owner);
+        Http::preventStrayRequests();
+        // Fake scalar JSON must be a quoted JSON string, like the provider response.
+        Http::fake(['https://api.ok.ru/fb.do'=>fn($request)=>$request['method']==='users.getLoggedInUser'
+            ? Http::response('"123456789"',200,['Content-Type'=>'application/json'])
+            : Http::response([['uid'=>'123456789','name'=>'Updated','friends_count'=>17,'followers_count'=>3,'has_phone'=>true]])]);
+        $this->assertSame('valid',app(OkApi::class)->check($owner->id,$token->id,true));
+        $this->assertSame('Updated',$account->fresh()->username);
+        $this->assertSame(3,$account->fresh()->followers);
+        Http::assertSent(fn($request)=>$request['sig']===OkApi::signature($request->data(),'test-session') && $request['__online']==='false');
+        $this->assertSame(md5('a=1b=2key'),OkApi::signature(['b'=>'2','access_token'=>'ignored','a'=>'1'],'key'));
+    }
+
+    public function test_backups_v13_and_legacy_v12(): void {
+        $owner=User::factory()->create(); [$account,$app,$token]=$this->fixture($owner); $account->delete();
+        $plain=app(PersonalBackup::class)->snapshot($owner,false);
+        $full=app(PersonalBackup::class)->snapshot($owner,true);
+        $this->assertSame(13,$full['version']);
+        $this->assertArrayNotHasKey('code',$plain['tables']['ok_accounts'][0]);
+        $this->assertArrayNotHasKey('session_secret_key',$plain['tables']['ok_account_tokens'][0]);
+        $this->assertSame('test-pass',$full['tables']['ok_accounts'][0]['pass']);
+        $target=User::factory()->create(); app(BackupRestore::class)->restore($target,$full,true);
+        $copy=$target->okAccountTokens()->sole();
+        $this->assertTrue($copy->account->trashed());
+        $this->assertSame($target->okApplications()->sole()->id,$copy->ok_application_id);
+        $this->assertSame('test-token',$copy->access_token);
+        $this->assertNotSame($token->getRawOriginal('access_token'),$copy->getRawOriginal('access_token'));
+        $this->assertNull($copy->status);
+        $plain['version']=12; foreach (BackupSchema::OK_TABLES as $table) unset($plain['tables'][$table]);
+        $old=User::factory()->create(); app(BackupRestore::class)->restore($old,$plain,false);
+        $this->assertSame(0,$old->okAccounts()->withTrashed()->count());
+    }
+}
