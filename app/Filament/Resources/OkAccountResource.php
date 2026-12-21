@@ -1,11 +1,11 @@
 <?php
 namespace App\Filament\Resources;
 
-use App\Models\OkAccount;
+use App\Models\{OkAccount, OkAccountToken};
 use App\Filament\Resources\OkAccountResource\Pages;
 use App\Filament\Support\{PanelTable, OkSecrets};
 use Filament\Actions;
-use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\{Select, TextInput};
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -14,7 +14,8 @@ use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\{Builder, SoftDeletingScope};
 use Filament\Schemas\Components\Utilities\Get;
-use Illuminate\Validation\Rule;
+use Illuminate\Validation\{Rule, ValidationException};
+use Illuminate\Support\Facades\Gate;
 use BackedEnum;
 use UnitEnum;
 
@@ -55,19 +56,45 @@ class OkAccountResource extends Resource
         ]);
     }
     public static function secretsAction(): Actions\Action { return OkSecrets::reveal(self::class,['pass'=>'Пароль','code'=>'Старый код']); }
-    public static function primaryCheckAction(bool $profile=false): Actions\Action {
-        return Actions\Action::make($profile?'refreshProfile':'checkToken')->label($profile?'Обновить профиль':'Проверить основной токен')
-            ->icon($profile?'heroicon-o-chart-bar':'heroicon-o-arrow-path')->requiresConfirmation()
+    /** Only this account's accessible token records, with no secrets in option labels. */
+    private static function tokenOptions(OkAccount $record): array
+    {
+        $account=OkAccount::query()->ownedBy(auth()->id())->findOrFail($record->id);
+        Gate::authorize('update',$account);
+        return OkAccountTokenResource::getEloquentQuery()->where('ok_account_id',$account->id)
+            ->with(['application'=>fn($query)=>$query->ownedBy(auth()->id())->select(['id','user_id','name'])])
+            ->orderBy('id')->get(['id','ok_application_id','source','status','check_error','is_primary'])
+            ->mapWithKeys(fn(OkAccountToken $token)=>[$token->id=>sprintf(
+                '#%s · %s · %s%s', $token->id, $token->application?->name ?? 'Без приложения',
+                $token->statusLabel(), $token->is_primary ? ' · Основной' : ''
+            )])->all();
+    }
+
+    public static function tokenCheckAction(bool $profile=false): Actions\Action {
+        return Actions\Action::make($profile?'refreshProfile':'checkToken')->label($profile?'Обновить профиль':'Проверить токен')
+            ->icon($profile?'heroicon-o-chart-bar':'heroicon-o-arrow-path')
             ->visible(fn(OkAccount $record)=>!$record->trashed())
-            ->authorize(fn(OkAccount $record)=>\Illuminate\Support\Facades\Gate::allows('update',$record))
-            ->action(function(OkAccount $record) use ($profile) {
-                \Illuminate\Support\Facades\Gate::authorize('update',$record);
-                $account=self::getEloquentQuery()->findOrFail($record->id);
-                $token=$account->tokens()->ownedBy(auth()->id())->where('is_primary',true)->first();
-                if (!$token) { \Filament\Notifications\Notification::make()->title('Выберите основной токен на вкладке «Токены» карточки аккаунта')->warning()->send(); return; }
+            ->authorize(fn(OkAccount $record)=>Gate::allows('update',$record))
+            ->modalDescription('Выберите любой сохранённый токен аккаунта. Основной токен не требуется. Запрос только для чтения; сначала сохраните изменения формы.')
+            ->modalSubmitActionLabel($profile?'Обновить профиль':'Проверить')
+            ->schema([
+                Select::make('token_id')->label('Токен')->searchable()->required()
+                    ->options(fn(OkAccount $record)=>self::tokenOptions($record))
+                    ->default(function(OkAccount $record) {
+                        $tokens=self::tokenOptions($record);
+                        return count($tokens)===1 ? array_key_first($tokens) : null;
+                    })
+                    ->rule(fn(OkAccount $record)=>Rule::exists('ok_account_tokens','id')->where('user_id',auth()->id())->where('ok_account_id',$record->id))
+                    ->helperText('Если токенов несколько, выберите нужный. Если их нет, добавьте на вкладке «Токены».'),
+            ])
+            ->action(function(OkAccount $record,array $data) use ($profile) {
+                $account=OkAccount::query()->ownedBy(auth()->id())->findOrFail($record->id);
+                Gate::authorize('update',$account);
+                $token=OkAccountTokenResource::getEloquentQuery()->where('ok_account_id',$account->id)->find($data['token_id']??null);
+                if (!$token) throw ValidationException::withMessages(['token_id'=>'Выберите токен этого аккаунта.']);
+                Gate::authorize('update',$token);
                 $result=app(\App\Services\Ok\OkApi::class)->check(auth()->id(),$token->id,$profile);
-                $notice=\Filament\Notifications\Notification::make()->title(\App\Models\OkAccountToken::STATUSES[$result]??($result==='partial'?'Токен валиден, профиль недоступен':'Запись изменилась'));
-                ($result==='valid'?$notice->success():$notice->warning())->send();
+                OkAccountTokenResource::notifyCheckResult($token->id,$result);
             });
     }
     public static function table(Table $table): Table
@@ -84,7 +111,7 @@ class OkAccountResource extends Resource
             TextColumn::make('price')->label('Цена')->toggleable(),
             TextColumn::make('desc')->label('Описание')->limit(50)->toggleable(),
         ])->defaultSort('id','desc')->filters([TrashedFilter::make()])->recordActions([
-            self::secretsAction(), self::primaryCheckAction(), self::primaryCheckAction(true), Actions\EditAction::make(),Actions\DeleteAction::make(),Actions\RestoreAction::make(),Actions\ForceDeleteAction::make(),
+            self::secretsAction(), self::tokenCheckAction(), self::tokenCheckAction(true), Actions\EditAction::make(),Actions\DeleteAction::make(),Actions\RestoreAction::make(),Actions\ForceDeleteAction::make(),
         ]);
     }
     public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedOkAccountTokens::class]; }

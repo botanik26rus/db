@@ -3,6 +3,7 @@ namespace App\Services\Ok;
 
 use App\Models\{OkAccount, OkAccountToken, OkApplication};
 use Illuminate\Support\Facades\{DB, Http};
+use Illuminate\Contracts\Encryption\DecryptException;
 use RuntimeException;
 use Throwable;
 
@@ -22,7 +23,7 @@ final class OkApi
     {
         $params = ['method'=>$method,'application_key'=>$app->application_key,'format'=>'json','__online'=>'false'] + $fields;
         $params['access_token']=$token->access_token;
-        $secret=$token->session_secret_key ?: md5($token->access_token.$app->client_secret);
+        $secret=filled($token->session_secret_key) ? $token->session_secret_key : md5($token->access_token.$app->client_secret);
         $params['sig']=self::signature($params,$secret);
         try {
             $response=Http::asForm()->acceptJson()->connectTimeout(5)->timeout(12)->withoutRedirecting()->post('https://api.ok.ru/fb.do',$params);
@@ -42,7 +43,17 @@ final class OkApi
         $app=OkApplication::query()->ownedBy($owner)->find($token->ok_application_id);
         $status=trim((string)$account->okid)===''?'missing_identity':'missing'; $error=null; $changes=[];
         try {
-            if ($status!=='missing_identity' && $app && filled($app->application_key) && filled($token->access_token) && (filled($token->session_secret_key) || filled($app->client_secret))) {
+            if ($status === 'missing_identity') {
+                // No network request until the expected identity is available.
+            } elseif (!filled($token->access_token)) {
+                $error='missing_access_token';
+            } elseif (!$app) {
+                $error='missing_application';
+            } elseif (!filled($app->application_key)) {
+                $error='missing_application_key';
+            } elseif (!filled($token->session_secret_key) && !filled($app->client_secret)) {
+                $error='missing_signing_key';
+            } else {
                 $uid=$this->call($token,$app,'users.getLoggedInUser');
                 if (!is_string($uid) && !is_int($uid)) throw new RuntimeException('response');
                 $status=(string)$uid===(string)$account->okid ? 'valid' : 'mismatch';
@@ -60,6 +71,8 @@ final class OkApi
                     $changes['profile_checked_at']=now();
                 }
             }
+        } catch (DecryptException) {
+            $status='error'; $error='secret_decryption'; $changes=[];
         } catch (Throwable $e) {
             $error=$e instanceof RuntimeException && preg_match('/^(api_[0-9]+|network|response)$/D',$e->getMessage()) ? $e->getMessage() : 'response';
             if ($status !== 'valid') $status=in_array($error,['api_102','api_103'],true)?'invalid':'error';

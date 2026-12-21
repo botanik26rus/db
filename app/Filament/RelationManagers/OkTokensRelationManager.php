@@ -6,7 +6,8 @@ use App\Filament\Resources\{OkAccountResource, OkAccountTokenResource, OkApplica
 use App\Filament\Support\{OkSecrets, PanelTable};
 use App\Models\{OkAccount, OkAccountToken, OkApplication, User};
 use Filament\Actions\Action;
-use Filament\Forms\Components\{DateTimePicker, Select};
+use Filament\Forms\Components\{DateTimePicker, Hidden, Select};
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Columns\{IconColumn, TextColumn};
@@ -21,6 +22,8 @@ use Illuminate\Validation\Rule;
 abstract class OkTokensRelationManager extends RelationManager
 {
     protected static string $relationship = 'tokens';
+
+    private const SECRET_FIELDS = ['access_token', 'session_secret_key', 'refresh_token'];
 
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
@@ -101,7 +104,7 @@ abstract class OkTokensRelationManager extends RelationManager
                 ...$contextColumns,
                 TextColumn::make('source')->label('Источник')->formatStateUsing(fn ($state) => OkAccountToken::SOURCES[$state] ?? $state),
                 IconColumn::make('is_primary')->label('Основной')->state(fn (OkAccountToken $record) => (bool) $record->is_primary)->boolean(),
-                TextColumn::make('status')->label('Статус')->formatStateUsing(fn ($state) => OkAccountToken::STATUSES[$state] ?? 'Не проверен')
+                TextColumn::make('status')->label('Статус')->formatStateUsing(fn (OkAccountToken $record) => $record->statusLabel())
                     ->placeholder('Не проверен')->badge()->sortable()
                     ->color(fn ($state) => match ($state) {
                         'valid' => 'success', 'invalid', 'mismatch' => 'danger',
@@ -110,7 +113,7 @@ abstract class OkTokensRelationManager extends RelationManager
                 TextColumn::make('expires_at')->label('Истекает')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))
                     ->placeholder('Не указан')->sortable()->color(fn (OkAccountToken $record) => $record->expires_at?->isPast() ? 'danger' : 'gray'),
                 TextColumn::make('checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->placeholder('—')->sortable(),
-                TextColumn::make('check_error')->label('Код ошибки')->placeholder('—')->toggleable(),
+                TextColumn::make('check_error')->label('Причина / ошибка')->formatStateUsing(fn ($state) => OkAccountToken::CHECK_ERRORS[$state] ?? $state)->placeholder('—')->toggleable(),
                 TextColumn::make('application.scope')->label('Запрошенные права приложения')->placeholder('Не указаны')
                     ->limit(45)->tooltip(fn (OkAccountToken $record) => $record->application?->scope)
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -133,7 +136,11 @@ abstract class OkTokensRelationManager extends RelationManager
                     ->fillForm(function (OkAccountToken $record): array {
                         $entry = $this->entry($record, 'update');
 
-                        return Arr::only($entry->getAttributes(), $this->accountContext() ? ['ok_application_id', 'expires_at'] : ['expires_at']);
+                        $data=Arr::only($entry->getAttributes(), $this->accountContext() ? ['ok_application_id', 'expires_at'] : ['expires_at']);
+                        foreach (self::SECRET_FIELDS as $field) {
+                            $data['_presence_'.$field]=OkSecrets::presence($entry,$field);
+                        }
+                        return $data;
                     })
                     ->modalDescription('Пустые поля секретов сохраняют прежние значения. Изменение ключей или приложения сбрасывает проверку.')
                     ->action(fn (OkAccountToken $record, #[\SensitiveParameter] array $data) => $this->editToken($record, $data)),
@@ -169,12 +176,25 @@ abstract class OkTokensRelationManager extends RelationManager
                 ->rule(fn () => Rule::exists('ok_accounts', 'id')->where('user_id', auth()->id())->whereNull('deleted_at'));
         }
 
-        return [...$fields,
-            OkSecrets::field('access_token', 'Access token')->required($create),
-            OkSecrets::field('session_secret_key', 'Session secret key')->helperText('Если выдан вместе с токеном. При редактировании пустое поле сохраняет прежнее значение.'),
-            OkSecrets::field('refresh_token', 'Refresh token')->helperText('Хранится зашифрованным. Автоматический обмен не выполняется; пустое поле сохраняет прежнее значение.'),
-            DateTimePicker::make('expires_at')->label('Истекает (если известно)')->timezone(config('app.display_timezone')),
-        ];
+        foreach ([
+            'access_token' => ['Access token', ''],
+            'session_secret_key' => ['Session secret key', 'Если выдан вместе с токеном; иначе используется секрет приложения.'],
+            'refresh_token' => ['Refresh token', 'Автоматический обмен не выполняется.'],
+        ] as $name => [$label, $details]) {
+            $field = OkSecrets::field($name, $label, $details)->required($create && $name === 'access_token');
+            if ($create) {
+                $field->placeholder('Введите значение')->helperText(OkSecrets::hint(null,$details));
+            } else {
+                // Only flags from the authorized fresh record are put into modal state.
+                $fields[] = Hidden::make('_presence_'.$name)->saved(false);
+                $field->placeholder(fn (Get $get) => OkSecrets::presenceLabel($get('_presence_'.$name)))
+                    ->helperText(fn (Get $get) => OkSecrets::hint($get('_presence_'.$name),$details));
+            }
+            $fields[] = $field;
+        }
+        $fields[] = DateTimePicker::make('expires_at')->label('Истекает (если известно)')->timezone(config('app.display_timezone'));
+
+        return $fields;
     }
 
     private function tokenData(#[\SensitiveParameter] array $data): array

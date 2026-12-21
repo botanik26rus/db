@@ -214,6 +214,97 @@ class OkInventoryTest extends TestCase
         $this->assertSame(1,$otherAccount->tokens()->count());
     }
 
+    public function test_missing_credentials_have_specific_reasons_without_network_requests(): void
+    {
+        $owner=User::factory()->create();
+        [$account,$app,$token]=$this->fixture($owner);
+        Http::fake();
+        $check=app(OkApi::class);
+        $token->update(['ok_application_id'=>null]);
+        $this->assertSame('missing',$check->check($owner->id,$token->id));
+        $this->assertSame('missing_application',$token->fresh()->check_error);
+        $this->assertSame('Не выбрано приложение',$token->fresh()->statusLabel());
+
+        $token->update(['access_token'=>'','ok_application_id'=>$app->id]);
+        $this->assertSame('missing',$check->check($owner->id,$token->id));
+        $this->assertSame('missing_access_token',$token->fresh()->check_error);
+        $this->assertSame('empty',\App\Filament\Support\OkSecrets::presence($token->fresh(),'access_token'));
+
+        $token->update(['access_token'=>'restored-token']);
+        $app->update(['application_key'=>null]);
+        $this->assertSame('missing',$check->check($owner->id,$token->id));
+        $this->assertSame('missing_application_key',$token->fresh()->check_error);
+
+        $app->update(['application_key'=>'public','client_secret'=>null]);
+        $token->update(['session_secret_key'=>'']);
+        $this->assertSame('missing',$check->check($owner->id,$token->id));
+        $this->assertSame('missing_signing_key',$token->fresh()->check_error);
+        Http::assertNothingSent();
+        $this->assertSame('restored-token',$token->fresh()->access_token);
+    }
+
+    public function test_secret_presence_in_token_edit_modal_without_plaintext(): void
+    {
+        $owner=User::factory()->create();
+        [$account,$app,$token]=$this->fixture($owner);
+        // Migration may encrypt an empty string, which is not an available secret.
+        $token->update(['refresh_token'=>'','session_secret_key'=>null]);
+        $this->assertNotNull($token->fresh()->getRawOriginal('refresh_token'));
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+        $this->actingAs($owner);
+        foreach ([
+            [\App\Filament\RelationManagers\LinkedOkAccountTokens::class,$account,\App\Filament\Resources\OkAccountResource\Pages\EditOkAccount::class],
+            [\App\Filament\RelationManagers\LinkedOkApplicationTokens::class,$app,\App\Filament\Resources\OkApplicationResource\Pages\EditOkApplication::class],
+        ] as [$manager,$parent,$page]) {
+            \Livewire\Livewire::test($manager,['ownerRecord'=>$parent,'pageClass'=>$page])
+                ->mountAction(\Filament\Actions\Testing\TestAction::make('edit')->table($token))
+                ->assertMountedActionModalSee('Сохранено в базе')->assertMountedActionModalSee('Не задано')
+                ->assertDontSee('test-token');
+        }
+        $this->assertSame('test-token',$token->fresh()->access_token);
+    }
+
+    public function test_account_actions_accept_any_selected_token_and_primary_is_optional(): void
+    {
+        $owner=User::factory()->create();
+        $other=User::factory()->create();
+        [$account,$app,$token]=$this->fixture($owner);
+        [$otherAccount,$otherApp,$foreign]=$this->fixture($other);
+        $legacy=$owner->okAccountTokens()->create(['ok_account_id'=>$account->id,'access_token'=>'legacy-access']);
+        \Filament\Facades\Filament::setCurrentPanel(\Filament\Facades\Filament::getPanel('admin'));
+        $this->actingAs($owner);
+        Http::fake(['https://api.ok.ru/fb.do'=>fn($request)=>$request['method']==='users.getLoggedInUser'
+            ? Http::response('"123456789"',200,['Content-Type'=>'application/json'])
+            : Http::response([['uid'=>'123456789','name'=>'Refreshed','friends_count'=>17]])]);
+
+        $list=\Livewire\Livewire::test(\App\Filament\Resources\OkAccountResource\Pages\ListOkAccounts::class);
+        $list->callAction(\Filament\Actions\Testing\TestAction::make('checkToken')->table($account),data:['token_id'=>$token->id])
+            ->assertHasNoActionErrors();
+        $this->assertSame('valid',$token->fresh()->status);
+        $this->assertNull($token->fresh()->is_primary);
+        $this->assertNull($legacy->fresh()->status);
+
+        $tab=\Livewire\Livewire::test(\App\Filament\RelationManagers\LinkedOkAccountTokens::class,[
+            'ownerRecord'=>$account,'pageClass'=>\App\Filament\Resources\OkAccountResource\Pages\EditOkAccount::class,
+        ]);
+        $tab->callAction(\Filament\Actions\Testing\TestAction::make('makePrimary')->table($legacy))->assertHasNoActionErrors();
+        $this->assertTrue($legacy->fresh()->is_primary);
+        $this->assertNull($legacy->fresh()->status);
+        Http::assertSentCount(1);
+
+        \Livewire\Livewire::test(\App\Filament\Resources\OkAccountResource\Pages\EditOkAccount::class,['record'=>$account->getRouteKey()])
+            ->callAction('refreshProfile',data:['token_id'=>$token->id])->assertHasNoActionErrors();
+        $this->assertSame('Refreshed',$account->fresh()->username);
+        $this->assertTrue($legacy->fresh()->is_primary);
+        $this->assertNull($token->fresh()->is_primary);
+        Http::assertSentCount(3);
+
+        $list->callAction(\Filament\Actions\Testing\TestAction::make('checkToken')->table($account),data:['token_id'=>$foreign->id])
+            ->assertHasActionErrors(['token_id']);
+        $this->assertNull($foreign->fresh()->status);
+        Http::assertSentCount(3);
+    }
+
     public function test_api_signature_identity_and_profile(): void {
         $owner=User::factory()->create(); [$account,$app,$token]=$this->fixture($owner);
         Http::preventStrayRequests();

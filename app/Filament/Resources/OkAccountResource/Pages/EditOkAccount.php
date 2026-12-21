@@ -23,5 +23,5 @@ class EditOkAccount extends EditRecord
         });
     }
     protected function afterSave(): void { $this->data['pass']=null; $this->data['code']=null; }
-    protected function getHeaderActions(): array { return [OkAccountResource::secretsAction(), OkAccountResource::primaryCheckAction(), OkAccountResource::primaryCheckAction(true), Actions\DeleteAction::make(),Actions\RestoreAction::make(),Actions\ForceDeleteAction::make()]; }
+    protected function getHeaderActions(): array { return [OkAccountResource::secretsAction(), OkAccountResource::tokenCheckAction(), OkAccountResource::tokenCheckAction(true), Actions\DeleteAction::make(),Actions\RestoreAction::make(),Actions\ForceDeleteAction::make()]; }
 }
