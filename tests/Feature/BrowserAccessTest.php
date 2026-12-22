@@ -35,6 +35,24 @@ class BrowserAccessTest extends TestCase
         $this->flushSession();$this->actingAs($other)->withSession(['_token'=>'synthetic-csrf']);
         $this->postJson($base.'reveal',$payload,$h)->assertNotFound();
     }
+    public function test_social_login_or_email_and_required_password(): void
+    {
+        $u=User::factory()->create();
+        $u->vkAccounts()->create(['vkid'=>'123','email'=>'vk@example.test','pass'=>'synthetic-vk','token'=>'']);
+        $u->vkAccounts()->create(['vkid'=>'124','login'=>'123456','pass'=>'synthetic-vk2','token'=>'']);
+        $u->vkAccounts()->create(['vkid'=>'125','login'=>'missing','token'=>'']);
+        $u->okAccounts()->create(['okid'=>'123','login'=>'ok@example.test','pass'=>'synthetic-ok']);
+        $accounts=app(Accounts::class);
+        foreach (['https://vk.com','https://vk.ru','https://id.vk.ru'] as $origin) {
+            $rows=$accounts->matches($u,$origin);
+            $this->assertCount(2,$rows);
+            $this->assertSame('vk@example.test',$rows[0]['login']);
+            $this->assertSame('123456',$rows[1]['login']);
+        }
+        $this->assertCount(1,$accounts->matches($u,'https://ok.ru'));
+        $this->assertSame([],$accounts->matches($u,'https://vk.ru.example.test'));
+    }
+
     public function test_mail_domain_backup_and_legacy_upgrade(): void
     {
         $u=User::factory()->create();$d=$this->domain($u);

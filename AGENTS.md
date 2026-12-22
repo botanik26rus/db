@@ -212,3 +212,5 @@
 
 ## Chrome 1.5.0
 API v3: единый выбор почты, сайтов, VK и OK. Только собственные записи с непустыми данными, точный origin, явный клик, HTTPS, без автоотправки. Обновлять сервер и расширение совместно.
+
+- Chrome 1.5.1: VK exact origins include vk.ru, m.vk.ru, id.vk.ru; discovery checks stored secret presence, reveal validates decryption. Background refreshes cached zero counts.

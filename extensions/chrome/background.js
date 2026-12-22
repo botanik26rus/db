@@ -14,7 +14,8 @@ async function refresh(tabId,{show=false}={}){
     const t=await chrome.tabs.get(tabId), origin=siteOrigin(t.url);
     await chrome.action.setBadgeText({tabId,text:''});
     if(!origin||t.incognito)return {ok:false,error:'Откройте сайт в обычной вкладке.'};
-    const n=(await counts())[origin]||0;
+    let n=(await counts())[origin]||0;
+    if(!n && cache){cache=null;n=(await counts())[origin]||0;}
     const now=await chrome.tabs.get(tabId);
     if(siteOrigin(now.url)!==origin||now.incognito)return {ok:false,error:'Вкладка изменилась.'};
     await chrome.action.setBadgeBackgroundColor({tabId,color:'#4847a7'});

@@ -38,6 +38,14 @@ final class Accounts
         return $scheme.'://'.$host.($port===($scheme==='https'?443:80)?'':':'.$port);
     }
 
+    private static function configuredOrigin(?string $url): ?string
+    {
+        $url=trim((string)$url);
+        if ($url==='') return null;
+        if (!str_contains($url,'://')) $url='https://'.$url;
+        return self::siteOrigin($url);
+    }
+
     private function origins(string $host): array
     {
         return array_values(array_filter([self::siteOrigin('https://'.$host),self::siteOrigin('http://'.$host)]));
@@ -60,22 +68,22 @@ final class Accounts
     private function describe($record, string $source): ?array
     {
         $field=in_array($source,['vk','ok'],true)?'pass':'password';
-        try { $secret=$record->$field; }
-        catch (\Illuminate\Contracts\Encryption\DecryptException) { return null; }
-        if (!is_string($secret) || $secret==='') return null;
+        // Discovery must not silently discard records because a secret cannot be decrypted.
+        $stored=$record->getRawOriginal($field);
+        if (!is_string($stored) || trim($stored)==='') return null;
         $login=trim((string)$record->login); $email='';
         if ($source==='email') {
             $domain=$record->emailDomain;
-            if (!$domain || !$domain->webmail_host || EmailDomain::fromAddress($login)!==$domain->name) return null;
+            if (!$domain || !$domain->webmail_host || EmailDomain::fromAddress($login)!==EmailDomain::normalizeHost($domain->name)) return null;
             $email=$login; $login=explode('@',$login,2)[0];
             $origins=$this->origins($domain->webmail_host);
         } elseif ($source==='website') {
             if (!$record->website) return null;
             $email=trim((string)$record->emailAccount?->login);
-            $origins=array_values(array_unique(array_filter(array_map([self::class,'siteOrigin'],[$record->website->url,$record->website->admin_url,$record->login_url]))));
+            $origins=array_values(array_unique(array_filter(array_map([self::class,'configuredOrigin'],[$record->website->url,$record->website->admin_url,$record->login_url]))));
         } else {
             if ($source==='vk') $email=trim((string)$record->email);
-            $origins=$source==='vk'?['https://vk.com','https://m.vk.com','https://id.vk.com']:['https://ok.ru','https://m.ok.ru'];
+            $origins=$source==='vk'?['https://vk.com','https://m.vk.com','https://id.vk.com','https://vk.ru','https://m.vk.ru','https://id.vk.ru']:['https://ok.ru','https://m.ok.ru'];
         }
         if (!$email && filter_var($login,FILTER_VALIDATE_EMAIL)) $email=$login;
         if (!$login) $login=$email;
@@ -110,6 +118,9 @@ final class Accounts
         $row=$this->describe($record,$source);
         abort_unless($row && in_array($origin,$row['origins'],true),404);
         $field=in_array($source,['vk','ok'],true)?'pass':'password';
-        return ['login'=>$row['login'],'email'=>$row['email'],'password'=>$record->$field];
+        try { $secret=$record->$field; }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { abort(409,'Не удалось расшифровать пароль. Сохраните пароль заново в панели.'); }
+        abort_unless(is_string($secret) && $secret!=='',404);
+        return ['login'=>$row['login'],'email'=>$row['email'],'password'=>$secret];
     }
 }

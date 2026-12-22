@@ -1,0 +1,158 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 2b8e66e..4848cb6 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -212,3 +212,5 @@ ### Импорт почты HestiaCP
+ 
+ ## Chrome 1.5.0
+ API v3: единый выбор почты, сайтов, VK и OK. Только собственные записи с непустыми данными, точный origin, явный клик, HTTPS, без автоотправки. Обновлять сервер и расширение совместно.
++
++- Chrome 1.5.1: VK exact origins include vk.ru, m.vk.ru, id.vk.ru; discovery checks stored secret presence, reveal validates decryption. Background refreshes cached zero counts.
+diff --git a/README.md b/README.md
+index 3a2a882..ce182cb 100644
+--- a/README.md
++++ b/README.md
+@@ -144,3 +144,5 @@ ### Импорт почты HestiaCP
+ В «Контактные данные → Электронная почта / Почтовые домены» доступно одно действие импорта доменов и ящиков. Используются сохранённые подключения из «Интеграции». Профиль API должен разрешать `v-list-users,v-list-web-domains,v-list-mail-domains,v-list-mail-accounts`. Импорт только читает API; все запросы завершаются до транзакции. Существующие пароли и адреса веб-почты сохраняются, новые ящики получают пустой зашифрованный пароль. Записи, отсутствующие в успешно полученном списке своего подключения, отмечаются, но не удаляются. Конфликт домена между подключениями пропускается. Формат резервных копий v15, восстановление v14 и более ранних через последовательное обновление. Требуется `php artisan migrate --force`.
+ 
+ **Chrome 1.5.0.** API v3: автоматический выбор учётных записей веб-почты, сайтов, VK и OK; заполнение только по явному действию на HTTPS. Обновить сервер и расширение вместе.
++
++Chrome 1.5.1: исправлено сопоставление адресов VK и проверка наличия паролей; ошибка расшифровки выявляется при заполнении.
+diff --git a/app/Services/BrowserAccess/Accounts.php b/app/Services/BrowserAccess/Accounts.php
+index 88f8575..5d6dec9 100644
+--- a/app/Services/BrowserAccess/Accounts.php
++++ b/app/Services/BrowserAccess/Accounts.php
+@@ -38,6 +38,14 @@ public static function siteOrigin(?string $url): ?string
+         return $scheme.'://'.$host.($port===($scheme==='https'?443:80)?'':':'.$port);
+     }
+ 
++    private static function configuredOrigin(?string $url): ?string
++    {
++        $url=trim((string)$url);
++        if ($url==='') return null;
++        if (!str_contains($url,'://')) $url='https://'.$url;
++        return self::siteOrigin($url);
++    }
++
+     private function origins(string $host): array
+     {
+         return array_values(array_filter([self::siteOrigin('https://'.$host),self::siteOrigin('http://'.$host)]));
+@@ -60,22 +68,22 @@ private function query(User $user, string $source)
+     private function describe($record, string $source): ?array
+     {
+         $field=in_array($source,['vk','ok'],true)?'pass':'password';
+-        try { $secret=$record->$field; }
+-        catch (\Illuminate\Contracts\Encryption\DecryptException) { return null; }
+-        if (!is_string($secret) || $secret==='') return null;
++        // Discovery must not silently discard records because a secret cannot be decrypted.
++        $stored=$record->getRawOriginal($field);
++        if (!is_string($stored) || trim($stored)==='') return null;
+         $login=trim((string)$record->login); $email='';
+         if ($source==='email') {
+             $domain=$record->emailDomain;
+-            if (!$domain || !$domain->webmail_host || EmailDomain::fromAddress($login)!==$domain->name) return null;
++            if (!$domain || !$domain->webmail_host || EmailDomain::fromAddress($login)!==EmailDomain::normalizeHost($domain->name)) return null;
+             $email=$login; $login=explode('@',$login,2)[0];
+             $origins=$this->origins($domain->webmail_host);
+         } elseif ($source==='website') {
+             if (!$record->website) return null;
+             $email=trim((string)$record->emailAccount?->login);
+-            $origins=array_values(array_unique(array_filter(array_map([self::class,'siteOrigin'],[$record->website->url,$record->website->admin_url,$record->login_url]))));
++            $origins=array_values(array_unique(array_filter(array_map([self::class,'configuredOrigin'],[$record->website->url,$record->website->admin_url,$record->login_url]))));
+         } else {
+             if ($source==='vk') $email=trim((string)$record->email);
+-            $origins=$source==='vk'?['https://vk.com','https://m.vk.com','https://id.vk.com']:['https://ok.ru','https://m.ok.ru'];
++            $origins=$source==='vk'?['https://vk.com','https://m.vk.com','https://id.vk.com','https://vk.ru','https://m.vk.ru','https://id.vk.ru']:['https://ok.ru','https://m.ok.ru'];
+         }
+         if (!$email && filter_var($login,FILTER_VALIDATE_EMAIL)) $email=$login;
+         if (!$login) $login=$email;
+@@ -110,6 +118,9 @@ public function reveal(User $user,string $source,int $id,string $origin): array
+         $row=$this->describe($record,$source);
+         abort_unless($row && in_array($origin,$row['origins'],true),404);
+         $field=in_array($source,['vk','ok'],true)?'pass':'password';
+-        return ['login'=>$row['login'],'email'=>$row['email'],'password'=>$record->$field];
++        try { $secret=$record->$field; }
++        catch (\Illuminate\Contracts\Encryption\DecryptException) { abort(409,'Не удалось расшифровать пароль. Сохраните пароль заново в панели.'); }
++        abort_unless(is_string($secret) && $secret!=='',404);
++        return ['login'=>$row['login'],'email'=>$row['email'],'password'=>$secret];
+     }
+ }
+diff --git a/extensions/chrome/README.md b/extensions/chrome/README.md
+index ef3f9fe..5f690e6 100644
+--- a/extensions/chrome/README.md
++++ b/extensions/chrome/README.md
+@@ -1,3 +1,3 @@
+-# Personal Panel — учётные записи 1.5.0
++# Personal Panel — учётные записи 1.5.1
+ 
+ Требуется API v3. Обновите сервер и расширение вместе. При действующей сессии панели и общем разрешении Chrome выбор автоматически появляется рядом с распознанной формой входа: веб-почта, сайты (URL сайта, админки или входа), VK (vk.com, m.vk.com, id.vk.com), OK (ok.ru, m.ok.ru). Только записи владельца с непустым паролем и идентификатором. Для OK используется поле «Логин», в том числе email. Для сайта — логин или связанная почта. Пароли выдаются только по явному нажатию «Заполнить», на точном HTTPS origin, без отправки формы. HTTP, iframe и неоднозначные формы не поддерживаются для заполнения. Обновите прежнюю папку расширения через chrome://extensions.
+diff --git a/extensions/chrome/background.js b/extensions/chrome/background.js
+index 39112df..abbdb09 100644
+--- a/extensions/chrome/background.js
++++ b/extensions/chrome/background.js
+@@ -14,7 +14,8 @@ async function refresh(tabId,{show=false}={}){
+     const t=await chrome.tabs.get(tabId), origin=siteOrigin(t.url);
+     await chrome.action.setBadgeText({tabId,text:''});
+     if(!origin||t.incognito)return {ok:false,error:'Откройте сайт в обычной вкладке.'};
+-    const n=(await counts())[origin]||0;
++    let n=(await counts())[origin]||0;
++    if(!n && cache){cache=null;n=(await counts())[origin]||0;}
+     const now=await chrome.tabs.get(tabId);
+     if(siteOrigin(now.url)!==origin||now.incognito)return {ok:false,error:'Вкладка изменилась.'};
+     await chrome.action.setBadgeBackgroundColor({tabId,color:'#4847a7'});
+diff --git a/extensions/chrome/manifest.json b/extensions/chrome/manifest.json
+index 0be859f..8552a44 100644
+--- a/extensions/chrome/manifest.json
++++ b/extensions/chrome/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "manifest_version": 3,
+   "name": "Personal Panel — Учётные записи",
+-  "version": "1.5.0",
++  "version": "1.5.1",
+   "description": "Выбор учётной записи и заполнение формы входа.",
+   "minimum_chrome_version": "120",
+   "permissions": [
+diff --git a/extensions/chrome/options.html b/extensions/chrome/options.html
+index f70fddb..9a12cd5 100644
+--- a/extensions/chrome/options.html
++++ b/extensions/chrome/options.html
+@@ -1 +1 @@
+-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Настройки · Personal Panel</title><link rel="stylesheet" href="style.css"></head><body class="options"><header><img src="icons/48.png" alt=""><div><h1>Подключение к панели</h1><p>Учётные записи · 1.5.0</p></div></header><main><section class="surface"><h2>Адрес установки</h2><label for="panel">HTTPS-адрес панели</label><input id="panel" type="url" placeholder="https://panel.example.com" autocomplete="off"><p class="muted">Chrome запрашивает общее разрешение при установке или обновлении. Пароль панели не вводится и не хранится.</p><div class="buttons"><button id="save" class="primary">Подключить</button><button id="test" class="secondary">Проверить сессию</button><button id="open" class="secondary">Открыть панель</button><button id="disconnect" class="secondary">Отключить</button></div><div id="status" role="status" class="message info">Укажите адрес панели.</div></section><section class="surface"><h2>Окно на странице входа</h2><p>Выбор появляется автоматически на адресах веб-почты, сайтов, VK и OK, включая новые адреса. Если Chrome ограничил доступ к сайтам, разрешите его в настройках расширения.</p><div class="buttons"><button id="hosts-refresh" class="secondary">Обновить список</button><button id="hosts-allow" class="primary" disabled>Разрешить показ</button></div><div id="hosts-status" class="message info" role="status">Сначала подключитесь к панели.</div></section><section class="surface"><h2>Как это работает</h2><p>На совпадающем сайте окно появится рядом с формой входа. Выберите свою учётную запись с помощью поиска и нажмите «Заполнить». Меню расширения используется только для подключения, разрешений и повторного показа окна. Пароль запрашивается только для выбранной записи, не сохраняется в браузере и не отправляется автоматически.</p><p>В разделе «Электронная почта → Почтовые домены» укажите хост веб-почты без протокола.</p><p class="muted">Для определения количества совпадений расширение читает адрес активной вкладки и сопоставляет его локально со списком разрешённых адресов. История посещений не сохраняется. HTTP учитывается при поиске аккаунтов, заполнение только HTTPS. Формы в iframe не поддерживаются.</p></section></main><script type="module" src="options.js"></script></body></html>
++<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Настройки · Personal Panel</title><link rel="stylesheet" href="style.css"></head><body class="options"><header><img src="icons/48.png" alt=""><div><h1>Подключение к панели</h1><p>Учётные записи · 1.5.1</p></div></header><main><section class="surface"><h2>Адрес установки</h2><label for="panel">HTTPS-адрес панели</label><input id="panel" type="url" placeholder="https://panel.example.com" autocomplete="off"><p class="muted">Chrome запрашивает общее разрешение при установке или обновлении. Пароль панели не вводится и не хранится.</p><div class="buttons"><button id="save" class="primary">Подключить</button><button id="test" class="secondary">Проверить сессию</button><button id="open" class="secondary">Открыть панель</button><button id="disconnect" class="secondary">Отключить</button></div><div id="status" role="status" class="message info">Укажите адрес панели.</div></section><section class="surface"><h2>Окно на странице входа</h2><p>Выбор появляется автоматически на адресах веб-почты, сайтов, VK и OK, включая новые адреса. Если Chrome ограничил доступ к сайтам, разрешите его в настройках расширения.</p><div class="buttons"><button id="hosts-refresh" class="secondary">Обновить список</button><button id="hosts-allow" class="primary" disabled>Разрешить показ</button></div><div id="hosts-status" class="message info" role="status">Сначала подключитесь к панели.</div></section><section class="surface"><h2>Как это работает</h2><p>На совпадающем сайте окно появится рядом с формой входа. Выберите свою учётную запись с помощью поиска и нажмите «Заполнить». Меню расширения используется только для подключения, разрешений и повторного показа окна. Пароль запрашивается только для выбранной записи, не сохраняется в браузере и не отправляется автоматически.</p><p>В разделе «Электронная почта → Почтовые домены» укажите хост веб-почты без протокола.</p><p class="muted">Для определения количества совпадений расширение читает адрес активной вкладки и сопоставляет его локально со списком разрешённых адресов. История посещений не сохраняется. HTTP учитывается при поиске аккаунтов, заполнение только HTTPS. Формы в iframe не поддерживаются.</p></section></main><script type="module" src="options.js"></script></body></html>
+diff --git a/extensions/chrome/popup.html b/extensions/chrome/popup.html
+index 95cc182..5e8b206 100644
+--- a/extensions/chrome/popup.html
++++ b/extensions/chrome/popup.html
+@@ -1 +1 @@
+-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Учётные записи</title><link rel="stylesheet" href="style.css"></head><body class="popup"><header><img src="icons/48.png" alt=""><div><h1>Учётные записи</h1><p id="status" role="status">Подключение к панели…</p></div><button id="settings" class="icon" title="Настройки" aria-label="Настройки">⚙</button></header><main><div class="surface site"><div class="eyebrow">Текущий сайт</div><strong id="site">—</strong><div id="count" class="muted"></div></div><div id="message" role="status" class="message" hidden></div><button id="login" class="primary" hidden>Открыть панель</button><button id="allow" class="secondary" hidden>Разрешить показ на сайте</button><button id="show" class="primary" hidden>Показать выбор на странице</button><button id="reload" class="secondary">Обновить</button></main><footer><span>Personal Panel · 1.5.0</span><span id="time"></span></footer><script type="module" src="popup.js"></script></body></html>
++<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Учётные записи</title><link rel="stylesheet" href="style.css"></head><body class="popup"><header><img src="icons/48.png" alt=""><div><h1>Учётные записи</h1><p id="status" role="status">Подключение к панели…</p></div><button id="settings" class="icon" title="Настройки" aria-label="Настройки">⚙</button></header><main><div class="surface site"><div class="eyebrow">Текущий сайт</div><strong id="site">—</strong><div id="count" class="muted"></div></div><div id="message" role="status" class="message" hidden></div><button id="login" class="primary" hidden>Открыть панель</button><button id="allow" class="secondary" hidden>Разрешить показ на сайте</button><button id="show" class="primary" hidden>Показать выбор на странице</button><button id="reload" class="secondary">Обновить</button></main><footer><span>Personal Panel · 1.5.1</span><span id="time"></span></footer><script type="module" src="popup.js"></script></body></html>
+diff --git a/tests/Feature/BrowserAccessTest.php b/tests/Feature/BrowserAccessTest.php
+index 86ed51d..a713da4 100644
+--- a/tests/Feature/BrowserAccessTest.php
++++ b/tests/Feature/BrowserAccessTest.php
+@@ -35,6 +35,24 @@ public function test_mail_and_website_owner_scoped_matches(): void
+         $this->flushSession();$this->actingAs($other)->withSession(['_token'=>'synthetic-csrf']);
+         $this->postJson($base.'reveal',$payload,$h)->assertNotFound();
+     }
++    public function test_social_login_or_email_and_required_password(): void
++    {
++        $u=User::factory()->create();
++        $u->vkAccounts()->create(['vkid'=>'123','email'=>'vk@example.test','pass'=>'synthetic-vk','token'=>'']);
++        $u->vkAccounts()->create(['vkid'=>'124','login'=>'123456','pass'=>'synthetic-vk2','token'=>'']);
++        $u->vkAccounts()->create(['vkid'=>'125','login'=>'missing','token'=>'']);
++        $u->okAccounts()->create(['okid'=>'123','login'=>'ok@example.test','pass'=>'synthetic-ok']);
++        $accounts=app(Accounts::class);
++        foreach (['https://vk.com','https://vk.ru','https://id.vk.ru'] as $origin) {
++            $rows=$accounts->matches($u,$origin);
++            $this->assertCount(2,$rows);
++            $this->assertSame('vk@example.test',$rows[0]['login']);
++            $this->assertSame('123456',$rows[1]['login']);
++        }
++        $this->assertCount(1,$accounts->matches($u,'https://ok.ru'));
++        $this->assertSame([],$accounts->matches($u,'https://vk.ru.example.test'));
++    }
++
+     public function test_mail_domain_backup_and_legacy_upgrade(): void
+     {
+         $u=User::factory()->create();$d=$this->domain($u);
