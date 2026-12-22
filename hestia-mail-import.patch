@@ -1,0 +1,421 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 2c98388..b472c37 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -205,3 +205,7 @@ ### Дельта 2026-12-21 v6: ручной цикл получения и пр
+ - Схема БД неизменна: новый источник oauth допустим в существующем source и backup v13; проверка и секреты восстанавливаются по прежним правилам (старый исполняемый код может не знать новый source). Тесты: одноразовый state, отсутствие секретов в URL, несовпадение ID, изоляция, проверенный refresh, разрешение LONG_ACCESS_TOKEN, сохранность данных, перенос OAuth токена. Реальный OAuth требует проверки с приложением пользователя; не утверждать успешную авторизацию без неё.
+ 
+ - Подключения к панелям управления размещать в группе меню «Интеграции»; ссылки из профильных разделов сохранять.
++
++### Импорт почты HestiaCP
++
++В «Контактные данные → Электронная почта / Почтовые домены» доступно одно действие импорта доменов и ящиков. Используются сохранённые подключения из «Интеграции». Профиль API должен разрешать `v-list-users,v-list-web-domains,v-list-mail-domains,v-list-mail-accounts`. Импорт только читает API; все запросы завершаются до транзакции. Существующие пароли и адреса веб-почты сохраняются, новые ящики получают пустой зашифрованный пароль. Записи, отсутствующие в успешно полученном списке своего подключения, отмечаются, но не удаляются. Конфликт домена между подключениями пропускается. Формат резервных копий v15, восстановление v14 и более ранних через последовательное обновление. Требуется `php artisan migrate --force`.
+diff --git a/INSTALL.md b/INSTALL.md
+index 15a7125..418910b 100644
+--- a/INSTALL.md
++++ b/INSTALL.md
+@@ -314,3 +314,7 @@ ### Получение и обновление токенов ОК (дельта
+ 6. APP_DEBUG=false, HTTPS и защищённая сессия обязательны. Не логируйте тела запросов и URL callback с одноразовым code/state в журналах прокси; при необходимости настройте логирование только пути, без query string. OAuth не запрашивает пароль от аккаунта и не использует сохранённый пароль.
+ 
+ Источники: https://apiok.ru/ext/oauth/ ; https://apiok.ru/dev/app/create ; https://apiok.ru/ext/oauth/permissions ; https://apiok.ru/dev/methods/rest/users/users.hasAppPermission ; https://apiok.ru/dev/methods/rest/auth/auth.touchSession . Архивный SDK OK подтверждает прежние параметры code/refresh: https://github.com/odnoklassniki/ok-unity3d-sdk/blob/master/Assets/Odnoklassniki/Scripts/AbstractOdnoklassniki.cs ; совместимый веб-клиент: https://github.com/python-social-auth/social-core/blob/master/social_core/backends/odnoklassniki.py .
++
++### Импорт почты HestiaCP
++
++В «Контактные данные → Электронная почта / Почтовые домены» доступно одно действие импорта доменов и ящиков. Используются сохранённые подключения из «Интеграции». Профиль API должен разрешать `v-list-users,v-list-web-domains,v-list-mail-domains,v-list-mail-accounts`. Импорт только читает API; все запросы завершаются до транзакции. Существующие пароли и адреса веб-почты сохраняются, новые ящики получают пустой зашифрованный пароль. Записи, отсутствующие в успешно полученном списке своего подключения, отмечаются, но не удаляются. Конфликт домена между подключениями пропускается. Формат резервных копий v15, восстановление v14 и более ранних через последовательное обновление. Требуется `php artisan migrate --force`.
+diff --git a/README.md b/README.md
+index 09329fa..bd03165 100644
+--- a/README.md
++++ b/README.md
+@@ -136,3 +136,7 @@ ### Одноклассники / Odnoklassniki
+ **OK v5.** Проверка и обновление профиля доступны с любым выбранным токеном; основной необязателен. Форма редактирования показывает наличие секретов без их раскрытия, проверка уточняет недостающие данные. / Any selected token can be checked or used for profile refresh; marking a primary token is optional. Edit forms show secret presence without disclosure and checks identify missing credentials.
+ 
+ **OK v6.** Получение нового OK REST токена через классический OAuth для совместимых приложений, явный обмен сохранённого refresh token и продление долгой сессии через auth.touchSession. Полученный токен проверяется подписанным users.getLoggedInUser до сохранения, при новом входе создаётся отдельная строка. Современный вход VK ID не считается подтверждением совместимости с OK REST. Переносимый backup v13 без изменений схемы. / Classic OAuth compatibility for existing apps, explicit refresh-token exchange and verified 30-day extension. No background jobs or VK ID token substitution; new tokens are verified before storage.
++
++### Импорт почты HestiaCP
++
++В «Контактные данные → Электронная почта / Почтовые домены» доступно одно действие импорта доменов и ящиков. Используются сохранённые подключения из «Интеграции». Профиль API должен разрешать `v-list-users,v-list-web-domains,v-list-mail-domains,v-list-mail-accounts`. Импорт только читает API; все запросы завершаются до транзакции. Существующие пароли и адреса веб-почты сохраняются, новые ящики получают пустой зашифрованный пароль. Записи, отсутствующие в успешно полученном списке своего подключения, отмечаются, но не удаляются. Конфликт домена между подключениями пропускается. Формат резервных копий v15, восстановление v14 и более ранних через последовательное обновление. Требуется `php artisan migrate --force`.
+diff --git a/app/Filament/RelationManagers/LinkedHestiaMailDomains.php b/app/Filament/RelationManagers/LinkedHestiaMailDomains.php
+new file mode 100644
+index 0000000..17f5860
+--- /dev/null
++++ b/app/Filament/RelationManagers/LinkedHestiaMailDomains.php
+@@ -0,0 +1,14 @@
++<?php
++namespace App\Filament\RelationManagers;
++use App\Models\EmailDomain;
++use App\Filament\Resources\EmailDomainResource;
++use Filament\Tables\Columns\TextColumn;
++final class LinkedHestiaMailDomains extends ReadOnlyLinks
++{
++    protected static string $relationship = 'emailDomains';
++    protected static ?string $title = 'Почтовые домены';
++    protected function relatedColumns(): array
++    {
++        return [TextColumn::make('name')->label('Домен')->searchable()->url(fn(EmailDomain $record)=>EmailDomainResource::getUrl('view',['record'=>$record])), TextColumn::make('hestia_user')->label('Пользователь')];
++    }
++}
+diff --git a/app/Filament/Resources/EmailAccountResource.php b/app/Filament/Resources/EmailAccountResource.php
+index e2170da..54f5ecd 100644
+--- a/app/Filament/Resources/EmailAccountResource.php
++++ b/app/Filament/Resources/EmailAccountResource.php
+@@ -84,6 +84,7 @@ public static function table(Table $table): Table
+         return \App\Filament\Support\PanelTable::apply($table)->columns([
+             TextColumn::make('login')->label('E-mail')->searchable()->sortable(),
+             TextColumn::make('emailDomain.name')->label('Почтовый домен')->placeholder('Не выбран')->sortable(),
++            TextColumn::make('hestia_status')->label('Статус HestiaCP')->formatStateUsing(fn($state)=>match($state){'active'=>'Активен','suspended'=>'Приостановлен','missing'=>'Отсутствует','unknown'=>'Неизвестен',default=>'—'}),
+             TextColumn::make('emailDomain.webmail_host')->label('Веб-почта')->placeholder('Не настроена'),
+         ])->defaultSort('login')->recordActions([
+             self::revealPasswordAction(),
+diff --git a/app/Filament/Resources/EmailAccountResource/Pages/ListEmailAccounts.php b/app/Filament/Resources/EmailAccountResource/Pages/ListEmailAccounts.php
+index f83f7e6..5aa1e90 100644
+--- a/app/Filament/Resources/EmailAccountResource/Pages/ListEmailAccounts.php
++++ b/app/Filament/Resources/EmailAccountResource/Pages/ListEmailAccounts.php
+@@ -12,6 +12,6 @@ class ListEmailAccounts extends ListRecords
+ 
+     protected function getHeaderActions(): array
+     {
+-        return [\Filament\Actions\Action::make('domains')->label('Почтовые домены')->icon('heroicon-o-globe-alt')->url(\App\Filament\Resources\EmailDomainResource::getUrl()), CreateAction::make()->label('Добавить почтовый ящик')->icon('heroicon-o-plus')];
++        return [\App\Filament\Support\HestiaMailAction::make(), \Filament\Actions\Action::make('domains')->label('Почтовые домены')->icon('heroicon-o-globe-alt')->url(\App\Filament\Resources\EmailDomainResource::getUrl()), CreateAction::make()->label('Добавить почтовый ящик')->icon('heroicon-o-plus')];
+     }
+ }
+diff --git a/app/Filament/Resources/EmailDomainResource.php b/app/Filament/Resources/EmailDomainResource.php
+index 9715917..3bc821e 100644
+--- a/app/Filament/Resources/EmailDomainResource.php
++++ b/app/Filament/Resources/EmailDomainResource.php
+@@ -16,7 +16,9 @@
+ class EmailDomainResource extends Resource
+ {
+     protected static ?string $model = EmailDomain::class;
+-    protected static bool $shouldRegisterNavigation = false;
++    protected static string | \UnitEnum | null $navigationGroup = 'Контактные данные';
++    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-globe-alt';
++    protected static ?int $navigationSort = 2;
+     protected static ?string $modelLabel = 'почтовый домен';
+     protected static ?string $pluralModelLabel = 'Почтовые домены';
+     protected static ?string $recordTitleAttribute = 'name';
+@@ -39,6 +41,9 @@ public static function table(Table $table): Table
+         return \App\Filament\Support\PanelTable::apply($table)->columns([
+             TextColumn::make('name')->label('Почтовый домен')->searchable()->sortable(),
+             TextColumn::make('webmail_host')->label('Веб-почта')->placeholder('Не настроена')->searchable(),
++            TextColumn::make('hestiaConnection.label')->label('HestiaCP')->placeholder('—'),
++            TextColumn::make('hestia_user')->label('Пользователь')->toggleable(),
++            TextColumn::make('hestia_status')->label('Статус HestiaCP')->formatStateUsing(fn($state)=>match($state){'active'=>'Активен','suspended'=>'Приостановлен','missing'=>'Отсутствует','unknown'=>'Неизвестен',default=>'—'}),
+             TextColumn::make('accounts_count')->label('Ящиков')->counts(['accounts'=>fn($q)=>$q->ownedBy(auth()->id())]),
+         ])->defaultSort('name')->recordActions([
+             Actions\Action::make('relatedRecords')->label('Связанные записи')->icon('heroicon-o-link')
+diff --git a/app/Filament/Resources/EmailDomainResource/Pages/ManageEmailDomains.php b/app/Filament/Resources/EmailDomainResource/Pages/ManageEmailDomains.php
+index 7755605..6398674 100644
+--- a/app/Filament/Resources/EmailDomainResource/Pages/ManageEmailDomains.php
++++ b/app/Filament/Resources/EmailDomainResource/Pages/ManageEmailDomains.php
+@@ -10,7 +10,7 @@ class ManageEmailDomains extends ManageRecords
+     protected static string $resource = EmailDomainResource::class;
+     protected function getHeaderActions(): array
+     {
+-        return [Action::make('mailboxes')->label('Почтовые ящики')->icon('heroicon-o-envelope')->url(EmailAccountResource::getUrl()),
++        return [\App\Filament\Support\HestiaMailAction::make(), Action::make('mailboxes')->label('Почтовые ящики')->icon('heroicon-o-envelope')->url(EmailAccountResource::getUrl()),
+             CreateAction::make()->label('Добавить домен')->icon('heroicon-o-plus')->using(function(array $data): EmailDomain {
+                 Gate::authorize('create',EmailDomain::class);
+                 $domain = new EmailDomain($data); $domain->user_id=auth()->id(); $domain->save(); return $domain;
+diff --git a/app/Filament/Resources/HestiaConnectionResource.php b/app/Filament/Resources/HestiaConnectionResource.php
+index 97cd0be..ec7e462 100644
+--- a/app/Filament/Resources/HestiaConnectionResource.php
++++ b/app/Filament/Resources/HestiaConnectionResource.php
+@@ -100,6 +100,8 @@ public static function table(Table $table): Table
+         ]);
+     }
+ 
++    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedHestiaMailDomains::class]; }
++
+     public static function getPages(): array
+     {
+         return ['index' => Pages\ListHestiaConnections::route('/'), 'create' => Pages\CreateHestiaConnection::route('/create'), 'edit' => Pages\EditHestiaConnection::route('/{record}/edit')];
+diff --git a/app/Filament/Support/HestiaMailAction.php b/app/Filament/Support/HestiaMailAction.php
+new file mode 100644
+index 0000000..88fb7ec
+--- /dev/null
++++ b/app/Filament/Support/HestiaMailAction.php
+@@ -0,0 +1,37 @@
++<?php
++namespace App\Filament\Support;
++use App\Models\{EmailAccount, EmailDomain, HestiaConnection};
++use App\Services\Hestia\{HestiaException,HestiaMailImporter};
++use Filament\Actions\Action;
++use Filament\Forms\Components\{Select,TextInput};
++use Filament\Notifications\Notification;
++use Illuminate\Support\Facades\Gate;
++use Illuminate\Validation\Rule;
++final class HestiaMailAction
++{
++    public static function make(): Action
++    {
++        return Action::make('importHestiaMail')->label('HestiaCP: импорт / обновление почты')->icon('heroicon-o-arrow-down-tray')
++            ->authorize(fn()=>Gate::allows('create',EmailDomain::class) && Gate::allows('create',EmailAccount::class))
++            ->modalHeading('Импорт почтовых доменов и ящиков')->modalDescription('Загружаются домены и ящики одновременно. Пароли и веб-почта не перезаписываются. Исчезнувшие записи не удаляются.')
++            ->modalSubmitActionLabel('Импортировать почту')->schema([
++                Select::make('connection_id')->label('Подключение HestiaCP')->required()->searchable()
++                    ->options(fn()=>HestiaConnection::query()->ownedBy(auth()->id())->orderBy('label')->pluck('label','id'))
++                    ->default(fn()=>HestiaConnection::query()->ownedBy(auth()->id())->count()===1 ? HestiaConnection::query()->ownedBy(auth()->id())->value('id') : null)
++                    ->rule(fn()=>Rule::exists('hestia_connections','id')->where('user_id',auth()->id()))
++                    ->helperText('Настройка: Интеграции → Подключения HestiaCP.'),
++                TextInput::make('hestia_user')->label('Пользователь HestiaCP')->placeholder('Пусто — все пользователи')->maxLength(64)->regex('/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/D'),
++            ])->action(function(array $data, $livewire): void {
++                try {
++                    $counts=app(HestiaMailImporter::class)->import(auth()->user(),(int)$data['connection_id'],$data['hestia_user']??null);
++                    $lines=[];
++                    foreach (['domains'=>'Домены','accounts'=>'Ящики'] as $key=>$label) {
++                        $c=$counts[$key]; $lines[]="$label: добавлено {$c['created']}, обновлено {$c['updated']}, без изменений {$c['unchanged']}, отсутствует {$c['missing']}.";
++                    }
++                    $lines[]='Конфликты подключений: '.$counts['skipped'];
++                    Notification::make()->title('Импорт почты завершён')->body(implode(' ', $lines))->success()->send();
++                    $livewire->resetTable();
++                } catch (HestiaException $e) { Notification::make()->title($e->getMessage())->danger()->send(); }
++            });
++    }
++}
+diff --git a/app/Models/EmailAccount.php b/app/Models/EmailAccount.php
+index 084ef75..8da829e 100644
+--- a/app/Models/EmailAccount.php
++++ b/app/Models/EmailAccount.php
+@@ -22,6 +22,7 @@ public function emailDomain(): BelongsTo { return $this->belongsTo(EmailDomain::
+     protected static function booted(): void
+     {
+         static::saving(function (self $account): void {
++            if ($account->exists && $account->isDirty('login') && !$account->isDirty('hestia_status')) $account->hestia_status = null;
+             if ($account->email_domain_id === null) return; // legacy addresses remain usable
+             $domain = EmailDomain::query()->ownedBy($account->user_id)->find($account->email_domain_id);
+             if (!$domain || EmailDomain::fromAddress($account->login) !== $domain->name) {
+diff --git a/app/Models/EmailDomain.php b/app/Models/EmailDomain.php
+index 8c514c6..8e26252 100644
+--- a/app/Models/EmailDomain.php
++++ b/app/Models/EmailDomain.php
+@@ -35,6 +35,7 @@ public static function fromAddress(string $address): ?string
+     protected static function booted(): void
+     {
+         static::saving(function (self $domain): void {
++            if ($domain->hestia_connection_id !== null && !HestiaConnection::query()->ownedBy($domain->user_id)->whereKey($domain->hestia_connection_id)->exists()) throw ValidationException::withMessages(['hestia_connection_id'=>'Выберите собственное подключение.']);
+             $name = self::normalizeHost($domain->name);
+             $host = self::normalizeHost($domain->webmail_host, true);
+             if ($name === null) throw ValidationException::withMessages(['name'=>'Укажите почтовый домен без протокола.']);
+@@ -46,5 +47,6 @@ protected static function booted(): void
+         });
+     }
+ 
++    public function hestiaConnection(): \Illuminate\Database\Eloquent\Relations\BelongsTo { return $this->belongsTo(HestiaConnection::class); }
+     public function accounts(): HasMany { return $this->hasMany(EmailAccount::class); }
+ }
+diff --git a/app/Models/HestiaConnection.php b/app/Models/HestiaConnection.php
+index 24d8448..dba4dd0 100644
+--- a/app/Models/HestiaConnection.php
++++ b/app/Models/HestiaConnection.php
+@@ -9,6 +9,7 @@ class HestiaConnection extends Model
+     use BelongsToUser;
+     protected $fillable = ['label', 'panel_url', 'access_key', 'secret_key'];
+     protected $hidden = ['access_key', 'secret_key'];
++    public function emailDomains(): \Illuminate\Database\Eloquent\Relations\HasMany { return $this->hasMany(EmailDomain::class); }
+     protected function casts(): array
+     {
+         return ['access_key' => 'encrypted', 'secret_key' => 'encrypted'];
+diff --git a/app/Services/Backups/BackupRestore.php b/app/Services/Backups/BackupRestore.php
+index a67ba08..05b040a 100644
+--- a/app/Services/Backups/BackupRestore.php
++++ b/app/Services/Backups/BackupRestore.php
+@@ -194,6 +194,17 @@ private function upgrade(#[\SensitiveParameter] array $data): array
+             $data['tables']['hestia_connections'] = [];
+             $data['version'] = 14;
+         }
++        if (($data['version'] ?? null) === 14) {
++            foreach (['email_domains'=>['hestia_connection_id'=>null,'hestia_user'=>null,'hestia_status'=>null], 'email_accounts'=>['hestia_status'=>null]] as $table=>$defaults) {
++                if (!is_array($data['tables'][$table]??null)) throw new RuntimeException('Invalid legacy mail backup');
++                foreach ($data['tables'][$table] as &$row) {
++                    if (!is_array($row) || array_intersect_key($row,$defaults)) throw new RuntimeException('Invalid legacy mail row');
++                    $row += $defaults;
++                }
++                unset($row);
++            }
++            $data['version']=15;
++        }
+         return $data;
+     }
+ 
+diff --git a/app/Services/Backups/BackupSchema.php b/app/Services/Backups/BackupSchema.php
+index 36fd6ac..0eb2dd0 100644
+--- a/app/Services/Backups/BackupSchema.php
++++ b/app/Services/Backups/BackupSchema.php
+@@ -9,7 +9,7 @@
+ 
+ final class BackupSchema
+ {
+-    public const VERSION = 14;
++    public const VERSION = 15;
+     public const OK_TABLES = ['ok_accounts','ok_applications','ok_account_tokens'];
+     public const BROWSER_TABLES = ['website_accounts', 'website_databases', 'email_accounts', 'registrar_accounts', 'vps_hosters', 'vps_server_accounts', 'vk_accounts', 'phone_numbers'];
+     public const VK_TASK_DEFAULTS = ['vk_accounts'=>['friend_token_policy'=>'auto','stats_auto_enabled'=>true], 'vk_account_tokens'=>['source'=>'oauth','permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'for_friends'=>null]];
+@@ -27,8 +27,8 @@ final class BackupSchema
+         'domain_registrars' => [DomainRegistrar::class, 'Регистраторы', ['name','website','api_driver'], [], []],
+         'registrar_accounts' => [RegistrarAccount::class, 'Учётные записи регистраторов', ['domain_registrar_id','label', 'browser_enabled','browser_url','browser_login'], ['credentials','browser_password'], ['domain_registrar_id'=>'domain_registrars']],
+         'domains' => [Domain::class, 'Домены', ['name','domain_registrar_id','registrar_account_id','external_service_id','external_state','external_service_type','external_subtype','external_uplink_id','registered_on','expires_on','api_synced_at', ...Domain::DNS_FIELDS], [], ['domain_registrar_id'=>'domain_registrars','registrar_account_id'=>'registrar_accounts']],
+-        'email_domains' => [EmailDomain::class, 'Почтовые домены', ['name','webmail_host'], [], []],
+-        'email_accounts' => [EmailAccount::class, 'Электронная почта', ['login', 'browser_enabled','browser_url','email_domain_id'], ['password'], ['email_domain_id'=>'email_domains']],
++        'email_domains' => [EmailDomain::class, 'Почтовые домены', ['name','webmail_host','hestia_connection_id','hestia_user','hestia_status'], [], ['hestia_connection_id'=>'hestia_connections']],
++        'email_accounts' => [EmailAccount::class, 'Электронная почта', ['login', 'browser_enabled','browser_url','email_domain_id','hestia_status'], ['password'], ['email_domain_id'=>'email_domains']],
+         'persons' => [Person::class, 'Персоны', ['name','notes'], [], []],
+         'mobile_devices' => [MobileDevice::class, 'Телефоны', ['name','notes'], [], []],
+         'mobile_device_slots' => [MobileDeviceSlot::class, 'Слоты телефонов', ['mobile_device_id','slot_number','imei'], [], ['mobile_device_id'=>'mobile_devices']],
+@@ -51,7 +51,8 @@ final class BackupSchema
+ 
+     public static function nullableLink(string $table, string $field): bool
+     {
+-        return ($table === 'ok_account_tokens' && $field === 'ok_application_id')
++        return ($table === 'email_domains' && $field === 'hestia_connection_id')
++            || ($table === 'ok_account_tokens' && $field === 'ok_application_id')
+             || ($table === 'vk_accounts' && $field === 'phone_number_id')
+             || ($table === 'email_accounts' && $field === 'email_domain_id')
+             || ($table === 'websites' && in_array($field, ['domain_id','cms_platform_id','vps_hoster_id','vps_server_id'], true))
+diff --git a/app/Services/Hestia/HestiaClient.php b/app/Services/Hestia/HestiaClient.php
+index 2f4a059..3925639 100644
+--- a/app/Services/Hestia/HestiaClient.php
++++ b/app/Services/Hestia/HestiaClient.php
+@@ -105,6 +105,17 @@ public function domains(string $user): array
+         return $this->call('v-list-web-domains', [self::user($user), 'json']);
+     }
+ 
++    public function mailDomains(string $user): array
++    {
++        return $this->call('v-list-mail-domains', [self::user($user), 'json']);
++    }
++
++    public function mailAccounts(string $user, string $domain): array
++    {
++        if (\App\Models\EmailDomain::normalizeHost($domain) !== $domain) throw new HestiaException('Некорректный почтовый домен.');
++        return $this->call('v-list-mail-accounts', [self::user($user), $domain, 'json']);
++    }
++
+     private function call(string $command, array $arguments): array
+     {
+         $payload = [
+@@ -146,6 +157,7 @@ private function call(string $command, array $arguments): array
+             throw new HestiaException('HestiaCP отклонила команду (код '.trim($body).'). Проверьте профиль API и разрешённый IP.');
+         }
+         if ($body === '') {
++            if (in_array($command, ['v-list-mail-domains','v-list-mail-accounts','v-list-users'], true)) throw new HestiaException('Пустой ответ HestiaCP; импорт отменён.');
+             return [];
+         }
+ 
+diff --git a/app/Services/Hestia/HestiaMailImporter.php b/app/Services/Hestia/HestiaMailImporter.php
+new file mode 100644
+index 0000000..3441c5b
+--- /dev/null
++++ b/app/Services/Hestia/HestiaMailImporter.php
+@@ -0,0 +1,85 @@
++<?php
++
++namespace App\Services\Hestia;
++
++use App\Models\{EmailAccount, EmailDomain, HestiaConnection, User};
++use Illuminate\Support\Facades\{DB, Gate};
++
++final class HestiaMailImporter
++{
++    public function import(User $owner, int $connectionId, ?string $onlyUser = null): array
++    {
++        $gate = Gate::forUser($owner);
++        $gate->authorize('create', EmailDomain::class);
++        $gate->authorize('create', EmailAccount::class);
++        $connection = HestiaConnection::query()->ownedBy($owner)->findOrFail($connectionId);
++        $gate->authorize('view', $connection);
++        $client = HestiaClient::connect($connection->panel_url, (string) $connection->access_key, (string) $connection->secret_key);
++        $users = filled($onlyUser) ? [HestiaClient::user(trim($onlyUser))] : $client->users();
++        $rows = []; $total = 0;
++        foreach ($users as $user) {
++            foreach ($client->mailDomains($user) as $name => $record) {
++                if (!is_string($name) || !is_array($record) || EmailDomain::normalizeHost($name) !== $name || isset($rows[$name])) {
++                    throw new HestiaException('Некорректный или повторяющийся почтовый домен HestiaCP. Импорт отменён.');
++                }
++                if (count($rows) >= 10000) throw new HestiaException('Слишком много почтовых доменов.');
++                $accounts = [];
++                foreach ($client->mailAccounts($user, $name) as $local => $account) {
++                    $address = $local.'@'.$name;
++                    if (!is_array($account) || strlen($address)>254 || !filter_var($address, FILTER_VALIDATE_EMAIL)) throw new HestiaException('Некорректный адрес почтового ящика HestiaCP.');
++                    if (++$total > 50000) throw new HestiaException('Слишком много почтовых ящиков.');
++                    $accounts[$address] = self::status($account);
++                }
++                $rows[$name] = ['user'=>$user, 'status'=>self::status($record), 'accounts'=>$accounts];
++            }
++        }
++        return DB::transaction(function () use ($owner, $connection, $rows, $gate, $onlyUser) {
++            User::query()->whereKey($owner->id)->lockForUpdate()->firstOrFail();
++            $counts = ['domains'=>['created'=>0,'updated'=>0,'unchanged'=>0,'missing'=>0], 'accounts'=>['created'=>0,'updated'=>0,'unchanged'=>0,'missing'=>0], 'skipped'=>0];
++            $existing = EmailDomain::query()->ownedBy($owner)->get()->keyBy('name');
++            foreach ($rows as $name => $row) {
++                $domain = $existing->get($name) ?? new EmailDomain(['name'=>$name]);
++                if ($domain->hestia_connection_id && (int)$domain->hestia_connection_id !== (int)$connection->id) { ++$counts['skipped']; continue; }
++                $domain->user_id = $owner->id;
++                $domain->forceFill(['hestia_connection_id'=>$connection->id,'hestia_user'=>$row['user'],'hestia_status'=>$row['status']]);
++                $this->persist($domain, $counts['domains'], $gate);
++                $accounts = EmailAccount::query()->ownedBy($owner)->where('email_domain_id',$domain->id)->get()->keyBy('login');
++                foreach ($row['accounts'] as $address => $status) {
++                    $account = EmailAccount::query()->ownedBy($owner)->where('login',$address)->first() ?? new EmailAccount(['login'=>$address,'password'=>'']);
++                    $account->user_id = $owner->id;
++                    $account->forceFill(['email_domain_id'=>$domain->id,'hestia_status'=>$status]);
++                    $this->persist($account, $counts['accounts'], $gate);
++                }
++                foreach ($accounts as $address => $account) {
++                    if (!array_key_exists($address,$row['accounts']) && $account->hestia_status !== null) $this->missing($account,$counts['accounts'],$gate);
++                }
++            }
++            foreach ($existing as $name => $domain) {
++                if ((int)$domain->hestia_connection_id !== (int)$connection->id || isset($rows[$name]) || (filled($onlyUser) && $domain->hestia_user !== trim($onlyUser))) continue;
++                $this->missing($domain,$counts['domains'],$gate);
++                foreach ($domain->accounts()->ownedBy($owner)->whereNotNull('hestia_status')->get() as $account) $this->missing($account,$counts['accounts'],$gate);
++            }
++            return $counts;
++        });
++    }
++
++    private static function status(array $row): string
++    {
++        return match (strtolower((string)($row['SUSPENDED'] ?? ''))) { 'yes'=>'suspended', 'no'=>'active', default=>'unknown' };
++    }
++
++    private function persist($record, array &$counts, $gate): void
++    {
++        $gate->authorize($record->exists ? 'update' : 'create', $record->exists ? $record : $record::class);
++        $key = !$record->exists ? 'created' : ($record->isDirty() ? 'updated' : 'unchanged');
++        if ($key !== 'unchanged') $record->save();
++        ++$counts[$key];
++    }
++
++    private function missing($record, array &$counts, $gate): void
++    {
++        $gate->authorize('update',$record);
++        if ($record->hestia_status !== 'missing') { $record->hestia_status = 'missing'; $record->save(); }
++        ++$counts['missing'];
++    }
++}
+diff --git a/database/migrations/2026_12_22_110000_add_hestia_mail_metadata.php b/database/migrations/2026_12_22_110000_add_hestia_mail_metadata.php
+new file mode 100644
+index 0000000..1387df0
+--- /dev/null
++++ b/database/migrations/2026_12_22_110000_add_hestia_mail_metadata.php
+@@ -0,0 +1,21 @@
++<?php
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++return new class extends Migration {
++    public function up(): void {
++        Schema::table('email_domains', function (Blueprint $table) {
++            $table->foreignId('hestia_connection_id')->nullable()->constrained()->nullOnDelete();
++            $table->string('hestia_user',64)->nullable();
++            $table->string('hestia_status',16)->nullable();
++        });
++        Schema::table('email_accounts', fn(Blueprint $table) => $table->string('hestia_status',16)->nullable());
++    }
++    public function down(): void {
++        Schema::table('email_accounts', fn(Blueprint $table) => $table->dropColumn('hestia_status'));
++        Schema::table('email_domains', function(Blueprint $table) {
++            $table->dropConstrainedForeignId('hestia_connection_id');
++            $table->dropColumn(['hestia_user','hestia_status']);
++        });
++    }
++};
