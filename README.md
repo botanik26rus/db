@@ -1,5 +1,7 @@
 # База цифровых данных / Digital Inventory
 
+Chrome CRX3 / автоматические обновления: [CHROME-UPDATES.md](CHROME-UPDATES.md).
+
 [Русский](#русский) · [English](#english)
 
 ## Русский

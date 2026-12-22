@@ -39,3 +39,7 @@ Route::get('/admin/chrome-extension/{version}/download', [\App\Http\Controllers\
     ->middleware(['auth', \Illuminate\Session\Middleware\AuthenticateSession::class, 'throttle:10,1'])
     ->where('version', '[0-9]+(?:\.[0-9]+){1,3}')
     ->name('chrome-extension.download');
+
+// Public distribution contains only signed extension code, never account data.
+Route::get('/chrome-updates/update.xml', [\App\Http\Controllers\ChromeUpdateController::class, 'manifest'])->middleware('throttle:120,1');
+Route::get('/chrome-updates/{version}.crx', [\App\Http\Controllers\ChromeUpdateController::class, 'download'])->where('version', '[0-9]+(?:\.[0-9]+){1,3}')->middleware('throttle:120,1');

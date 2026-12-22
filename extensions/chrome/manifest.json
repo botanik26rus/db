@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Personal Panel — Учётные записи",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Выбор учётной записи и заполнение формы входа.",
   "minimum_chrome_version": "120",
   "permissions": [
