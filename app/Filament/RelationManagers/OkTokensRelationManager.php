@@ -106,7 +106,7 @@ abstract class OkTokensRelationManager extends RelationManager
                 IconColumn::make('is_primary')->label('Основной')->state(fn (OkAccountToken $record) => (bool) $record->is_primary)->boolean(),
                 TextColumn::make('status')->label('Статус')->formatStateUsing(fn (OkAccountToken $record) => $record->statusLabel())
                     ->placeholder('Не проверен')->badge()->sortable()
-                    ->color(fn ($state) => match ($state) {
+                    ->color(fn (OkAccountToken $record) => match ($record->status) {
                         'valid' => 'success', 'invalid', 'mismatch' => 'danger',
                         'error', 'missing', 'missing_identity' => 'warning', default => 'gray',
                     }),

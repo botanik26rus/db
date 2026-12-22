@@ -44,13 +44,16 @@ class OkAccountResource extends Resource
                 OkSecrets::field('pass','Пароль'),
                 OkSecrets::field('code','Старый код'),
                 TextInput::make('desc')->label('Описание')->maxLength(255),
+            ]),
+            Section::make('Дополнительно')->icon('heroicon-o-adjustments-horizontal')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->collapsible()->collapsed()->schema([
                 TextInput::make('time')->label('Время / дата (исходное значение)')->maxLength(100),
                 TextInput::make('price')->label('Цена')->maxLength(11),
                 TextInput::make('eros_rew')->label('eros_rew (исходное поле)')->integer()->required()->default(0),
             ]),
-            Section::make('Статистика')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->schema([
+            Section::make('Статистика')->icon('heroicon-o-chart-bar')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->schema([
                 TextInput::make('friends')->label('Друзья')->maxLength(255),
                 TextInput::make('followers')->label('Подписчики')->integer()->required()->default(0),
+                \Filament\Infolists\Components\TextEntry::make('profile_checked_at')->label('Профиль обновлён')->state(fn (?OkAccount $record) => $record?->profile_checked_at)->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->placeholder('Не обновлялся'),
                 TextInput::make('image')->label('Ссылка / исходный путь аватара')->maxLength(2048),
             ]),
         ]);
@@ -106,10 +109,10 @@ class OkAccountResource extends Resource
             TextColumn::make('login')->label('Логин')->searchable(),
             TextColumn::make('friends')->label('Друзья')->sortable(),
             TextColumn::make('followers')->label('Подписчики')->sortable(),
-            TextColumn::make('has_phone')->label('Телефон в ОК')->formatStateUsing(fn($state)=>$state?'Да':'Нет')->placeholder('Не проверен'),
+            TextColumn::make('has_phone')->label('Телефон в ОК')->formatStateUsing(fn($state)=>$state?'Да':'Нет')->placeholder('Не проверен')->badge()->color(fn($state)=>$state?'success':'gray'),
             TextColumn::make('tokens_count')->label('Токены')->counts(['tokens'=>fn(Builder $query)=>$query->ownedBy(auth()->id())]),
-            TextColumn::make('price')->label('Цена')->toggleable(),
-            TextColumn::make('desc')->label('Описание')->limit(50)->toggleable(),
+            TextColumn::make('price')->label('Цена')->toggleable(isToggledHiddenByDefault:true),
+            TextColumn::make('desc')->label('Описание')->limit(50)->toggleable(isToggledHiddenByDefault:true),
         ])->defaultSort('id','desc')->filters([TrashedFilter::make()])->recordActions([
             self::secretsAction(), self::tokenCheckAction(), self::tokenCheckAction(true), Actions\EditAction::make(),Actions\DeleteAction::make(),Actions\RestoreAction::make(),Actions\ForceDeleteAction::make(),
         ]);

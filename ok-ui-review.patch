@@ -1,0 +1,118 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 8eb7965..6fedae1 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -201,3 +201,6 @@ ### Дельта 2026-12-21 v6: ручной цикл получения и пр
+ - Ручной refresh_token grant разрешён после привязки исходного приложения и наличия refresh token, в том числе перенесённого (совместимость неизвестна). Проверять новый токен до изменения локальной записи, не переиспользовать старый session_secret_key, сохранять прежний refresh token только если новый не возвращён. Срок только из валидного expires_in; при concurrent изменении ничего не заменять. Локальное сохранение старых секретов при ошибке не обещает их дальнейшей действительности у провайдера. Сохранить текущий выбор основного при подтверждённом обновлении той же записи. Новый токен автоматически основным не назначать.
+ - Продление только при подтверждённой личности и LONG_ACCESS_TOKEN через users.hasAppPermission, auth.touchSession вручную, подтверждённый true — срок 30 дней; общий локальный лимит 10 попыток/31 день на OK ID, блокировка параллельных операций, никаких повторов для обхода лимитов. Не считать запрошенные права выданными. Никакого фонового обновления или новой очереди. Не менять VK.
+ - Схема БД неизменна: новый источник oauth допустим в существующем source и backup v13; проверка и секреты восстанавливаются по прежним правилам (старый исполняемый код может не знать новый source). Тесты: одноразовый state, отсутствие секретов в URL, несовпадение ID, изоляция, проверенный refresh, разрешение LONG_ACCESS_TOKEN, сохранность данных, перенос OAuth токена. Реальный OAuth требует проверки с приложением пользователя; не утверждать успешную авторизацию без неё.
++
++### Интерфейс ОК
++- Использовать PanelTable, компактные секции форм, отдельный копируемый Redirect URI и явные действия получения токена. Цвет статуса токена определять по исходному коду, а не переведённой подписи. Старые поля сохранять, второстепенные колонки скрывать по умолчанию.
+diff --git a/app/Filament/RelationManagers/OkTokensRelationManager.php b/app/Filament/RelationManagers/OkTokensRelationManager.php
+index acd5d1c..84a3994 100644
+--- a/app/Filament/RelationManagers/OkTokensRelationManager.php
++++ b/app/Filament/RelationManagers/OkTokensRelationManager.php
+@@ -106,7 +106,7 @@ public function table(Table $table): Table
+                 IconColumn::make('is_primary')->label('Основной')->state(fn (OkAccountToken $record) => (bool) $record->is_primary)->boolean(),
+                 TextColumn::make('status')->label('Статус')->formatStateUsing(fn (OkAccountToken $record) => $record->statusLabel())
+                     ->placeholder('Не проверен')->badge()->sortable()
+-                    ->color(fn ($state) => match ($state) {
++                    ->color(fn (OkAccountToken $record) => match ($record->status) {
+                         'valid' => 'success', 'invalid', 'mismatch' => 'danger',
+                         'error', 'missing', 'missing_identity' => 'warning', default => 'gray',
+                     }),
+diff --git a/app/Filament/Resources/OkAccountResource.php b/app/Filament/Resources/OkAccountResource.php
+index 6ba00b6..460ec9b 100644
+--- a/app/Filament/Resources/OkAccountResource.php
++++ b/app/Filament/Resources/OkAccountResource.php
+@@ -44,13 +44,16 @@ public static function form(Schema $schema): Schema
+                 OkSecrets::field('pass','Пароль'),
+                 OkSecrets::field('code','Старый код'),
+                 TextInput::make('desc')->label('Описание')->maxLength(255),
++            ]),
++            Section::make('Дополнительно')->icon('heroicon-o-adjustments-horizontal')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->collapsible()->collapsed()->schema([
+                 TextInput::make('time')->label('Время / дата (исходное значение)')->maxLength(100),
+                 TextInput::make('price')->label('Цена')->maxLength(11),
+                 TextInput::make('eros_rew')->label('eros_rew (исходное поле)')->integer()->required()->default(0),
+             ]),
+-            Section::make('Статистика')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->schema([
++            Section::make('Статистика')->icon('heroicon-o-chart-bar')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->schema([
+                 TextInput::make('friends')->label('Друзья')->maxLength(255),
+                 TextInput::make('followers')->label('Подписчики')->integer()->required()->default(0),
++                \Filament\Infolists\Components\TextEntry::make('profile_checked_at')->label('Профиль обновлён')->state(fn (?OkAccount $record) => $record?->profile_checked_at)->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->placeholder('Не обновлялся'),
+                 TextInput::make('image')->label('Ссылка / исходный путь аватара')->maxLength(2048),
+             ]),
+         ]);
+@@ -106,10 +109,10 @@ public static function table(Table $table): Table
+             TextColumn::make('login')->label('Логин')->searchable(),
+             TextColumn::make('friends')->label('Друзья')->sortable(),
+             TextColumn::make('followers')->label('Подписчики')->sortable(),
+-            TextColumn::make('has_phone')->label('Телефон в ОК')->formatStateUsing(fn($state)=>$state?'Да':'Нет')->placeholder('Не проверен'),
++            TextColumn::make('has_phone')->label('Телефон в ОК')->formatStateUsing(fn($state)=>$state?'Да':'Нет')->placeholder('Не проверен')->badge()->color(fn($state)=>$state?'success':'gray'),
+             TextColumn::make('tokens_count')->label('Токены')->counts(['tokens'=>fn(Builder $query)=>$query->ownedBy(auth()->id())]),
+-            TextColumn::make('price')->label('Цена')->toggleable(),
+-            TextColumn::make('desc')->label('Описание')->limit(50)->toggleable(),
++            TextColumn::make('price')->label('Цена')->toggleable(isToggledHiddenByDefault:true),
++            TextColumn::make('desc')->label('Описание')->limit(50)->toggleable(isToggledHiddenByDefault:true),
+         ])->defaultSort('id','desc')->filters([TrashedFilter::make()])->recordActions([
+             self::secretsAction(), self::tokenCheckAction(), self::tokenCheckAction(true), Actions\EditAction::make(),Actions\DeleteAction::make(),Actions\RestoreAction::make(),Actions\ForceDeleteAction::make(),
+         ]);
+diff --git a/app/Filament/Resources/OkAccountResource/Pages/ListOkAccounts.php b/app/Filament/Resources/OkAccountResource/Pages/ListOkAccounts.php
+index 937d54d..06bf9a0 100644
+--- a/app/Filament/Resources/OkAccountResource/Pages/ListOkAccounts.php
++++ b/app/Filament/Resources/OkAccountResource/Pages/ListOkAccounts.php
+@@ -6,5 +6,5 @@
+ class ListOkAccounts extends ListRecords
+ {
+     protected static string $resource=OkAccountResource::class;
+-    protected function getHeaderActions(): array { return [Actions\CreateAction::make()->label('Добавить')->icon('heroicon-o-plus')]; }
++    protected function getHeaderActions(): array { return [Actions\Action::make('oauth')->label('Получить токен ОК')->icon('heroicon-o-key')->url(fn()=>route('ok.oauth.choose',absolute:false)), Actions\CreateAction::make()->label('Добавить аккаунт')->icon('heroicon-o-plus')]; }
+ }
+diff --git a/app/Filament/Resources/OkApplicationResource.php b/app/Filament/Resources/OkApplicationResource.php
+index fcd8a15..954c587 100644
+--- a/app/Filament/Resources/OkApplicationResource.php
++++ b/app/Filament/Resources/OkApplicationResource.php
+@@ -29,15 +29,18 @@ public static function getEloquentQuery(): Builder { return parent::getEloquentQ
+     public static function form(Schema $schema): Schema
+     {
+         return $schema->components([
+-            Section::make('Ключи OK REST API')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->schema([
++            Section::make('Ключи OK REST API')->icon('heroicon-o-key')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->schema([
+                 TextInput::make('name')->label('Название')->required()->maxLength(255),
+                 TextInput::make('client_id')->label('ID приложения')->required()->maxLength(32)->rule('regex:/^[0-9]+$/')
+                     ->rule(fn(?OkApplication $record)=>Rule::unique('ok_applications','client_id')->where('user_id',auth()->id())->ignore($record?->id))
+                     ->disabled(fn(?OkApplication $record)=>$record?->tokens()->exists()??false),
+                 TextInput::make('application_key')->label('Публичный ключ')->maxLength(255),
+                 OkSecrets::field('client_secret','Секретный ключ'),
++                \Filament\Infolists\Components\TextEntry::make('redirect_uri')->label('Redirect URI (указать в ОК)')->state(fn()=>\App\Services\Ok\OkOAuth::callback())->copyable()->columnSpanFull(),
++            ]),
++            Section::make('Разрешения и заметки')->icon('heroicon-o-shield-check')->columnSpanFull()->schema([
+                 TextInput::make('scope')->label('Запрошенные разрешения')->maxLength(1024)
+-                    ->helperText('Известные: '.implode(', ', OkApplication::PERMISSIONS).'. Запрос прав: api-support@ok.ru. Сохранённый список не подтверждает выдачу. Адрес возврата классического OAuth: '.\App\Services\Ok\OkOAuth::callback())->columnSpanFull(),
++                    ->helperText('Известные: '.implode(', ', OkApplication::PERMISSIONS).'. Запрос прав: api-support@ok.ru. Сохранённый список не подтверждает выдачу')->columnSpanFull(),
+                 Textarea::make('notes')->label('Заметка')->maxLength(4096)->columnSpanFull(),
+             ]),
+         ]);
+@@ -55,8 +58,8 @@ public static function table(Table $table): Table
+         return PanelTable::apply($table)->columns([
+             TextColumn::make('name')->label('Название')->searchable()->sortable(),
+             TextColumn::make('client_id')->label('ID')->searchable()->sortable(),
+-            TextColumn::make('application_key')->label('Публичный ключ'),
+-            TextColumn::make('secret_present')->label('Секретный ключ')->state(fn(OkApplication $record)=>filled($record->getRawOriginal('client_secret'))?'Есть':'Нет')->badge(),
++            TextColumn::make('application_key')->label('Публичный ключ')->toggleable(isToggledHiddenByDefault:true),
++            TextColumn::make('secret_present')->label('Секретный ключ')->state(fn(OkApplication $record)=>filled($record->getRawOriginal('client_secret'))?'Есть':'Нет')->badge()->color(fn($state)=>$state==='Есть'?'success':'gray'),
+             TextColumn::make('tokens_count')->label('Токены')->counts(['tokens'=>fn(Builder $query)=>$query->ownedBy(auth()->id())]),
+         ])->recordActions([self::settingsAction(),self::secretsAction(),Actions\EditAction::make(),Actions\DeleteAction::make()->visible(fn(OkApplication $record)=>!$record->tokens()->exists())]);
+     }
+diff --git a/app/Filament/Resources/OkApplicationResource/Pages/ListOkApplications.php b/app/Filament/Resources/OkApplicationResource/Pages/ListOkApplications.php
+index ab17d49..ac0901e 100644
+--- a/app/Filament/Resources/OkApplicationResource/Pages/ListOkApplications.php
++++ b/app/Filament/Resources/OkApplicationResource/Pages/ListOkApplications.php
+@@ -6,5 +6,5 @@
+ class ListOkApplications extends ListRecords
+ {
+     protected static string $resource=OkApplicationResource::class;
+-    protected function getHeaderActions(): array { return [Actions\Action::make('docs')->label('Как создать приложение')->icon('heroicon-o-question-mark-circle')->url('https://apiok.ru/dev/app/create')->openUrlInNewTab(), Actions\CreateAction::make()->label('Добавить')->icon('heroicon-o-plus')]; }
++    protected function getHeaderActions(): array { return [Actions\Action::make('docs')->label('Как создать приложение')->icon('heroicon-o-question-mark-circle')->url('https://apiok.ru/dev/app/create')->openUrlInNewTab(), Actions\CreateAction::make()->label('Добавить приложение')->icon('heroicon-o-plus')]; }
+ }
