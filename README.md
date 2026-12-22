@@ -121,6 +121,8 @@ The account's Groups tab stores the last successful VK community list with name,
 
 The VK profile can link to an existing owned phone number in the local inventory, independently of VK's login and phone verification. The number lists linked VK accounts, including trashed ones; deleting the number clears the relationship without deleting accounts. Reverse tabs also expose the existing SIM, adapter, mail domain, hosting, website account, registrar, CMS and VK application relationships. Shared reference views show only the signed-in user's private records. Backup v12 preserves and remaps the connection, and accepts v1–v11.
 
+**Chrome 1.4.0.** Общее разрешение HTTP/HTTPS подтверждается при обновлении; новые адреса веб-почты распознаются автоматически. Внедрение только на совпадающем origin, пароль только по явному действию на HTTPS.
+
 **Chrome 1.3.0.** Выбор почтового ящика и заполнение настоящей формы входа происходят непосредственно на странице разрешённого сайта. В меню Chrome остаются подключение, разрешения, проверка и повторный показ. Автоматический показ требует однократного предоставления доступа к соответствующему хосту. Пароли подставляются только после явного выбора на HTTPS, форма не отправляется автоматически. Серверный API v2 не меняется.
 
 **Chrome 1.3.0.** The account picker is now exclusively on the permitted webmail page, beside the sign-in form. The toolbar popup only manages connection, permissions and reopening the picker. Automatic display requires one-time host permission; HTTPS and explicit selection remain mandatory for filling. No automatic submit or API change.

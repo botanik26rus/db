@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Personal Panel — Почтовые ящики",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Выбор почтового ящика на странице веб-почты и заполнение формы входа.",
   "minimum_chrome_version": "120",
   "permissions": [
@@ -10,7 +10,7 @@
     "activeTab",
     "scripting"
   ],
-  "optional_host_permissions": [
+  "host_permissions": [
     "https://*/*",
     "http://*/*"
   ],

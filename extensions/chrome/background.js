@@ -22,7 +22,7 @@ async function refresh(tabId,{show=false}={}){
     if(!n){try{await chrome.tabs.sendMessage(tabId,{type:'inline-refresh'},{frameId:0});}catch{}return {ok:false,error:'Нет подходящих почтовых ящиков.'};}
     if(!now.active||origin===await panelOrigin())return {ok:false,error:'Откройте активную вкладку веб-почты.'};
     if(!await chrome.permissions.contains({origins:[sitePermission(origin)]}))return {ok:false,error:'Разрешите показ окна на этом сайте.'};
-    // Only the active, explicitly permitted matching site gets injected, in the isolated world.
+    // Only the active, permitted matching site gets injected, in the isolated world.
     const [injected]=await chrome.scripting.executeScript({target:{tabId},world:'ISOLATED',files:['form.js','picker.js','inline.js']});
     if(show&&injected?.documentId){
       return await chrome.tabs.sendMessage(tabId,{type:'inline-show'},{documentId:injected.documentId});
