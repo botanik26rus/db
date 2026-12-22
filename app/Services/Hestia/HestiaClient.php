@@ -108,8 +108,8 @@ final class HestiaClient
     private function call(string $command, array $arguments): array
     {
         $payload = [
-            'access_key' => $this->accessKey,
-            'secret_key' => $this->secretKey,
+            'hash' => $this->accessKey.':'.$this->secretKey,
+            'returncode' => 'no',
             'cmd' => $command,
         ];
         foreach (array_values($arguments) as $index => $argument) {
@@ -134,12 +134,16 @@ final class HestiaClient
                 404 => 'API HestiaCP не найден. Проверьте адрес панели и стандартный путь /api/.',
                 default => 'HestiaCP вернула ошибку API. Проверьте разрешения ключа и журнал панели.',
             };
-            throw new HestiaException($message);
+            $safeCode = preg_match('/^[0-9]{1,3}$/D', (string) $exitCode) ? '; код Hestia: '.$exitCode : '';
+            throw new HestiaException($message.' (HTTP '.$response->status().$safeCode.')');
         }
 
         $body = $response->body();
         if (strlen($body) > self::MAX_RESPONSE_BYTES) {
             throw new HestiaException('Ответ HestiaCP превышает допустимый размер 5 МБ.');
+        }
+        if (preg_match('/^[0-9]{1,3}$/D', trim($body)) && trim($body) !== '0') {
+            throw new HestiaException('HestiaCP отклонила команду (код '.trim($body).'). Проверьте профиль API и разрешённый IP.');
         }
         if ($body === '') {
             return [];

@@ -1,0 +1,546 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 8eb7965..5dc3643 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -173,7 +173,7 @@ ## Взаимные связи сущностей, локальный телеф
+ - Chrome 1.3.0: основная UI — закрытый Shadow DOM непосредственно рядом с формой входа на разрешённом совпадающем веб-хосте. Popup больше не выбирает аккаунт и не запрашивает пароль, только состояние, подключение, разрешения, повторный показ. Использовать единый `form.js` (self-contained функция, импорт service worker и изолированный content script) для обнаружения и заполнения; только явный доверенный клик, точный origin, разрешение на хост, активная вкладка, документ, HTTPS, серверная owner scope/CSRF. Пароль не сохранять и не выводить в UI, не отправлять форму, не запрашивать широкие разрешения без отдельного согласования. Номер версии в manifest, popup/options/README обновлять при каждом выпуске; скачиваемый ZIP и ссылка в панели формируются динамически. Учитывать новые разрешённые хосты после явного действия пользователя.
+ ## HestiaCP: импорт сайтов
+ 
+-- Ручное действие `importHestia` находится в списке «Сайты». Импорт возможен для одного указанного пользователя HestiaCP или всех пользователей; во втором случае нужен административный ключ. Разрешены только HTTPS endpoint сервера или стандартный `/api/`, Access/Secret Key и читающие команды `v-list-users json`, `v-list-web-domains USER json`. Пароль, legacy API key, операции записи HestiaCP и произвольные API-пути не использовать. Ключи не сохранять в БД, `.env`, backup, логах или уведомлениях; сырые ответы и секреты не раскрывать.
++- Ручное действие `importHestia` находится в списке «Сайты». Импорт возможен для одного указанного пользователя HestiaCP или всех пользователей; во втором случае нужен административный ключ. Разрешены только HTTPS endpoint сервера или стандартный `/api/`, Access/Secret Key и читающие команды `v-list-users json`, `v-list-web-domains USER json`. Пароль, legacy API key, операции записи HestiaCP и произвольные API-пути не использовать. Ключи передавать как hash=Access:Secret, returncode=no. Сохранённые подключения hestia_connections принадлежат владельцу, оба ключа encrypted и hidden; не подставлять в формы. При изменении endpoint требовать новые ключи. Backup v14: ключи только в явно выбранном секретном ZIP; v13 обновляется добавлением пустой таблицы. Не раскрывать сырые ответы и секреты.
+ - Сопоставление только внутри текущего владельца по нормализованному хосту корневого HTTP/HTTPS URL, включая IDN и стандартные порты. Не давать Super Admin доступ к чужим сайтам. Неоднозначные локальные дубли, повторы и некорректные удалённые строки пропускать. Все удалённые чтения завершать до транзакции; локальные записи при ошибке API сохранять.
+ - Повторный импорт обновляет только URL, статус и непустой `DOCUMENT_ROOT`/`DOCROOT` сопоставленного сайта. Название, заметки, `started_on`, CMS, домен, хостер, VPS и владельца не перезаписывать. В модальном окне можно задать общие CMS, версию платформы, тип размещения, собственного хостера/VPS и заметку для всех **новых** записей; VPS определяет хостера и тип `vps`. Эти значения проверять на сервере до сетевого запроса, не применять к существующим сайтам и не назначать один домен всем записям. Алиасы, IP и backend доступны в заметках новых записей, алиасы не создают отдельные сайты. Локальные сайты, отсутствующие в HestiaCP, не удалять; связи по совпадению имени не угадывать.
+ - Новых таблиц, полей и формата резервных копий нет: используются существующие поля `websites`, уже зарегистрированные в BackupSchema. Почтовые домены, ящики и их пароли этой интеграцией не запрашивать; отдельный почтовый импорт не реализован. Проверять единственный/полный импорт, идемпотентность, реальное действие Filament, только разрешённые команды, изоляцию владельца и VPS, сохранность ручных данных и безопасные ошибки. Реальную панель и версию API проверять отдельно с ключом минимальных прав.
+diff --git a/INSTALL.md b/INSTALL.md
+index f33514b..c6e4e39 100644
+--- a/INSTALL.md
++++ b/INSTALL.md
+@@ -202,13 +202,13 @@ ### HestiaCP: импорт сайтов
+ 
+ Перед загрузкой в разделе «Общие значения для новых сайтов» можно один раз выбрать CMS / платформу, её версию, тип размещения, собственного хостера и VPS, а также ввести общую заметку. Эти значения применяются ко **всем новым записям** текущего импорта; при выборе VPS хостер и тип `vps` определяются автоматически. Общие значения и служебные заметки не перезаписывают поля существующих сайтов. HestiaCP самостоятельно передаёт адрес, статус, путь к файлам и дату; общий домен для разных сайтов не назначается.
+ 
+-1. Включите REST API в настройках сервера HestiaCP и разрешите **публичный IP сервера Digital Inventory**, с которого выполняются исходящие HTTPS-запросы. Это не IP браузера. Не используйте `allow-all` ради упрощения настройки. Разрешите исходящее соединение на HTTPS-порт панели, обычно 8083; TLS-сертификат должен проходить стандартную проверку PHP.
++1. Включите REST API в настройках сервера HestiaCP и разрешите **фактический исходящий IP сервера Digital Inventory**, с которого выполняются исходящие HTTPS-запросы. Это не IP браузера. На одном сервере это может быть loopback или адрес интерфейса, в зависимости от DNS и маршрута; используйте имя панели с действительным TLS-сертификатом. Не используйте `allow-all` ради упрощения настройки. Разрешите исходящее соединение на HTTPS-порт панели, обычно 8083; TLS-сертификат должен проходить стандартную проверку PHP.
+ 2. Используйте только Access/Secret Key. Пароль и прежний общий API key в HestiaCP считаются устаревшими и этой интеграцией не поддерживаются. Для всех пользователей создайте ключ начального администратора с отдельным профилем, содержащим только `ROLE='admin'` и `COMMANDS='v-list-users,v-list-web-domains'`. Для импорта одного своего аккаунта, если это разрешено версией и политикой HestiaCP, достаточно пользовательского профиля с `ROLE='user'` и `COMMANDS='v-list-web-domains'`. Не выдавайте профилю `*` или команды изменения.
+-3. Ключи применяются только к текущему действию, не сохраняются в БД, резервных копиях или настройках `.env`. Не включайте журналирование HTTP-тел, Livewire payload или отладчики запросов: форма всё равно передаёт введённые ключи серверу для одного запроса. На production обязательны `APP_DEBUG=false` и HTTPS самой панели Digital Inventory.
++3. Ключи можно сохранить через «HestiaCP: сохранить подключение» после проверки API. Оба ключа шифруются APP_KEY, экспортируются только в секретном ZIP; обычный импорт может использовать разовые ключи. Не включайте журналирование HTTP-тел, Livewire payload или отладчики запросов: форма всё равно передаёт введённые ключи серверу для одного запроса. На production обязательны `APP_DEBUG=false` и HTTPS самой панели Digital Inventory.
+ 4. Импорт отправляет только читающие `v-list-users json` (когда пользователь не указан) и `v-list-web-domains USER json`. Он не создаёт, не изменяет, не приостанавливает и не удаляет объекты HestiaCP. Домены сопоставляются по нормализованному хосту внутри текущего владельца, включая IDN; HTTP/HTTPS и стандартные порты не создают дубль. Алиасы сохраняются в заметках новых сайтов, а не становятся отдельными записями.
+ 5. Повторный запуск кнопки обновляет у сопоставленных записей всех выбранных пользователей HestiaCP URL, статус и непустой путь `DOCUMENT_ROOT`. Название, заметки, дата начала, CMS, домен, хостер, VPS и владелец сохраняются. Отсутствующие в ответе локальные сайты не удаляются. Неоднозначные локальные дубли и повторы/ошибочные строки ответа пропускаются. CMS, регистратор, домен и хостинг по имени не угадываются. Почта и пароли ящиков этой функцией не запрашиваются. Автоматического фонового расписания нет: синхронизация выполняется явным нажатием кнопки.
+ 
+-Дельта не добавляет таблиц, миграций, переменных `.env`, Composer/NPM-зависимостей или фоновых задач; существующие поля `websites` уже входят в BackupSchema. После установки выполните `php artisan optimize:clear` и `php artisan test --filter='HestiaWebsiteImportTest|WebsiteInventoryTest'` на отдельной тестовой БД. Вкладка «Основное» карточки сайта должна показывать разделы «Основные сведения», «Размещение» и «Примечание» вместе с формой сохранения. Подменённые HTTP-ответы не заменяют проверку с собственной панелью: сначала испытайте ключ с минимальными правами на одном пользователе и убедитесь, что в HestiaCP нет изменений.
++Добавлена миграция hestia_connections и BackupSchema v14. Выполните php artisan migrate --force; APP_KEY не менять. Новых зависимостей и фоновых задач нет. После установки выполните `php artisan optimize:clear` и `php artisan test --filter='HestiaWebsiteImportTest|WebsiteInventoryTest'` на отдельной тестовой БД. Вкладка «Основное» карточки сайта должна показывать разделы «Основные сведения», «Размещение» и «Примечание» вместе с формой сохранения. Подменённые HTTP-ответы не заменяют проверку с собственной панелью: сначала испытайте ключ с минимальными правами на одном пользователе и убедитесь, что в HestiaCP нет изменений.
+ 
+ Документация HestiaCP: https://hestiacp.com/docs/server-administration/rest-api и https://hestiacp.com/docs/reference/cli .
+ 
+diff --git a/README.md b/README.md
+index 14b8c90..a39fe1f 100644
+--- a/README.md
++++ b/README.md
+@@ -16,7 +16,7 @@ ### Текущие возможности
+ - Учёт аккаунтов ВКонтакте: поиск по VK ID, имени, email, логину/телефону и короткому адресу, сортировка и фильтр статуса токена, ручная проверка из списка.
+ - Электронная почта, телефоны и их слоты с IMEI, физические SIM, eSIM, виртуальные номера, адаптеры eSIM с профилями и персоны.
+ - Хостеры, VPS-серверы, IP-адреса, серверные доступы и сроки оплаты.
+-- Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями; ручной импорт веб-доменов из HestiaCP для одного или всех пользователей панели.
++- Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями; ручной импорт веб-доменов из HestiaCP для одного или всех пользователей панели, сохранённые зашифрованные подключения.
+ - Многопользовательская панель с разграничением доступа к записям пользователей и общими справочниками.
+ - Экспорт Excel с гиперссылками и связями, JSON и ZIP; восстановление из JSON/ZIP. Секреты включаются в ZIP при выбранном режиме; пароль архива необязателен. Незащищённый архив с секретами требует осторожного хранения.
+ - Единый адаптивный интерфейс на Filament, светлая и тёмная темы.
+@@ -49,7 +49,7 @@ ### Current features
+ - VK account inventory: search by VK ID, name, email, login/phone and screen name; sort and filter token status, and check a token directly from the list.
+ - Email accounts, phones and slots with IMEI, physical SIMs, eSIM profiles, virtual numbers, eSIM adapters with profiles, and persons.
+ - Hosting providers, VPS servers, IP addresses, server credentials, and payment dates.
+-- Websites: domains, CMS/platforms, hosting, user accounts and databases with encrypted passwords; manual web-domain import from HestiaCP for one or all panel users.
++- Websites: domains, CMS/platforms, hosting, user accounts and databases with encrypted passwords; manual web-domain import from HestiaCP for one or all panel users, with encrypted saved connections.
+ - Multi-user panel with owner-scoped records and shared reference data.
+ - Excel export with hyperlinks and relationships, JSON and ZIP export, and JSON/ZIP restore. Secrets are included in ZIP only in the selected mode; an archive password is optional. Unencrypted archives containing secrets must be stored carefully.
+ - Unified responsive Filament interface with light and dark themes.
+diff --git a/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php b/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
+index a10c8c5..77d4eb6 100644
+--- a/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
++++ b/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
+@@ -3,8 +3,8 @@
+ namespace App\Filament\Resources\WebsiteResource\Pages;
+ 
+ use App\Filament\Resources\WebsiteResource;
+-use App\Models\{CmsPlatform, VpsHoster, VpsServer, Website};
+-use App\Services\Hestia\{HestiaException, HestiaWebsiteImporter};
++use App\Models\{CmsPlatform, HestiaConnection, VpsHoster, VpsServer, Website};
++use App\Services\Hestia\{HestiaClient, HestiaException, HestiaWebsiteImporter};
+ use Filament\Actions\{Action, CreateAction};
+ use Filament\Forms\Components\{Select, Textarea, TextInput};
+ use Filament\Notifications\Notification;
+@@ -25,22 +25,22 @@ protected function getHeaderActions(): array
+                 ->icon('heroicon-o-arrow-down-tray')
+                 ->authorize(fn (): bool => Gate::allows('create', Website::class))
+                 ->modalHeading('Импорт и обновление сайтов HestiaCP')
+-                ->modalDescription('По умолчанию загружаются сайты всех пользователей HestiaCP. Новые записи будут добавлены, сопоставленные — обновлены; локальные сайты не удаляются. Только чтение API, ключи не сохраняются.')
++                ->modalDescription('По умолчанию загружаются сайты всех пользователей HestiaCP. Новые записи будут добавлены, сопоставленные — обновлены; локальные сайты не удаляются. Только чтение API, можно выбрать сохранённое подключение.')
+                 ->modalSubmitActionLabel('Загрузить и обновить сайты')
+                 ->schema([
++                    $this->connectionSelect()->live(),
+                     TextInput::make('panel_url')
+                         ->label('Адрес панели')
+                         ->placeholder('https://panel.example.com:8083')
+                         ->helperText('HTTPS, стандартный путь /api/ добавляется автоматически.')
+-                        ->url()->required()->maxLength(2048),
++                        ->url()->required(fn ($get) => ! $get('connection_id'))->visible(fn ($get) => ! $get('connection_id'))->maxLength(2048),
+                     TextInput::make('access_key')
+                         ->label('Access Key')
+-                        ->required()->maxLength(512)->autocomplete('off'),
++                        ->required(fn ($get) => ! $get('connection_id'))->visible(fn ($get) => ! $get('connection_id'))->password()->maxLength(512)->autocomplete('off'),
+                     TextInput::make('secret_key')
+                         ->label('Secret Key')
+                         ->password()->revealable()->autocomplete('new-password')
+-                        ->required()->maxLength(1024)
+-                        ->helperText('Используется только для этого запроса и не записывается в базу.'),
++                        ->required(fn ($get) => ! $get('connection_id'))->visible(fn ($get) => ! $get('connection_id'))->maxLength(1024),
+                     TextInput::make('hestia_user')
+                         ->label('Пользователь HestiaCP')
+                         ->placeholder('Пусто — все пользователи')
+@@ -81,11 +81,12 @@ protected function getHeaderActions(): array
+                 ])
+                 ->action(function (array $data): void {
+                     try {
++                        $credentials = $this->connectionData($data);
+                         $counts = app(HestiaWebsiteImporter::class)->import(
+                             auth()->user(),
+-                            $data['panel_url'],
+-                            $data['access_key'],
+-                            $data['secret_key'],
++                            $credentials['panel_url'],
++                            $credentials['access_key'],
++                            $credentials['secret_key'],
+                             $data['hestia_user'] ?? null,
+                             isset($data['vps_server_id']) ? (int) $data['vps_server_id'] : null,
+                             [
+@@ -105,7 +106,62 @@ protected function getHeaderActions(): array
+                         Notification::make()->title($e->getMessage())->danger()->send();
+                     }
+                 }),
++            Action::make('saveHestiaConnection')->label('HestiaCP: сохранить подключение')
++                ->authorize(fn (): bool => Gate::allows('create', Website::class))
++                ->schema([
++                    $this->connectionSelect()->helperText('Выберите подключение для изменения или оставьте пустым для создания.'),
++                    TextInput::make('label')->label('Название')->required()->maxLength(255),
++                    TextInput::make('panel_url')->label('HTTPS-адрес панели')->required()->url()->maxLength(2048),
++                    TextInput::make('access_key')->label('Access Key')->password()->maxLength(512)->autocomplete('off'),
++                    TextInput::make('secret_key')->label('Secret Key')->password()->maxLength(1024)->autocomplete('new-password'),
++                ])->action(function (array $data): void {
++                    try {
++                        $record = $this->connection($data['connection_id'] ?? null);
++                        $url = HestiaClient::endpoint($data['panel_url']);
++                        $same = $record && $record->panel_url === $url;
++                        $access = filled($data['access_key'] ?? null) ? $data['access_key'] : ($same ? $record->access_key : null);
++                        $secret = filled($data['secret_key'] ?? null) ? $data['secret_key'] : ($same ? $record->secret_key : null);
++                        HestiaClient::connect($url, (string) $access, (string) $secret)->users();
++                        $record ??= new HestiaConnection;
++                        $record->forceFill(['user_id' => auth()->id(), 'label' => $data['label'], 'panel_url' => $url, 'access_key' => $access, 'secret_key' => $secret])->save();
++                        Notification::make()->title('Подключение проверено и сохранено')->success()->send();
++                    } catch (HestiaException $e) { Notification::make()->title($e->getMessage())->danger()->send(); }
++                }),
++            Action::make('testHestiaConnection')->label('HestiaCP: проверить')
++                ->authorize(fn (): bool => Gate::allows('create', Website::class))
++                ->schema([$this->connectionSelect()->required()])->action(function (array $data): void {
++                    try {
++                        $c = $this->connectionData($data);
++                        $client = HestiaClient::connect($c['panel_url'], $c['access_key'], $c['secret_key']);
++                        $users = $client->users();
++                        foreach ($users as $user) { $client->domains($user); }
++                        Notification::make()->title('API доступен')->success()->send();
++                    } catch (HestiaException $e) { Notification::make()->title($e->getMessage())->danger()->send(); }
++                }),
++            Action::make('deleteHestiaConnection')->label('HestiaCP: удалить подключение')->color('danger')
++                ->authorize(fn (): bool => Gate::allows('create', Website::class))
++                ->schema([$this->connectionSelect()->required()])->requiresConfirmation()->action(function (array $data): void {
++                    $this->connection($data['connection_id'])->delete();
++                    Notification::make()->title('Подключение удалено')->success()->send();
++                }),
+             CreateAction::make()->label('Добавить сайт')->icon('heroicon-o-plus'),
+         ];
+     }
++    private function connectionSelect(): Select
++    {
++        return Select::make('connection_id')->label('Сохранённое подключение')
++            ->options(fn () => HestiaConnection::query()->ownedBy(auth()->id())->orderBy('label')->pluck('label', 'id')->all())
++            ->rule(fn () => Rule::exists('hestia_connections', 'id')->where('user_id', auth()->id()));
++    }
++
++    private function connection($id): ?HestiaConnection
++    {
++        return filled($id) ? HestiaConnection::query()->ownedBy(auth()->id())->findOrFail($id) : null;
++    }
++
++    private function connectionData(array $data): array
++    {
++        $record = $this->connection($data['connection_id'] ?? null);
++        return $record ? ['panel_url' => $record->panel_url, 'access_key' => (string) $record->access_key, 'secret_key' => (string) $record->secret_key] : $data;
++    }
+ }
+diff --git a/app/Filament/Support/InventoryCounts.php b/app/Filament/Support/InventoryCounts.php
+index 81aae63..38c491e 100644
+--- a/app/Filament/Support/InventoryCounts.php
++++ b/app/Filament/Support/InventoryCounts.php
+@@ -19,6 +19,7 @@ public static function forUser(User $owner): array
+         }
+         $cards = [];
+         $icons = [
++            'hestia_connections' => 'heroicon-o-key',
+             'domain_registrars' => 'heroicon-o-building-office',
+             'registrar_accounts' => 'heroicon-o-key',
+             'domains' => 'heroicon-o-globe-alt',
+diff --git a/app/Models/HestiaConnection.php b/app/Models/HestiaConnection.php
+new file mode 100644
+index 0000000..24d8448
+--- /dev/null
++++ b/app/Models/HestiaConnection.php
+@@ -0,0 +1,16 @@
++<?php
++namespace App\Models;
++
++use App\Models\Concerns\BelongsToUser;
++use Illuminate\Database\Eloquent\Model;
++
++class HestiaConnection extends Model
++{
++    use BelongsToUser;
++    protected $fillable = ['label', 'panel_url', 'access_key', 'secret_key'];
++    protected $hidden = ['access_key', 'secret_key'];
++    protected function casts(): array
++    {
++        return ['access_key' => 'encrypted', 'secret_key' => 'encrypted'];
++    }
++}
+diff --git a/app/Policies/HestiaConnectionPolicy.php b/app/Policies/HestiaConnectionPolicy.php
+new file mode 100644
+index 0000000..f588060
+--- /dev/null
++++ b/app/Policies/HestiaConnectionPolicy.php
+@@ -0,0 +1,7 @@
++<?php
++
++namespace App\Policies;
++
++class HestiaConnectionPolicy extends OwnedRecordPolicy
++{
++}
+diff --git a/app/Services/Backups/BackupRestore.php b/app/Services/Backups/BackupRestore.php
+index d9dd6db..a67ba08 100644
+--- a/app/Services/Backups/BackupRestore.php
++++ b/app/Services/Backups/BackupRestore.php
+@@ -189,6 +189,11 @@ private function upgrade(#[\SensitiveParameter] array $data): array
+             }
+             $data['version']=13;
+         }
++        if (($data['version'] ?? null) === 13) {
++            if (!is_array($data['tables'] ?? null) || array_key_exists('hestia_connections', $data['tables'])) throw new RuntimeException('Invalid legacy Hestia backup');
++            $data['tables']['hestia_connections'] = [];
++            $data['version'] = 14;
++        }
+         return $data;
+     }
+ 
+@@ -267,10 +272,16 @@ private function validate(#[\SensitiveParameter] array $data, bool $allowSecrets
+                 }
+                 if ($table === 'domain_registrars' && $row['api_driver'] !== null && ! array_key_exists($row['api_driver'], RegistrarDrivers::options())) throw new RuntimeException('Unsupported driver');
+                 foreach (match ($table) {
+-                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'ok_applications'=>['name','client_id'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
++                    'hestia_connections'=>['label','panel_url'], 'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'ok_applications'=>['name','client_id'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
+                 } as $field) {
+                     if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
+                 }
++                if ($table === 'hestia_connections') {
++                    if (mb_strlen($row['label']) > 255 || \App\Services\Hestia\HestiaClient::endpoint($row['panel_url']) !== $row['panel_url']) throw new RuntimeException('Invalid Hestia connection');
++                    if ($data['secrets']) foreach (['access_key'=>512,'secret_key'=>1024] as $key=>$max) {
++                        if ($row[$key] !== null && (!is_string($row[$key]) || strlen($row[$key]) > $max)) throw new RuntimeException('Invalid Hestia key');
++                    }
++                }
+                 if ($table === 'phone_numbers' && (! array_key_exists($row['type'], \App\Models\PhoneNumber::TYPES) || ($row['number'] !== null && ! is_string($row['number'])))) throw new RuntimeException('Invalid SIM record');
+                 if (in_array($table, BackupSchema::BROWSER_TABLES,true)) {
+                     if (!in_array($row['browser_enabled'],[true,false,0,1,'0','1'],true) || ($row['browser_url'] !== null && (!is_string($row['browser_url']) || \App\Services\BrowserAccess\Accounts::origin($row['browser_url']) === null))) throw new RuntimeException('Invalid browser settings');
+diff --git a/app/Services/Backups/BackupSchema.php b/app/Services/Backups/BackupSchema.php
+index 3708241..36fd6ac 100644
+--- a/app/Services/Backups/BackupSchema.php
++++ b/app/Services/Backups/BackupSchema.php
+@@ -9,7 +9,7 @@
+ 
+ final class BackupSchema
+ {
+-    public const VERSION = 13;
++    public const VERSION = 14;
+     public const OK_TABLES = ['ok_accounts','ok_applications','ok_account_tokens'];
+     public const BROWSER_TABLES = ['website_accounts', 'website_databases', 'email_accounts', 'registrar_accounts', 'vps_hosters', 'vps_server_accounts', 'vk_accounts', 'phone_numbers'];
+     public const VK_TASK_DEFAULTS = ['vk_accounts'=>['friend_token_policy'=>'auto','stats_auto_enabled'=>true], 'vk_account_tokens'=>['source'=>'oauth','permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'for_friends'=>null]];
+@@ -23,6 +23,7 @@ final class BackupSchema
+     // Parent tables must precede dependent tables. Explicit classification is intentional:
+     // a new database column must not accidentally disclose a new secret.
+     public const MODULES = [
++        'hestia_connections' => [\App\Models\HestiaConnection::class, 'Подключения HestiaCP', ['label','panel_url'], ['access_key','secret_key'], []],
+         'domain_registrars' => [DomainRegistrar::class, 'Регистраторы', ['name','website','api_driver'], [], []],
+         'registrar_accounts' => [RegistrarAccount::class, 'Учётные записи регистраторов', ['domain_registrar_id','label', 'browser_enabled','browser_url','browser_login'], ['credentials','browser_password'], ['domain_registrar_id'=>'domain_registrars']],
+         'domains' => [Domain::class, 'Домены', ['name','domain_registrar_id','registrar_account_id','external_service_id','external_state','external_service_type','external_subtype','external_uplink_id','registered_on','expires_on','api_synced_at', ...Domain::DNS_FIELDS], [], ['domain_registrar_id'=>'domain_registrars','registrar_account_id'=>'registrar_accounts']],
+diff --git a/app/Services/Hestia/HestiaClient.php b/app/Services/Hestia/HestiaClient.php
+index 2381e09..2f4a059 100644
+--- a/app/Services/Hestia/HestiaClient.php
++++ b/app/Services/Hestia/HestiaClient.php
+@@ -108,8 +108,8 @@ public function domains(string $user): array
+     private function call(string $command, array $arguments): array
+     {
+         $payload = [
+-            'access_key' => $this->accessKey,
+-            'secret_key' => $this->secretKey,
++            'hash' => $this->accessKey.':'.$this->secretKey,
++            'returncode' => 'no',
+             'cmd' => $command,
+         ];
+         foreach (array_values($arguments) as $index => $argument) {
+@@ -134,13 +134,17 @@ private function call(string $command, array $arguments): array
+                 404 => 'API HestiaCP не найден. Проверьте адрес панели и стандартный путь /api/.',
+                 default => 'HestiaCP вернула ошибку API. Проверьте разрешения ключа и журнал панели.',
+             };
+-            throw new HestiaException($message);
++            $safeCode = preg_match('/^[0-9]{1,3}$/D', (string) $exitCode) ? '; код Hestia: '.$exitCode : '';
++            throw new HestiaException($message.' (HTTP '.$response->status().$safeCode.')');
+         }
+ 
+         $body = $response->body();
+         if (strlen($body) > self::MAX_RESPONSE_BYTES) {
+             throw new HestiaException('Ответ HestiaCP превышает допустимый размер 5 МБ.');
+         }
++        if (preg_match('/^[0-9]{1,3}$/D', trim($body)) && trim($body) !== '0') {
++            throw new HestiaException('HestiaCP отклонила команду (код '.trim($body).'). Проверьте профиль API и разрешённый IP.');
++        }
+         if ($body === '') {
+             return [];
+         }
+diff --git a/database/migrations/2026_12_22_100000_create_hestia_connections.php b/database/migrations/2026_12_22_100000_create_hestia_connections.php
+new file mode 100644
+index 0000000..e9ab375
+--- /dev/null
++++ b/database/migrations/2026_12_22_100000_create_hestia_connections.php
+@@ -0,0 +1,20 @@
++<?php
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration {
++    public function up(): void
++    {
++        Schema::create('hestia_connections', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
++            $table->string('label');
++            $table->text('panel_url');
++            $table->text('access_key')->nullable();
++            $table->text('secret_key')->nullable();
++            $table->timestamps();
++        });
++    }
++    public function down(): void { Schema::dropIfExists('hestia_connections'); }
++};
+diff --git a/tests/Feature/BrowserAccessTest.php b/tests/Feature/BrowserAccessTest.php
+index 89265fd..b130229 100644
+--- a/tests/Feature/BrowserAccessTest.php
++++ b/tests/Feature/BrowserAccessTest.php
+@@ -39,11 +39,11 @@ public function test_mail_domain_backup_and_legacy_upgrade(): void
+     {
+         $u=User::factory()->create();$d=$this->domain($u);
+         $u->emailAccounts()->create(['login'=>'user@example.test','email_domain_id'=>$d->id,'password'=>'synthetic-mail']);
+-        $snap=app(PersonalBackup::class)->snapshot($u,true);$this->assertSame(13,BackupSchema::VERSION);
++        $snap=app(PersonalBackup::class)->snapshot($u,true);$this->assertSame(14,BackupSchema::VERSION);
+         $target=User::factory()->create();app(BackupRestore::class)->restore($target,$snap,true);
+         $this->assertSame('mail.example.test',$target->emailAccounts()->sole()->emailDomain->webmail_host);
+         $this->assertSame('synthetic-mail',$target->emailAccounts()->sole()->password);
+-        $snap['version']=9; foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($snap['tables'][$table]);unset($snap['tables']['email_domains'],$snap['tables']['email_accounts'][0]['email_domain_id'],$snap['tables']['vk_account_groups']);
++        $snap['version']=9; unset($snap['tables']['hestia_connections']); foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($snap['tables'][$table]);unset($snap['tables']['email_domains'],$snap['tables']['email_accounts'][0]['email_domain_id'],$snap['tables']['vk_account_groups']);
+         foreach ($snap['tables']['vk_accounts'] as &$row) unset($row['groups_synced_at'],$row['phone_number_id']); unset($row);
+         $legacy=User::factory()->create();app(BackupRestore::class)->restore($legacy,$snap,true);
+         $this->assertSame('example.test',$legacy->emailAccounts()->sole()->emailDomain->name);
+diff --git a/tests/Feature/HestiaWebsiteImportTest.php b/tests/Feature/HestiaWebsiteImportTest.php
+index 6866044..da6bd67 100644
+--- a/tests/Feature/HestiaWebsiteImportTest.php
++++ b/tests/Feature/HestiaWebsiteImportTest.php
+@@ -93,8 +93,7 @@ public function test_all_users_import_is_idempotent_and_preserves_manual_data_an
+                 'cmd' => $request['cmd'],
+                 'arg1' => $request['arg1'] ?? null,
+                 'arg2' => $request['arg2'] ?? null,
+-                'access_key' => $request['access_key'],
+-                'secret_key' => $request['secret_key'],
++                'hash' => $request['hash'],
+             ];
+ 
+             $data = match ($request['cmd']) {
+@@ -157,8 +156,7 @@ public function test_all_users_import_is_idempotent_and_preserves_manual_data_an
+         ], array_map(fn (array $row): array => [$row['cmd'], $row['arg1'], $row['arg2']], $sent));
+         foreach ($sent as $row) {
+             $this->assertSame('https://panel.example.test:8083/api/', $row['url']);
+-            $this->assertSame('synthetic-access', $row['access_key']);
+-            $this->assertSame('synthetic-secret', $row['secret_key']);
++            $this->assertSame('synthetic-access:synthetic-secret', $row['hash']);
+         }
+     }
+ 
+@@ -362,4 +360,19 @@ public function test_filament_header_action_imports_sites_with_common_defaults()
+         Http::assertSent(fn (Request $request): bool => $request['cmd'] === 'v-list-web-domains'
+             && $request['arg1'] === 'alice' && $request['arg2'] === 'json');
+     }
++    public function test_saved_connection_is_encrypted_and_owner_scoped(): void
++    {
++        $owner = User::factory()->create();
++        $other = User::factory()->create();
++        $record = new \App\Models\HestiaConnection;
++        $record->forceFill(['user_id'=>$owner->id, 'label'=>'Local', 'panel_url'=>'https://panel.example.test:8083/api/', 'access_key'=>'fake-access', 'secret_key'=>'fake-secret'])->save();
++        $this->assertNotSame('fake-secret', $record->getRawOriginal('secret_key'));
++        $this->assertSame('fake-secret', $record->fresh()->secret_key);
++        $this->assertArrayNotHasKey('secret_key', $record->toArray());
++        $this->assertFalse(\App\Models\HestiaConnection::query()->ownedBy($other)->whereKey($record->id)->exists());
++        $this->actingAs($owner);
++        Http::fake(['*'=>Http::response(['site.test'=>['SSL'=>'yes']], 200)]);
++        Livewire::test(ListWebsites::class)->callAction('importHestia', data: ['connection_id'=>$record->id, 'hestia_user'=>'alice'])->assertHasNoActionErrors();
++        Http::assertSent(fn (Request $request) => $request['hash'] === 'fake-access:fake-secret');
++    }
+ }
+diff --git a/tests/Feature/InventoryMonitoringTest.php b/tests/Feature/InventoryMonitoringTest.php
+index 4762b54..d33f884 100644
+--- a/tests/Feature/InventoryMonitoringTest.php
++++ b/tests/Feature/InventoryMonitoringTest.php
+@@ -124,12 +124,12 @@ public function test_v4_backup_remains_compatible_and_restored_token_is_unverifi
+         $domain=$owner->domains()->create(['name'=>'example.test','domain_registrar_id'=>$reg->id]);
+         $domain->forceFill(['dns_nameservers'=>'ns1.reg.ru'])->save();
+         $data=app(PersonalBackup::class)->snapshot($owner,true);
+-        $this->assertSame(13,$data['version']);
++        $this->assertSame(14,$data['version']);
+         $target=User::factory()->create();
+         app(BackupRestore::class)->restore($target,$data,true);
+         $this->assertSame('ns1.reg.ru',$target->domains()->sole()->dns_nameservers);
+         $this->assertNull($target->vkAccounts()->sole()->token_status);
+-        $data['version']=4;
++        $data['version']=4; unset($data['tables']['hestia_connections']);
+         $data = $this->withoutBrowserFields($data);
+         foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) { foreach($data['tables'][$table] as &$row) $row=array_diff_key($row,$defaults); unset($row); }
+         foreach (BackupSchema::OAUTH_TABLES as $table) unset($data['tables'][$table]);
+diff --git a/tests/Feature/OkInventoryTest.php b/tests/Feature/OkInventoryTest.php
+index f450910..ae9df4f 100644
+--- a/tests/Feature/OkInventoryTest.php
++++ b/tests/Feature/OkInventoryTest.php
+@@ -323,7 +323,7 @@ public function test_backups_v13_and_legacy_v12(): void {
+         $owner=User::factory()->create(); [$account,$app,$token]=$this->fixture($owner); $account->delete();
+         $plain=app(PersonalBackup::class)->snapshot($owner,false);
+         $full=app(PersonalBackup::class)->snapshot($owner,true);
+-        $this->assertSame(13,$full['version']);
++        $this->assertSame(14,$full['version']);
+         $this->assertArrayNotHasKey('code',$plain['tables']['ok_accounts'][0]);
+         $this->assertArrayNotHasKey('session_secret_key',$plain['tables']['ok_account_tokens'][0]);
+         $this->assertSame('test-pass',$full['tables']['ok_accounts'][0]['pass']);
+@@ -334,7 +334,7 @@ public function test_backups_v13_and_legacy_v12(): void {
+         $this->assertSame('test-token',$copy->access_token);
+         $this->assertNotSame($token->getRawOriginal('access_token'),$copy->getRawOriginal('access_token'));
+         $this->assertNull($copy->status);
+-        $plain['version']=12; foreach (BackupSchema::OK_TABLES as $table) unset($plain['tables'][$table]);
++        $plain['version']=12; unset($plain['tables']['hestia_connections']); foreach (BackupSchema::OK_TABLES as $table) unset($plain['tables'][$table]);
+         $old=User::factory()->create(); app(BackupRestore::class)->restore($old,$plain,false);
+         $this->assertSame(0,$old->okAccounts()->withTrashed()->count());
+     }
+diff --git a/tests/Feature/ReciprocalRelationsTest.php b/tests/Feature/ReciprocalRelationsTest.php
+index 18d38a1..0b8238a 100644
+--- a/tests/Feature/ReciprocalRelationsTest.php
++++ b/tests/Feature/ReciprocalRelationsTest.php
+@@ -86,13 +86,13 @@ public function test_backup_v12_remaps_phone_links_and_v11_has_no_link(): void
+         $phone=$owner->phoneNumbers()->create(['number'=>'+79000000014']);
+         $owner->vkAccounts()->create(['vkid'=>'123','phone_number_id'=>$phone->id,'token'=>'']);
+         $snapshot=app(PersonalBackup::class)->snapshot($owner,false);
+-        $this->assertSame(13,$snapshot['version']);
++        $this->assertSame(14,$snapshot['version']);
+         $this->assertSame($phone->id,$snapshot['tables']['vk_accounts'][0]['phone_number_id']);
+         $copy=User::factory()->create();app(BackupRestore::class)->restore($copy,$snapshot,false);
+         $restored=$copy->vkAccounts()->sole();
+         $this->assertNotSame($phone->id,$restored->phone_number_id);
+         $this->assertSame($copy->phoneNumbers()->sole()->id,$restored->phone_number_id);
+-        $snapshot['version']=11; foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($snapshot['tables'][$table]);unset($snapshot['tables']['vk_accounts'][0]['phone_number_id']);
++        $snapshot['version']=11; unset($snapshot['tables']['hestia_connections']); foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($snapshot['tables'][$table]);unset($snapshot['tables']['vk_accounts'][0]['phone_number_id']);
+         $legacy=User::factory()->create();app(BackupRestore::class)->restore($legacy,$snapshot,false);
+         $this->assertNull($legacy->vkAccounts()->sole()->phone_number_id);
+     }
+diff --git a/tests/Feature/VkGroupsTest.php b/tests/Feature/VkGroupsTest.php
+index e6aacfa..1318fd5 100644
+--- a/tests/Feature/VkGroupsTest.php
++++ b/tests/Feature/VkGroupsTest.php
+@@ -330,7 +330,7 @@ public function test_backup_round_trip_and_v10_upgrade(): void
+         $foreign=User::factory()->create(); $this->stored($this->account($foreign),55);
+         $account->delete(); // Backup also preserves groups of soft-deleted accounts.
+         $data=app(PersonalBackup::class)->snapshot($owner,false);
+-        $this->assertSame(13,$data['version']); $this->assertCount(1,$data['tables']['vk_account_groups']);
++        $this->assertSame(14,$data['version']); $this->assertCount(1,$data['tables']['vk_account_groups']);
+         $this->assertArrayNotHasKey('token',$data['tables']['vk_accounts'][0]);
+         $target=User::factory()->create(); app(BackupRestore::class)->restore($target,$data,false);
+         $restored=$target->vkAccounts()->withTrashed()->sole(); $row=$restored->groups()->sole();
+@@ -338,7 +338,7 @@ public function test_backup_round_trip_and_v10_upgrade(): void
+         $this->assertSame(44,$row->vk_group_id); $this->assertNotSame($own->id,$row->id);
+         $this->assertNotNull($restored->groups_synced_at);
+         $restored->forceDelete(); $this->assertDatabaseMissing('vk_account_groups',['id'=>$row->id]);
+-        $data['version']=10; foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($data['tables'][$table]); unset($data['tables']['vk_account_groups'],$data['tables']['vk_accounts'][0]['groups_synced_at'],$data['tables']['vk_accounts'][0]['phone_number_id']);
++        $data['version']=10; unset($data['tables']['hestia_connections']); foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($data['tables'][$table]); unset($data['tables']['vk_account_groups'],$data['tables']['vk_accounts'][0]['groups_synced_at'],$data['tables']['vk_accounts'][0]['phone_number_id']);
+         $oldTarget=User::factory()->create(); app(BackupRestore::class)->restore($oldTarget,$data,false);
+         $old=$oldTarget->vkAccounts()->withTrashed()->sole();
+         $this->assertNull($old->groups_synced_at); $this->assertSame(0,$old->groups()->count());
+diff --git a/tests/Feature/VkOAuthInventoryTest.php b/tests/Feature/VkOAuthInventoryTest.php
+index c399d4e..9aaa51c 100644
+--- a/tests/Feature/VkOAuthInventoryTest.php
++++ b/tests/Feature/VkOAuthInventoryTest.php
+@@ -140,10 +140,10 @@ public function test_backup_round_trip_encrypts_secrets_and_v5_restores(): void
+     {
+         $user=User::factory()->create();$app=$this->application($user,'111');app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'fake','expires_in'=>0],['id'=>'123'],null);
+         $snapshot=app(PersonalBackup::class);$restore=app(BackupRestore::class);$plain=$snapshot->snapshot($user,false);$full=$snapshot->snapshot($user,true);
+-        $this->assertSame(13,$full['version']);$this->assertArrayNotHasKey('access_token',$plain['tables']['vk_account_tokens'][0]);$this->assertSame('fake',$full['tables']['vk_account_tokens'][0]['access_token']);
++        $this->assertSame(14,$full['version']);$this->assertArrayNotHasKey('access_token',$plain['tables']['vk_account_tokens'][0]);$this->assertSame('fake',$full['tables']['vk_account_tokens'][0]['access_token']);
+         $target=User::factory()->create();$restore->restore($target,$full,true);$entry=$target->vkAccountTokens()->sole();$this->assertSame('fake',$entry->access_token);$this->assertNotSame($user->vkAccountTokens()->sole()->getRawOriginal('access_token'),$entry->getRawOriginal('access_token'));$this->assertNull($entry->checked_at);
+         $empty=User::factory()->create();$restore->restore($empty,$plain,false);$this->assertNull($empty->vkAccountTokens()->sole()->access_token);$this->assertNull($empty->vkAccountTokens()->sole()->is_primary);
+-        $legacy=$plain;$legacy['version']=5;
++        $legacy=$plain;$legacy['version']=5; unset($legacy['tables']['hestia_connections']);
+         $legacy = $this->withoutBrowserFields($legacy);foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) foreach($legacy['tables'][$table] as &$row) { $row=array_diff_key($row,$defaults); unset($row); }foreach(BackupSchema::OAUTH_TABLES as $table)unset($legacy['tables'][$table]);$old=User::factory()->create();$restore->restore($old,$legacy,false);$this->assertSame(1,$old->vkAccounts()->count());$this->assertSame(0,$old->vkApplications()->count());
+     }
+     public function test_v6_backup_restores_auth_mode_without_guessing_requested_scope(): void
+@@ -152,7 +152,7 @@ public function test_v6_backup_restores_auth_mode_without_guessing_requested_sco
+         app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'fake'],['id'=>'123'],'device');
+         $full=app(PersonalBackup::class)->snapshot($user,true);
+         $this->assertSame('vkid',$full['tables']['vk_account_tokens'][0]['auth_mode']);
+-        $full['version']=6;
++        $full['version']=6; unset($full['tables']['hestia_connections']);
+         $full = $this->withoutBrowserFields($full);
+         foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) { foreach($full['tables'][$table] as &$row) $row=array_diff_key($row,$defaults); unset($row); }
+         unset($full['tables']['vk_account_tokens'][0]['auth_mode'],$full['tables']['vk_account_tokens'][0]['requested_scope']);
+diff --git a/tests/Feature/VpsInventoryTest.php b/tests/Feature/VpsInventoryTest.php
+index 6794ca2..7bafdbd 100644
+--- a/tests/Feature/VpsInventoryTest.php
++++ b/tests/Feature/VpsInventoryTest.php
+@@ -151,7 +151,7 @@ public function test_backup_round_trip_links_secrets_and_legacy_version(): void
+         $this->assertNull($plainTarget->vpsServers()->sole()->hoster->password);
+         $this->assertNull($plainTarget->vpsServerAccounts()->sole()->password);
+         $legacy = $plain;
+-        $legacy['version'] = 1;
++        $legacy['version'] = 1; unset($legacy['tables']['hestia_connections']);
+         $legacy = $this->withoutBrowserFields($legacy);
+         foreach ([...BackupSchema::OAUTH_TABLES, ...BackupSchema::WEBSITE_TABLES, ...BackupSchema::VPS_TABLES, ...BackupSchema::MOBILE_TABLES] as $table) unset($legacy['tables'][$table]);
+         foreach ($legacy['tables']['phone_numbers'] as &$row) { foreach (array_keys(BackupSchema::MOBILE_NUMBER_DEFAULTS) as $field) unset($row[$field]); }
+diff --git a/tests/Feature/WebsiteInventoryTest.php b/tests/Feature/WebsiteInventoryTest.php
+index 227140e..673f87b 100644
+--- a/tests/Feature/WebsiteInventoryTest.php
++++ b/tests/Feature/WebsiteInventoryTest.php
+@@ -127,7 +127,7 @@ public function test_backup_round_trip_and_v3_compatibility(): void
+         $this->assertArrayNotHasKey('password',$plain['tables']['website_accounts'][0]);
+         $this->assertArrayNotHasKey('password',$plain['tables']['website_databases'][0]);
+         $full = $service->snapshot($owner,true);
+-        $this->assertSame(13,$full['version']);
++        $this->assertSame(14,$full['version']);
+         $target = User::factory()->create();
+         app(BackupRestore::class)->restore($target,$full,true);
+         $restored = $target->websites()->sole();
+@@ -137,7 +137,7 @@ public function test_backup_round_trip_and_v3_compatibility(): void
+         $this->assertSame($site->cms_platform_id,$restored->cms_platform_id);
+         $this->assertSame('synthetic-db',$restored->databases()->sole()->password);
+         $this->assertNotSame($db->getRawOriginal('password'),$restored->databases()->sole()->getRawOriginal('password'));
+-        $legacy = $plain; $legacy['version'] = 3;
++        $legacy = $plain; $legacy['version'] = 3; unset($legacy['tables']['hestia_connections']);
+         $legacy = $this->withoutBrowserFields($legacy);
+         foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) { foreach($legacy['tables'][$table] as &$row) $row=array_diff_key($row,$defaults); unset($row); }
+         foreach ([...BackupSchema::OAUTH_TABLES, ...BackupSchema::WEBSITE_TABLES] as $table) unset($legacy['tables'][$table]);

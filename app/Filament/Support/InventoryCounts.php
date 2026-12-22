@@ -19,6 +19,7 @@ final class InventoryCounts
         }
         $cards = [];
         $icons = [
+            'hestia_connections' => 'heroicon-o-key',
             'domain_registrars' => 'heroicon-o-building-office',
             'registrar_accounts' => 'heroicon-o-key',
             'domains' => 'heroicon-o-globe-alt',

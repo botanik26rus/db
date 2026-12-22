@@ -189,6 +189,11 @@ final class BackupRestore
             }
             $data['version']=13;
         }
+        if (($data['version'] ?? null) === 13) {
+            if (!is_array($data['tables'] ?? null) || array_key_exists('hestia_connections', $data['tables'])) throw new RuntimeException('Invalid legacy Hestia backup');
+            $data['tables']['hestia_connections'] = [];
+            $data['version'] = 14;
+        }
         return $data;
     }
 
@@ -267,9 +272,15 @@ final class BackupRestore
                 }
                 if ($table === 'domain_registrars' && $row['api_driver'] !== null && ! array_key_exists($row['api_driver'], RegistrarDrivers::options())) throw new RuntimeException('Unsupported driver');
                 foreach (match ($table) {
-                    'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'ok_applications'=>['name','client_id'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
+                    'hestia_connections'=>['label','panel_url'], 'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'ok_applications'=>['name','client_id'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
                 } as $field) {
                     if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
+                }
+                if ($table === 'hestia_connections') {
+                    if (mb_strlen($row['label']) > 255 || \App\Services\Hestia\HestiaClient::endpoint($row['panel_url']) !== $row['panel_url']) throw new RuntimeException('Invalid Hestia connection');
+                    if ($data['secrets']) foreach (['access_key'=>512,'secret_key'=>1024] as $key=>$max) {
+                        if ($row[$key] !== null && (!is_string($row[$key]) || strlen($row[$key]) > $max)) throw new RuntimeException('Invalid Hestia key');
+                    }
                 }
                 if ($table === 'phone_numbers' && (! array_key_exists($row['type'], \App\Models\PhoneNumber::TYPES) || ($row['number'] !== null && ! is_string($row['number'])))) throw new RuntimeException('Invalid SIM record');
                 if (in_array($table, BackupSchema::BROWSER_TABLES,true)) {

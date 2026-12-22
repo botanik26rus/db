@@ -151,7 +151,7 @@ class VpsInventoryTest extends TestCase
         $this->assertNull($plainTarget->vpsServers()->sole()->hoster->password);
         $this->assertNull($plainTarget->vpsServerAccounts()->sole()->password);
         $legacy = $plain;
-        $legacy['version'] = 1;
+        $legacy['version'] = 1; unset($legacy['tables']['hestia_connections']);
         $legacy = $this->withoutBrowserFields($legacy);
         foreach ([...BackupSchema::OAUTH_TABLES, ...BackupSchema::WEBSITE_TABLES, ...BackupSchema::VPS_TABLES, ...BackupSchema::MOBILE_TABLES] as $table) unset($legacy['tables'][$table]);
         foreach ($legacy['tables']['phone_numbers'] as &$row) { foreach (array_keys(BackupSchema::MOBILE_NUMBER_DEFAULTS) as $field) unset($row[$field]); }

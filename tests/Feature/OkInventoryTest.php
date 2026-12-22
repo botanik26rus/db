@@ -323,7 +323,7 @@ class OkInventoryTest extends TestCase
         $owner=User::factory()->create(); [$account,$app,$token]=$this->fixture($owner); $account->delete();
         $plain=app(PersonalBackup::class)->snapshot($owner,false);
         $full=app(PersonalBackup::class)->snapshot($owner,true);
-        $this->assertSame(13,$full['version']);
+        $this->assertSame(14,$full['version']);
         $this->assertArrayNotHasKey('code',$plain['tables']['ok_accounts'][0]);
         $this->assertArrayNotHasKey('session_secret_key',$plain['tables']['ok_account_tokens'][0]);
         $this->assertSame('test-pass',$full['tables']['ok_accounts'][0]['pass']);
@@ -334,7 +334,7 @@ class OkInventoryTest extends TestCase
         $this->assertSame('test-token',$copy->access_token);
         $this->assertNotSame($token->getRawOriginal('access_token'),$copy->getRawOriginal('access_token'));
         $this->assertNull($copy->status);
-        $plain['version']=12; foreach (BackupSchema::OK_TABLES as $table) unset($plain['tables'][$table]);
+        $plain['version']=12; unset($plain['tables']['hestia_connections']); foreach (BackupSchema::OK_TABLES as $table) unset($plain['tables'][$table]);
         $old=User::factory()->create(); app(BackupRestore::class)->restore($old,$plain,false);
         $this->assertSame(0,$old->okAccounts()->withTrashed()->count());
     }

@@ -86,13 +86,13 @@ class ReciprocalRelationsTest extends TestCase
         $phone=$owner->phoneNumbers()->create(['number'=>'+79000000014']);
         $owner->vkAccounts()->create(['vkid'=>'123','phone_number_id'=>$phone->id,'token'=>'']);
         $snapshot=app(PersonalBackup::class)->snapshot($owner,false);
-        $this->assertSame(13,$snapshot['version']);
+        $this->assertSame(14,$snapshot['version']);
         $this->assertSame($phone->id,$snapshot['tables']['vk_accounts'][0]['phone_number_id']);
         $copy=User::factory()->create();app(BackupRestore::class)->restore($copy,$snapshot,false);
         $restored=$copy->vkAccounts()->sole();
         $this->assertNotSame($phone->id,$restored->phone_number_id);
         $this->assertSame($copy->phoneNumbers()->sole()->id,$restored->phone_number_id);
-        $snapshot['version']=11; foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($snapshot['tables'][$table]);unset($snapshot['tables']['vk_accounts'][0]['phone_number_id']);
+        $snapshot['version']=11; unset($snapshot['tables']['hestia_connections']); foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($snapshot['tables'][$table]);unset($snapshot['tables']['vk_accounts'][0]['phone_number_id']);
         $legacy=User::factory()->create();app(BackupRestore::class)->restore($legacy,$snapshot,false);
         $this->assertNull($legacy->vkAccounts()->sole()->phone_number_id);
     }

@@ -124,12 +124,12 @@ class InventoryMonitoringTest extends TestCase
         $domain=$owner->domains()->create(['name'=>'example.test','domain_registrar_id'=>$reg->id]);
         $domain->forceFill(['dns_nameservers'=>'ns1.reg.ru'])->save();
         $data=app(PersonalBackup::class)->snapshot($owner,true);
-        $this->assertSame(13,$data['version']);
+        $this->assertSame(14,$data['version']);
         $target=User::factory()->create();
         app(BackupRestore::class)->restore($target,$data,true);
         $this->assertSame('ns1.reg.ru',$target->domains()->sole()->dns_nameservers);
         $this->assertNull($target->vkAccounts()->sole()->token_status);
-        $data['version']=4;
+        $data['version']=4; unset($data['tables']['hestia_connections']);
         $data = $this->withoutBrowserFields($data);
         foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) { foreach($data['tables'][$table] as &$row) $row=array_diff_key($row,$defaults); unset($row); }
         foreach (BackupSchema::OAUTH_TABLES as $table) unset($data['tables'][$table]);

@@ -93,8 +93,7 @@ class HestiaWebsiteImportTest extends TestCase
                 'cmd' => $request['cmd'],
                 'arg1' => $request['arg1'] ?? null,
                 'arg2' => $request['arg2'] ?? null,
-                'access_key' => $request['access_key'],
-                'secret_key' => $request['secret_key'],
+                'hash' => $request['hash'],
             ];
 
             $data = match ($request['cmd']) {
@@ -157,8 +156,7 @@ class HestiaWebsiteImportTest extends TestCase
         ], array_map(fn (array $row): array => [$row['cmd'], $row['arg1'], $row['arg2']], $sent));
         foreach ($sent as $row) {
             $this->assertSame('https://panel.example.test:8083/api/', $row['url']);
-            $this->assertSame('synthetic-access', $row['access_key']);
-            $this->assertSame('synthetic-secret', $row['secret_key']);
+            $this->assertSame('synthetic-access:synthetic-secret', $row['hash']);
         }
     }
 
@@ -361,5 +359,20 @@ class HestiaWebsiteImportTest extends TestCase
         Http::assertSentCount(1);
         Http::assertSent(fn (Request $request): bool => $request['cmd'] === 'v-list-web-domains'
             && $request['arg1'] === 'alice' && $request['arg2'] === 'json');
+    }
+    public function test_saved_connection_is_encrypted_and_owner_scoped(): void
+    {
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $record = new \App\Models\HestiaConnection;
+        $record->forceFill(['user_id'=>$owner->id, 'label'=>'Local', 'panel_url'=>'https://panel.example.test:8083/api/', 'access_key'=>'fake-access', 'secret_key'=>'fake-secret'])->save();
+        $this->assertNotSame('fake-secret', $record->getRawOriginal('secret_key'));
+        $this->assertSame('fake-secret', $record->fresh()->secret_key);
+        $this->assertArrayNotHasKey('secret_key', $record->toArray());
+        $this->assertFalse(\App\Models\HestiaConnection::query()->ownedBy($other)->whereKey($record->id)->exists());
+        $this->actingAs($owner);
+        Http::fake(['*'=>Http::response(['site.test'=>['SSL'=>'yes']], 200)]);
+        Livewire::test(ListWebsites::class)->callAction('importHestia', data: ['connection_id'=>$record->id, 'hestia_user'=>'alice'])->assertHasNoActionErrors();
+        Http::assertSent(fn (Request $request) => $request['hash'] === 'fake-access:fake-secret');
     }
 }

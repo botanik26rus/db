@@ -330,7 +330,7 @@ class VkGroupsTest extends TestCase
         $foreign=User::factory()->create(); $this->stored($this->account($foreign),55);
         $account->delete(); // Backup also preserves groups of soft-deleted accounts.
         $data=app(PersonalBackup::class)->snapshot($owner,false);
-        $this->assertSame(13,$data['version']); $this->assertCount(1,$data['tables']['vk_account_groups']);
+        $this->assertSame(14,$data['version']); $this->assertCount(1,$data['tables']['vk_account_groups']);
         $this->assertArrayNotHasKey('token',$data['tables']['vk_accounts'][0]);
         $target=User::factory()->create(); app(BackupRestore::class)->restore($target,$data,false);
         $restored=$target->vkAccounts()->withTrashed()->sole(); $row=$restored->groups()->sole();
@@ -338,7 +338,7 @@ class VkGroupsTest extends TestCase
         $this->assertSame(44,$row->vk_group_id); $this->assertNotSame($own->id,$row->id);
         $this->assertNotNull($restored->groups_synced_at);
         $restored->forceDelete(); $this->assertDatabaseMissing('vk_account_groups',['id'=>$row->id]);
-        $data['version']=10; foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($data['tables'][$table]); unset($data['tables']['vk_account_groups'],$data['tables']['vk_accounts'][0]['groups_synced_at'],$data['tables']['vk_accounts'][0]['phone_number_id']);
+        $data['version']=10; unset($data['tables']['hestia_connections']); foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($data['tables'][$table]); unset($data['tables']['vk_account_groups'],$data['tables']['vk_accounts'][0]['groups_synced_at'],$data['tables']['vk_accounts'][0]['phone_number_id']);
         $oldTarget=User::factory()->create(); app(BackupRestore::class)->restore($oldTarget,$data,false);
         $old=$oldTarget->vkAccounts()->withTrashed()->sole();
         $this->assertNull($old->groups_synced_at); $this->assertSame(0,$old->groups()->count());

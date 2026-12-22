@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 13;
+    public const VERSION = 14;
     public const OK_TABLES = ['ok_accounts','ok_applications','ok_account_tokens'];
     public const BROWSER_TABLES = ['website_accounts', 'website_databases', 'email_accounts', 'registrar_accounts', 'vps_hosters', 'vps_server_accounts', 'vk_accounts', 'phone_numbers'];
     public const VK_TASK_DEFAULTS = ['vk_accounts'=>['friend_token_policy'=>'auto','stats_auto_enabled'=>true], 'vk_account_tokens'=>['source'=>'oauth','permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'for_friends'=>null]];
@@ -23,6 +23,7 @@ final class BackupSchema
     // Parent tables must precede dependent tables. Explicit classification is intentional:
     // a new database column must not accidentally disclose a new secret.
     public const MODULES = [
+        'hestia_connections' => [\App\Models\HestiaConnection::class, 'Подключения HestiaCP', ['label','panel_url'], ['access_key','secret_key'], []],
         'domain_registrars' => [DomainRegistrar::class, 'Регистраторы', ['name','website','api_driver'], [], []],
         'registrar_accounts' => [RegistrarAccount::class, 'Учётные записи регистраторов', ['domain_registrar_id','label', 'browser_enabled','browser_url','browser_login'], ['credentials','browser_password'], ['domain_registrar_id'=>'domain_registrars']],
         'domains' => [Domain::class, 'Домены', ['name','domain_registrar_id','registrar_account_id','external_service_id','external_state','external_service_type','external_subtype','external_uplink_id','registered_on','expires_on','api_synced_at', ...Domain::DNS_FIELDS], [], ['domain_registrar_id'=>'domain_registrars','registrar_account_id'=>'registrar_accounts']],
