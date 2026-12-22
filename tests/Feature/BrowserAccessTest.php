@@ -12,7 +12,7 @@ class BrowserAccessTest extends TestCase
     private function domain(User $user, string $host='mail.example.test'): EmailDomain {
         $d=new EmailDomain(['name'=>'example.test','webmail_host'=>$host]);$d->user_id=$user->id;$d->save();return $d;
     }
-    public function test_mail_only_and_owner_scoped_matches(): void
+    public function test_mail_and_website_owner_scoped_matches(): void
     {
         $owner=User::factory()->create();$other=User::factory()->create();
         $d=$this->domain($owner);$foreign=$this->domain($other);
@@ -23,14 +23,14 @@ class BrowserAccessTest extends TestCase
         $base='/admin/browser-access-api/';$h=['X-Panel-Browser-Access'=>'1','X-CSRF-TOKEN'=>'synthetic-csrf'];
         $this->getJson($base.'session',$h)->assertUnauthorized();
         $this->actingAs($owner)->withSession(['_token'=>'synthetic-csrf']);
-        $this->getJson($base.'session',$h)->assertOk()->assertJsonPath('version',2);
-        $this->postJson($base.'counts',[],$h)->assertOk()->assertJsonPath('counts',['https://mail.example.test'=>1,'http://mail.example.test'=>1]);
-        foreach(['https','http'] as $scheme) $this->postJson($base.'matches',['origin'=>$scheme.'://mail.example.test'],$h)->assertOk()->assertJsonCount(1,'accounts')->assertJsonPath('accounts.0.email','user@example.test')->assertJsonPath('accounts.0.login','user')->assertDontSee('synthetic-mail');
+        $this->getJson($base.'session',$h)->assertOk()->assertJsonPath('version',3);
+        $this->postJson($base.'counts',[],$h)->assertOk()->assertJsonPath('counts',['https://mail.example.test'=>2,'http://mail.example.test'=>1]);
+        foreach(['https','http'] as $scheme) $this->postJson($base.'matches',['origin'=>$scheme.'://mail.example.test'],$h)->assertOk()->assertJsonCount($scheme==='https'?2:1,'accounts')->assertJsonPath('accounts.0.email','user@example.test')->assertJsonPath('accounts.0.login','user')->assertDontSee('synthetic-mail');
         $payload=['source'=>'email','id'=>$mail->id,'origin'=>'https://mail.example.test'];
         $this->postJson($base.'reveal',$payload,$h)->assertOk()->assertJsonPath('password','synthetic-mail');
         $this->postJson($base.'reveal',array_replace($payload,['origin'=>'http://mail.example.test']),$h)->assertForbidden();
         foreach(['https://mail.example.test.evil.test','https://mail.example.test:1500','https://sub.mail.example.test'] as $url) $this->postJson($base.'reveal',array_replace($payload,['origin'=>$url]),$h)->assertNotFound();
-        $this->postJson($base.'reveal',array_replace($payload,['source'=>'website','id'=>$account->id]),$h)->assertNotFound();
+        $this->postJson($base.'reveal',array_replace($payload,['source'=>'website','id'=>$account->id]),$h)->assertOk()->assertJsonPath('password','synthetic-site');
         $this->postJson($base.'reveal',$payload,['X-Panel-Browser-Access'=>'1'])->assertStatus(419);
         $this->flushSession();$this->actingAs($other)->withSession(['_token'=>'synthetic-csrf']);
         $this->postJson($base.'reveal',$payload,$h)->assertNotFound();
@@ -39,7 +39,7 @@ class BrowserAccessTest extends TestCase
     {
         $u=User::factory()->create();$d=$this->domain($u);
         $u->emailAccounts()->create(['login'=>'user@example.test','email_domain_id'=>$d->id,'password'=>'synthetic-mail']);
-        $snap=app(PersonalBackup::class)->snapshot($u,true);$this->assertSame(14,BackupSchema::VERSION);
+        $snap=app(PersonalBackup::class)->snapshot($u,true);$this->assertSame(15,BackupSchema::VERSION);
         $target=User::factory()->create();app(BackupRestore::class)->restore($target,$snap,true);
         $this->assertSame('mail.example.test',$target->emailAccounts()->sole()->emailDomain->webmail_host);
         $this->assertSame('synthetic-mail',$target->emailAccounts()->sole()->password);

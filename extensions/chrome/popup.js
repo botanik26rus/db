@@ -25,14 +25,14 @@ async function load(){
   try {
     [tab]=await chrome.tabs.query({active:true,currentWindow:true});origin=siteOrigin(tab?.url);$('site').textContent=origin||'Недоступный адрес';
     const session=await api('session');$('status').textContent='Подключено · '+session.user;
-    if(!origin||tab.incognito||origin===await panelOrigin()){message('Откройте страницу входа в веб-почту.','info');return;}
+    if(!origin||tab.incognito||origin===await panelOrigin()){message('Откройте страницу входа.','info');return;}
     const {counts}=await api('counts');
     const count=counts[origin]||0;
     $('count').textContent='Найдено: '+count;
-    if(!count){message('Нет подходящих ящиков. Проверьте адрес веб-почты у почтового домена.','info');return;}
+    if(!count){message('Нет подходящих аккаунтов. Проверьте адрес и данные учётной записи в панели.','info');return;}
     const allowed=await chrome.permissions.contains({origins:[sitePermission(origin)]});
     $('allow').hidden=allowed;$('show').hidden=!allowed;
-    message(!origin.startsWith('https://')?'Заполнение доступно только через HTTPS.':allowed?'Выбор ящика появляется прямо на странице входа.':'Однократно разрешите показ на этом сайте.','info');
+    message(!origin.startsWith('https://')?'Заполнение доступно только через HTTPS.':allowed?'Выбор аккаунта появляется прямо на странице входа.':'Однократно разрешите показ на этом сайте.','info');
   }catch(e){$('status').textContent='Не подключено';message(e.message||'Ошибка подключения.');$('login').hidden=false;}finally{setBusy(false);}
 }
 $('settings').onclick=()=>chrome.runtime.openOptionsPage();$('reload').onclick=load;

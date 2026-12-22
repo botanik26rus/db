@@ -21,7 +21,7 @@ final class BrowserAccessController extends Controller
     public function session(Request $request)
     {
         $this->extension($request);
-        return $this->json(['csrf'=>$request->session()->token(),'user'=>$request->user()->name,'version'=>2]);
+        return $this->json(['csrf'=>$request->session()->token(),'user'=>$request->user()->name,'version'=>3]);
     }
 
     public function counts(Request $request, Accounts $accounts)

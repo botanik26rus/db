@@ -1,6 +1,6 @@
 <?php
 namespace App\Services\BrowserAccess;
-use App\Models\{User,EmailAccount,EmailDomain};
+use App\Models\{User,EmailAccount,EmailDomain,WebsiteAccount,VkAccount,OkAccount};
 use Illuminate\Support\Facades\Gate;
 final class Accounts
 {
@@ -42,43 +42,74 @@ final class Accounts
     {
         return array_values(array_filter([self::siteOrigin('https://'.$host),self::siteOrigin('http://'.$host)]));
     }
-    private function query(User $user)
+    private function query(User $user, string $source)
     {
-        return EmailAccount::query()->ownedBy($user)
-            ->whereHas('emailDomain',fn($q)=>$q->ownedBy($user)->whereNotNull('webmail_host'))
-            ->with(['emailDomain'=>fn($q)=>$q->ownedBy($user)]);
+        return match ($source) {
+            'email' => EmailAccount::query()->ownedBy($user)
+                ->whereHas('emailDomain',fn($q)=>$q->ownedBy($user)->whereNotNull('webmail_host'))
+                ->with(['emailDomain'=>fn($q)=>$q->ownedBy($user)]),
+            'website' => WebsiteAccount::query()->ownedBy($user)
+                ->whereHas('website',fn($q)=>$q->ownedBy($user))
+                ->with(['website'=>fn($q)=>$q->ownedBy($user),'emailAccount'=>fn($q)=>$q->ownedBy($user)]),
+            'vk' => VkAccount::query()->ownedBy($user),
+            'ok' => OkAccount::query()->ownedBy($user),
+        };
     }
-    private function describe(EmailAccount $record): ?array
+    private const SOURCES = ['email','website','vk','ok'];
+
+    private function describe($record, string $source): ?array
     {
-        $domain=$record->emailDomain;
-        if (!$domain || !$domain->webmail_host || EmailDomain::fromAddress($record->login)!==$domain->name || !filled($record->getRawOriginal('password'))) return null;
-        return ['source'=>'email','source_label'=>'Электронная почта','id'=>$record->id,'label'=>$record->login,'login'=>explode('@',$record->login,2)[0],'email'=>$record->login];
+        $field=in_array($source,['vk','ok'],true)?'pass':'password';
+        try { $secret=$record->$field; }
+        catch (\Illuminate\Contracts\Encryption\DecryptException) { return null; }
+        if (!is_string($secret) || $secret==='') return null;
+        $login=trim((string)$record->login); $email='';
+        if ($source==='email') {
+            $domain=$record->emailDomain;
+            if (!$domain || !$domain->webmail_host || EmailDomain::fromAddress($login)!==$domain->name) return null;
+            $email=$login; $login=explode('@',$login,2)[0];
+            $origins=$this->origins($domain->webmail_host);
+        } elseif ($source==='website') {
+            if (!$record->website) return null;
+            $email=trim((string)$record->emailAccount?->login);
+            $origins=array_values(array_unique(array_filter(array_map([self::class,'siteOrigin'],[$record->website->url,$record->website->admin_url,$record->login_url]))));
+        } else {
+            if ($source==='vk') $email=trim((string)$record->email);
+            $origins=$source==='vk'?['https://vk.com','https://m.vk.com','https://id.vk.com']:['https://ok.ru','https://m.ok.ru'];
+        }
+        if (!$email && filter_var($login,FILTER_VALIDATE_EMAIL)) $email=$login;
+        if (!$login) $login=$email;
+        if (!$login || !$origins) return null;
+        $labels=['email'=>'Электронная почта','website'=>'Сайт','vk'=>'ВКонтакте','ok'=>'Одноклассники'];
+        return ['source'=>$source,'source_label'=>$labels[$source],'id'=>$record->id,'label'=>$source==='email'?$email:$login,'login'=>$login,'email'=>$email,'origins'=>$origins];
+    }
+    private function rows(User $user): iterable
+    {
+        foreach(self::SOURCES as $source) foreach($this->query($user,$source)->lazyById(200) as $record) {
+            if (Gate::forUser($user)->allows('view',$record) && ($row=$this->describe($record,$source))) yield $row;
+        }
     }
     public function counts(User $user): array
     {
         $counts=[];
-        foreach ($this->query($user)->lazyById(200) as $record) if ($this->describe($record)) {
-            foreach($this->origins($record->emailDomain->webmail_host) as $origin) $counts[$origin]=($counts[$origin]??0)+1;
-        }
+        foreach($this->rows($user) as $row) foreach($row['origins'] as $origin) $counts[$origin]=($counts[$origin]??0)+1;
         return $counts;
     }
     public function matches(User $user,string $origin): array
     {
         $rows=[];
-        foreach ($this->query($user)->lazyById(200) as $record) if (in_array($origin,$this->origins($record->emailDomain->webmail_host ?? ''),true) && ($row=$this->describe($record))) $rows[]=$row;
+        foreach($this->rows($user) as $row) if(in_array($origin,$row['origins'],true)) { unset($row['origins']); $rows[]=$row; }
         return $rows;
     }
     public function reveal(User $user,string $source,int $id,string $origin): array
     {
-        abort_unless($source==='email',404);
+        abort_unless(in_array($source,self::SOURCES,true),404);
         abort_unless(str_starts_with($origin,'https://'),403,'Пароль нельзя передавать на HTTP-страницу.');
-        $record=$this->query($user)->findOrFail($id);
+        $record=$this->query($user,$source)->findOrFail($id);
         Gate::forUser($user)->authorize('view',$record);
-        $row=$this->describe($record);
-        abort_unless($row && in_array($origin,$this->origins($record->emailDomain->webmail_host),true),404);
-        try { $secret=$record->password; }
-        catch (\Illuminate\Contracts\Encryption\DecryptException) { abort(409,'Не удалось расшифровать пароль.'); }
-        abort_unless(is_string($secret) && $secret!=='',404);
-        return ['login'=>$row['login'],'email'=>$row['email'],'password'=>$secret];
+        $row=$this->describe($record,$source);
+        abort_unless($row && in_array($origin,$row['origins'],true),404);
+        $field=in_array($source,['vk','ok'],true)?'pass':'password';
+        return ['login'=>$row['login'],'email'=>$row['email'],'password'=>$record->$field];
     }
 }

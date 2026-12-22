@@ -23,7 +23,7 @@ async function loadHosts(){
     const all=[...new Set(Object.keys(counts).filter(o=>o!==base&&counts[o]>0).map(sitePermission))];
     const missing=[];for(const p of all)if(!await chrome.permissions.contains({origins:[p]}))missing.push(p);
     requestedHosts=missing;$('hosts-allow').disabled=!missing.length;
-    hostStatus(!all.length?'В панели нет настроенных хостов веб-почты.':missing.length?'Chrome ограничил доступ: '+missing.map(p=>p.replace(/\/\*$/,'')).join(', '):'Все настроенные адреса разрешены.');
+    hostStatus(!all.length?'В панели нет настроенных адресов входа.':missing.length?'Chrome ограничил доступ: '+missing.map(p=>p.replace(/\/\*$/,'')).join(', '):'Все настроенные адреса разрешены.');
   }catch(e){hostStatus(e.message);}
 }
 $('hosts-refresh').onclick=loadHosts;

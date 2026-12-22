@@ -46,7 +46,7 @@ globalThis.__ppInspectOrFill = function inspectOrFill(origin, credentials=null, 
   if(!credentials)return {ok:true,mode};
   if(expectedMode!==mode)return {ok:false,error:'Форма изменилась. Выберите аккаунт ещё раз.'};
   if(pwd&&typeof credentials.password!=='string')return {ok:false,error:'Пароль недоступен.'};
-  const value=identifier==='email'?credentials.email:identifier==='login'?credentials.login:(login&&(login.type==='email'||login.autocomplete.split(/\s+/).includes('email'))?credentials.email||credentials.login:credentials.login);
+  const value=identifier==='email'?credentials.email:identifier==='login'?credentials.login:(login&&(login.type==='email'||login.autocomplete.split(/\s+/).includes('email'))?credentials.email||credentials.login:credentials.login||credentials.email);
   if(login&&!value)return {ok:false,error:'Для этого поля нет подходящего логина.'};
   const set=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};
   if(login){set(login,value);if(location.origin!==origin || !login.isConnected)return {ok:false,error:'Форма изменилась после заполнения логина.'};}

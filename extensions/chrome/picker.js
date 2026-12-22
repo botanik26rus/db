@@ -9,13 +9,13 @@
     const toggle=el('button','pp-toggle','⌄');toggle.type='button';toggle.setAttribute('aria-label','Открыть список');
     const list=el('div','pp-list');list.id='pp-account-options';list.setAttribute('role','listbox');list.hidden=true;input.setAttribute('aria-controls',list.id);
     const fill=el('button','pp-fill','Заполнить');fill.type='button';
-    const label=a=>String(a.email||a.label||a.login||'');
+    const label=a=>String(a.label||(a.source==='email'?a.email:a.login)||a.email||'')+(a.source_label?' · '+a.source_label:'');
     let selected=accounts.length===1?accounts[0]:null, active=0, shown=[], busy=false;
     function sync(){fill.disabled=disabled||busy||!selected;}
     function close(){list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');}
     function choose(a){selected=a;input.value=label(a);close();sync();}
     function draw(query=''){
-      const q=query.trim().toLocaleLowerCase();shown=accounts.filter(a=>[label(a),a.login,a.label].some(v=>String(v||'').toLocaleLowerCase().includes(q)));active=0;list.replaceChildren();
+      const q=query.trim().toLocaleLowerCase();shown=accounts.filter(a=>[label(a),a.login,a.email,a.label].some(v=>String(v||'').toLocaleLowerCase().includes(q)));active=0;list.replaceChildren();
       shown.forEach((a,i)=>{const n=el('button','pp-option',label(a));n.type='button';n.id='pp-account-option-'+i;n.setAttribute('role','option');n.setAttribute('aria-selected',String(i===active));n.tabIndex=-1;n.addEventListener('pointerdown',e=>e.preventDefault());n.addEventListener('click',e=>{if(e.isTrusted)choose(a);});list.append(n);});
       if(!shown.length)list.append(el('div','pp-empty','Ничего не найдено'));
       list.hidden=false;input.setAttribute('aria-expanded','true');highlight();

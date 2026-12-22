@@ -13,14 +13,14 @@ async function refresh(tabId,{show=false}={}){
   try{
     const t=await chrome.tabs.get(tabId), origin=siteOrigin(t.url);
     await chrome.action.setBadgeText({tabId,text:''});
-    if(!origin||t.incognito)return {ok:false,error:'Откройте веб-почту в обычной вкладке.'};
+    if(!origin||t.incognito)return {ok:false,error:'Откройте сайт в обычной вкладке.'};
     const n=(await counts())[origin]||0;
     const now=await chrome.tabs.get(tabId);
     if(siteOrigin(now.url)!==origin||now.incognito)return {ok:false,error:'Вкладка изменилась.'};
     await chrome.action.setBadgeBackgroundColor({tabId,color:'#4847a7'});
     await chrome.action.setBadgeText({tabId,text:n?String(Math.min(n,99))+(n>99?'+':''):''});
-    if(!n){try{await chrome.tabs.sendMessage(tabId,{type:'inline-refresh'},{frameId:0});}catch{}return {ok:false,error:'Нет подходящих почтовых ящиков.'};}
-    if(!now.active||origin===await panelOrigin())return {ok:false,error:'Откройте активную вкладку веб-почты.'};
+    if(!n){try{await chrome.tabs.sendMessage(tabId,{type:'inline-refresh'},{frameId:0});}catch{}return {ok:false,error:'Нет подходящих учётных записей.'};}
+    if(!now.active||origin===await panelOrigin())return {ok:false,error:'Откройте активную вкладку сайта.'};
     if(!await chrome.permissions.contains({origins:[sitePermission(origin)]}))return {ok:false,error:'Разрешите показ окна на этом сайте.'};
     // Only the active, permitted matching site gets injected, in the isolated world.
     const [injected]=await chrome.scripting.executeScript({target:{tabId},world:'ISOLATED',files:['form.js','picker.js','inline.js']});
@@ -49,10 +49,10 @@ async function inlineRequest(message,sender){
   if(message.type==='inline-matches'){
     const list=await api('matches',{origin});await check();
     // Never return passwords to the selector.
-    return {ok:true,accounts:list.accounts.map(a=>({source:a.source,id:a.id,label:a.label,login:a.login,email:a.email}))};
+    return {ok:true,accounts:list.accounts.map(a=>({source:a.source,id:a.id,label:a.label,source_label:a.source_label,login:a.login,email:a.email}))};
   }
   if(!origin.startsWith('https://'))throw new Error('Заполнение доступно только через HTTPS.');
-  if(message.source!=='email'||!Number.isSafeInteger(message.id)||message.id<1)throw new Error('Некорректная учётная запись.');
+  if(!['email','website','vk','ok'].includes(message.source)||!Number.isSafeInteger(message.id)||message.id<1)throw new Error('Некорректная учётная запись.');
   const [probe]=await chrome.scripting.executeScript({target,world:'ISOLATED',func:inspectOrFill,args:[origin]});
   if(!probe?.result?.ok)throw new Error(probe?.result?.error||'Форма недоступна.');
   const mode=probe.result.mode;
@@ -62,7 +62,7 @@ async function inlineRequest(message,sender){
     if(!found)throw new Error('Доступ отключён или удалён.');credential={login:found.login,email:found.email};
   }else credential=await api('reveal',{origin,source:message.source,id:message.id});
   await check();
-  const [result]=await chrome.scripting.executeScript({target,world:'ISOLATED',func:inspectOrFill,args:[origin,credential,mode,'email']});credential=null;
+  const [result]=await chrome.scripting.executeScript({target,world:'ISOLATED',func:inspectOrFill,args:[origin,credential,mode,message.source==='email'?'email':'auto']});credential=null;
   if(!result?.result?.ok)throw new Error(result?.result?.error||'Не удалось заполнить форму.');
   return {ok:true,mode};
 }

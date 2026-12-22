@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Personal Panel — Почтовые ящики",
-  "version": "1.4.0",
-  "description": "Выбор почтового ящика на странице веб-почты и заполнение формы входа.",
+  "name": "Personal Panel — Учётные записи",
+  "version": "1.5.0",
+  "description": "Выбор учётной записи и заполнение формы входа.",
   "minimum_chrome_version": "120",
   "permissions": [
     "storage",
@@ -20,7 +20,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Почтовые ящики",
+    "default_title": "Учётные записи",
     "default_icon": {
       "16": "icons/16.png",
       "32": "icons/32.png",

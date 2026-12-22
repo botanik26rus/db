@@ -1,0 +1,441 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index b472c37..2b8e66e 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -209,3 +209,6 @@ ### Дельта 2026-12-21 v6: ручной цикл получения и пр
+ ### Импорт почты HestiaCP
+ 
+ В «Контактные данные → Электронная почта / Почтовые домены» доступно одно действие импорта доменов и ящиков. Используются сохранённые подключения из «Интеграции». Профиль API должен разрешать `v-list-users,v-list-web-domains,v-list-mail-domains,v-list-mail-accounts`. Импорт только читает API; все запросы завершаются до транзакции. Существующие пароли и адреса веб-почты сохраняются, новые ящики получают пустой зашифрованный пароль. Записи, отсутствующие в успешно полученном списке своего подключения, отмечаются, но не удаляются. Конфликт домена между подключениями пропускается. Формат резервных копий v15, восстановление v14 и более ранних через последовательное обновление. Требуется `php artisan migrate --force`.
++
++## Chrome 1.5.0
++API v3: единый выбор почты, сайтов, VK и OK. Только собственные записи с непустыми данными, точный origin, явный клик, HTTPS, без автоотправки. Обновлять сервер и расширение совместно.
+diff --git a/README.md b/README.md
+index 11f4961..3a2a882 100644
+--- a/README.md
++++ b/README.md
+@@ -142,3 +142,5 @@ ### Одноклассники / Odnoklassniki
+ ### Импорт почты HestiaCP
+ 
+ В «Контактные данные → Электронная почта / Почтовые домены» доступно одно действие импорта доменов и ящиков. Используются сохранённые подключения из «Интеграции». Профиль API должен разрешать `v-list-users,v-list-web-domains,v-list-mail-domains,v-list-mail-accounts`. Импорт только читает API; все запросы завершаются до транзакции. Существующие пароли и адреса веб-почты сохраняются, новые ящики получают пустой зашифрованный пароль. Записи, отсутствующие в успешно полученном списке своего подключения, отмечаются, но не удаляются. Конфликт домена между подключениями пропускается. Формат резервных копий v15, восстановление v14 и более ранних через последовательное обновление. Требуется `php artisan migrate --force`.
++
++**Chrome 1.5.0.** API v3: автоматический выбор учётных записей веб-почты, сайтов, VK и OK; заполнение только по явному действию на HTTPS. Обновить сервер и расширение вместе.
+diff --git a/app/Http/Controllers/BrowserAccessController.php b/app/Http/Controllers/BrowserAccessController.php
+index c76bf64..e9decd1 100644
+--- a/app/Http/Controllers/BrowserAccessController.php
++++ b/app/Http/Controllers/BrowserAccessController.php
+@@ -21,7 +21,7 @@ private function extension(Request $request, bool $csrf=false): void
+     public function session(Request $request)
+     {
+         $this->extension($request);
+-        return $this->json(['csrf'=>$request->session()->token(),'user'=>$request->user()->name,'version'=>2]);
++        return $this->json(['csrf'=>$request->session()->token(),'user'=>$request->user()->name,'version'=>3]);
+     }
+ 
+     public function counts(Request $request, Accounts $accounts)
+diff --git a/app/Services/BrowserAccess/Accounts.php b/app/Services/BrowserAccess/Accounts.php
+index 57c8c73..88f8575 100644
+--- a/app/Services/BrowserAccess/Accounts.php
++++ b/app/Services/BrowserAccess/Accounts.php
+@@ -1,6 +1,6 @@
+ <?php
+ namespace App\Services\BrowserAccess;
+-use App\Models\{User,EmailAccount,EmailDomain};
++use App\Models\{User,EmailAccount,EmailDomain,WebsiteAccount,VkAccount,OkAccount};
+ use Illuminate\Support\Facades\Gate;
+ final class Accounts
+ {
+@@ -42,43 +42,74 @@ private function origins(string $host): array
+     {
+         return array_values(array_filter([self::siteOrigin('https://'.$host),self::siteOrigin('http://'.$host)]));
+     }
+-    private function query(User $user)
++    private function query(User $user, string $source)
+     {
+-        return EmailAccount::query()->ownedBy($user)
+-            ->whereHas('emailDomain',fn($q)=>$q->ownedBy($user)->whereNotNull('webmail_host'))
+-            ->with(['emailDomain'=>fn($q)=>$q->ownedBy($user)]);
++        return match ($source) {
++            'email' => EmailAccount::query()->ownedBy($user)
++                ->whereHas('emailDomain',fn($q)=>$q->ownedBy($user)->whereNotNull('webmail_host'))
++                ->with(['emailDomain'=>fn($q)=>$q->ownedBy($user)]),
++            'website' => WebsiteAccount::query()->ownedBy($user)
++                ->whereHas('website',fn($q)=>$q->ownedBy($user))
++                ->with(['website'=>fn($q)=>$q->ownedBy($user),'emailAccount'=>fn($q)=>$q->ownedBy($user)]),
++            'vk' => VkAccount::query()->ownedBy($user),
++            'ok' => OkAccount::query()->ownedBy($user),
++        };
+     }
+-    private function describe(EmailAccount $record): ?array
++    private const SOURCES = ['email','website','vk','ok'];
++
++    private function describe($record, string $source): ?array
++    {
++        $field=in_array($source,['vk','ok'],true)?'pass':'password';
++        try { $secret=$record->$field; }
++        catch (\Illuminate\Contracts\Encryption\DecryptException) { return null; }
++        if (!is_string($secret) || $secret==='') return null;
++        $login=trim((string)$record->login); $email='';
++        if ($source==='email') {
++            $domain=$record->emailDomain;
++            if (!$domain || !$domain->webmail_host || EmailDomain::fromAddress($login)!==$domain->name) return null;
++            $email=$login; $login=explode('@',$login,2)[0];
++            $origins=$this->origins($domain->webmail_host);
++        } elseif ($source==='website') {
++            if (!$record->website) return null;
++            $email=trim((string)$record->emailAccount?->login);
++            $origins=array_values(array_unique(array_filter(array_map([self::class,'siteOrigin'],[$record->website->url,$record->website->admin_url,$record->login_url]))));
++        } else {
++            if ($source==='vk') $email=trim((string)$record->email);
++            $origins=$source==='vk'?['https://vk.com','https://m.vk.com','https://id.vk.com']:['https://ok.ru','https://m.ok.ru'];
++        }
++        if (!$email && filter_var($login,FILTER_VALIDATE_EMAIL)) $email=$login;
++        if (!$login) $login=$email;
++        if (!$login || !$origins) return null;
++        $labels=['email'=>'Электронная почта','website'=>'Сайт','vk'=>'ВКонтакте','ok'=>'Одноклассники'];
++        return ['source'=>$source,'source_label'=>$labels[$source],'id'=>$record->id,'label'=>$source==='email'?$email:$login,'login'=>$login,'email'=>$email,'origins'=>$origins];
++    }
++    private function rows(User $user): iterable
+     {
+-        $domain=$record->emailDomain;
+-        if (!$domain || !$domain->webmail_host || EmailDomain::fromAddress($record->login)!==$domain->name || !filled($record->getRawOriginal('password'))) return null;
+-        return ['source'=>'email','source_label'=>'Электронная почта','id'=>$record->id,'label'=>$record->login,'login'=>explode('@',$record->login,2)[0],'email'=>$record->login];
++        foreach(self::SOURCES as $source) foreach($this->query($user,$source)->lazyById(200) as $record) {
++            if (Gate::forUser($user)->allows('view',$record) && ($row=$this->describe($record,$source))) yield $row;
++        }
+     }
+     public function counts(User $user): array
+     {
+         $counts=[];
+-        foreach ($this->query($user)->lazyById(200) as $record) if ($this->describe($record)) {
+-            foreach($this->origins($record->emailDomain->webmail_host) as $origin) $counts[$origin]=($counts[$origin]??0)+1;
+-        }
++        foreach($this->rows($user) as $row) foreach($row['origins'] as $origin) $counts[$origin]=($counts[$origin]??0)+1;
+         return $counts;
+     }
+     public function matches(User $user,string $origin): array
+     {
+         $rows=[];
+-        foreach ($this->query($user)->lazyById(200) as $record) if (in_array($origin,$this->origins($record->emailDomain->webmail_host ?? ''),true) && ($row=$this->describe($record))) $rows[]=$row;
++        foreach($this->rows($user) as $row) if(in_array($origin,$row['origins'],true)) { unset($row['origins']); $rows[]=$row; }
+         return $rows;
+     }
+     public function reveal(User $user,string $source,int $id,string $origin): array
+     {
+-        abort_unless($source==='email',404);
++        abort_unless(in_array($source,self::SOURCES,true),404);
+         abort_unless(str_starts_with($origin,'https://'),403,'Пароль нельзя передавать на HTTP-страницу.');
+-        $record=$this->query($user)->findOrFail($id);
++        $record=$this->query($user,$source)->findOrFail($id);
+         Gate::forUser($user)->authorize('view',$record);
+-        $row=$this->describe($record);
+-        abort_unless($row && in_array($origin,$this->origins($record->emailDomain->webmail_host),true),404);
+-        try { $secret=$record->password; }
+-        catch (\Illuminate\Contracts\Encryption\DecryptException) { abort(409,'Не удалось расшифровать пароль.'); }
+-        abort_unless(is_string($secret) && $secret!=='',404);
+-        return ['login'=>$row['login'],'email'=>$row['email'],'password'=>$secret];
++        $row=$this->describe($record,$source);
++        abort_unless($row && in_array($origin,$row['origins'],true),404);
++        $field=in_array($source,['vk','ok'],true)?'pass':'password';
++        return ['login'=>$row['login'],'email'=>$row['email'],'password'=>$record->$field];
+     }
+ }
+diff --git a/extensions/chrome/README.md b/extensions/chrome/README.md
+index 20e5ccb..ef3f9fe 100644
+--- a/extensions/chrome/README.md
++++ b/extensions/chrome/README.md
+@@ -1,22 +1,3 @@
+-# Personal Panel — почтовые ящики 1.4.0
++# Personal Panel — учётные записи 1.5.0
+ 
+-Требуется серверная версия с API v2 из дельты 1.1.0. Новых миграций нет.
+-
+-1. Обновите содержимое прежней папки распакованного расширения, затем нажмите «Обновить» на chrome://extensions (так сохраняются ID и настройки).
+-2. В параметрах расширения проверьте HTTPS-адрес панели и действующую сессию.
+-3. Подтвердите общее разрешение HTTP/HTTPS при обновлении Chrome-расширения. В настройках Chrome доступ к сайтам должен быть разрешён на всех сайтах.
+-4. Откройте/обновите страницу входа. На совпавшем сайте при обнаружении формы появится окно с количеством аккаунтов, поиском, выбором и кнопкой «Заполнить». При одном совпадении оно выбрано по умолчанию. При нескольких выберите нужный адрес; поддерживаются поиск и клавиатура.
+-5. В форму подставляется полный email и пароль; форма не отправляется. Для двухэтапного входа повторите выбор на следующем шаге.
+-
+-При добавлении новых хостов дополнительных разрешений не требуется. Код внедряется только на активном совпадающем origin с доступными ящиками. HTTP учитывается при поиске, пароль передаётся только на HTTPS. Встроенные iframe и нестандартные формы, которые не удаётся однозначно определить, не поддерживаются. Для обычных форм используется прежняя проверка точного origin, владельца и документа; пароли не сохраняются и не выдаются до нажатия «Заполнить». Сессия панели используется как раньше, без ввода её пароля в расширении. При ограничениях cookies оставьте вкладку панели открытой.
+-
+-Поддерживается только электронная почта. Компонент выбора рассчитан на дальнейшее подключение других типов аккаунтов, но API и ВКонтакте в этой версии не меняются.
+-
+-
+-## Версия 1.3.0
+-
+-Выбор почтового ящика теперь является исключительно интерфейсом на странице веб-почты, рядом с распознанной формой входа. В меню Chrome остаются подключение, состояние, разрешение на текущий сайт и кнопка повторного показа. После однократного предоставления разрешения на настроенный хост выбор появляется автоматически. При добавлении нового хоста повторите выдачу разрешения; разрешения на все сайты не запрашиваются. Пароль не отображается в окне выбора и запрашивается только после явного нажатия «Заполнить», подставляется в настоящее поле формы через HTTPS. Прежняя защита origin/документа и отсутствие автоотправки сохранены.
+-
+-## Версия 1.4.0
+-
+-Общее разрешение HTTP/HTTPS вместо отдельных разрешений для каждого хоста. Точное сопоставление с веб-почтой, проверка формы, HTTPS для паролей и явное заполнение сохранены.
++Требуется API v3. Обновите сервер и расширение вместе. При действующей сессии панели и общем разрешении Chrome выбор автоматически появляется рядом с распознанной формой входа: веб-почта, сайты (URL сайта, админки или входа), VK (vk.com, m.vk.com, id.vk.com), OK (ok.ru, m.ok.ru). Только записи владельца с непустым паролем и идентификатором. Для OK используется поле «Логин», в том числе email. Для сайта — логин или связанная почта. Пароли выдаются только по явному нажатию «Заполнить», на точном HTTPS origin, без отправки формы. HTTP, iframe и неоднозначные формы не поддерживаются для заполнения. Обновите прежнюю папку расширения через chrome://extensions.
+diff --git a/extensions/chrome/api.js b/extensions/chrome/api.js
+index 2b69843..f2002b5 100644
+--- a/extensions/chrome/api.js
++++ b/extensions/chrome/api.js
+@@ -36,7 +36,7 @@ async function viaPanelTab(base, operation, body) {
+       if (!s.ok) return {error:'Войдите в панель.',status:s.status};
+       const session=await s.json();
+       if (op==='session') return {data:{user:session.user,version:session.version}};
+-      if (session.version!==2) return {error:'Несовместимая версия API.'};
++      if (session.version!==3) return {error:'Несовместимая версия API.'};
+       const r=await fetch(origin+'/admin/browser-access-api/'+op,{method:'POST',headers:{...headers,'Content-Type':'application/json','X-CSRF-TOKEN':session.csrf},body:JSON.stringify(payload),credentials:'same-origin',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000)});
+       if (!r.ok) return {error:`Ошибка панели (${r.status}).`,status:r.status};
+       return {data:await r.json()};
+@@ -51,7 +51,7 @@ export async function api(op, body={}) {
+   let session;
+   try {session=await request(base,'session');}
+   catch(e) {if (e.status && e.status!==401 && e.status!==419) throw e; return viaPanelTab(base,op,body);}
+-  if(session.version!==2) throw new Error('Несовместимая версия API панели.');
++  if(session.version!==3) throw new Error('Несовместимая версия API панели.');
+   if(op==='session') return {user:session.user,version:session.version};
+   try { return await request(base,op,body,session.csrf); }
+   catch(e) {if (e.status===401 || e.status===419 || !e.status && e.name==='TypeError') return viaPanelTab(base,op,body); throw e;}
+diff --git a/extensions/chrome/background.js b/extensions/chrome/background.js
+index c0d0e71..39112df 100644
+--- a/extensions/chrome/background.js
++++ b/extensions/chrome/background.js
+@@ -13,14 +13,14 @@ async function refresh(tabId,{show=false}={}){
+   try{
+     const t=await chrome.tabs.get(tabId), origin=siteOrigin(t.url);
+     await chrome.action.setBadgeText({tabId,text:''});
+-    if(!origin||t.incognito)return {ok:false,error:'Откройте веб-почту в обычной вкладке.'};
++    if(!origin||t.incognito)return {ok:false,error:'Откройте сайт в обычной вкладке.'};
+     const n=(await counts())[origin]||0;
+     const now=await chrome.tabs.get(tabId);
+     if(siteOrigin(now.url)!==origin||now.incognito)return {ok:false,error:'Вкладка изменилась.'};
+     await chrome.action.setBadgeBackgroundColor({tabId,color:'#4847a7'});
+     await chrome.action.setBadgeText({tabId,text:n?String(Math.min(n,99))+(n>99?'+':''):''});
+-    if(!n){try{await chrome.tabs.sendMessage(tabId,{type:'inline-refresh'},{frameId:0});}catch{}return {ok:false,error:'Нет подходящих почтовых ящиков.'};}
+-    if(!now.active||origin===await panelOrigin())return {ok:false,error:'Откройте активную вкладку веб-почты.'};
++    if(!n){try{await chrome.tabs.sendMessage(tabId,{type:'inline-refresh'},{frameId:0});}catch{}return {ok:false,error:'Нет подходящих учётных записей.'};}
++    if(!now.active||origin===await panelOrigin())return {ok:false,error:'Откройте активную вкладку сайта.'};
+     if(!await chrome.permissions.contains({origins:[sitePermission(origin)]}))return {ok:false,error:'Разрешите показ окна на этом сайте.'};
+     // Only the active, permitted matching site gets injected, in the isolated world.
+     const [injected]=await chrome.scripting.executeScript({target:{tabId},world:'ISOLATED',files:['form.js','picker.js','inline.js']});
+@@ -49,10 +49,10 @@ async function inlineRequest(message,sender){
+   if(message.type==='inline-matches'){
+     const list=await api('matches',{origin});await check();
+     // Never return passwords to the selector.
+-    return {ok:true,accounts:list.accounts.map(a=>({source:a.source,id:a.id,label:a.label,login:a.login,email:a.email}))};
++    return {ok:true,accounts:list.accounts.map(a=>({source:a.source,id:a.id,label:a.label,source_label:a.source_label,login:a.login,email:a.email}))};
+   }
+   if(!origin.startsWith('https://'))throw new Error('Заполнение доступно только через HTTPS.');
+-  if(message.source!=='email'||!Number.isSafeInteger(message.id)||message.id<1)throw new Error('Некорректная учётная запись.');
++  if(!['email','website','vk','ok'].includes(message.source)||!Number.isSafeInteger(message.id)||message.id<1)throw new Error('Некорректная учётная запись.');
+   const [probe]=await chrome.scripting.executeScript({target,world:'ISOLATED',func:inspectOrFill,args:[origin]});
+   if(!probe?.result?.ok)throw new Error(probe?.result?.error||'Форма недоступна.');
+   const mode=probe.result.mode;
+@@ -62,7 +62,7 @@ async function inlineRequest(message,sender){
+     if(!found)throw new Error('Доступ отключён или удалён.');credential={login:found.login,email:found.email};
+   }else credential=await api('reveal',{origin,source:message.source,id:message.id});
+   await check();
+-  const [result]=await chrome.scripting.executeScript({target,world:'ISOLATED',func:inspectOrFill,args:[origin,credential,mode,'email']});credential=null;
++  const [result]=await chrome.scripting.executeScript({target,world:'ISOLATED',func:inspectOrFill,args:[origin,credential,mode,message.source==='email'?'email':'auto']});credential=null;
+   if(!result?.result?.ok)throw new Error(result?.result?.error||'Не удалось заполнить форму.');
+   return {ok:true,mode};
+ }
+diff --git a/extensions/chrome/form.js b/extensions/chrome/form.js
+index a7516c7..6178dc9 100644
+--- a/extensions/chrome/form.js
++++ b/extensions/chrome/form.js
+@@ -46,7 +46,7 @@ globalThis.__ppInspectOrFill = function inspectOrFill(origin, credentials=null,
+   if(!credentials)return {ok:true,mode};
+   if(expectedMode!==mode)return {ok:false,error:'Форма изменилась. Выберите аккаунт ещё раз.'};
+   if(pwd&&typeof credentials.password!=='string')return {ok:false,error:'Пароль недоступен.'};
+-  const value=identifier==='email'?credentials.email:identifier==='login'?credentials.login:(login&&(login.type==='email'||login.autocomplete.split(/\s+/).includes('email'))?credentials.email||credentials.login:credentials.login);
++  const value=identifier==='email'?credentials.email:identifier==='login'?credentials.login:(login&&(login.type==='email'||login.autocomplete.split(/\s+/).includes('email'))?credentials.email||credentials.login:credentials.login||credentials.email);
+   if(login&&!value)return {ok:false,error:'Для этого поля нет подходящего логина.'};
+   const set=(e,v)=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};
+   if(login){set(login,value);if(location.origin!==origin || !login.isConnected)return {ok:false,error:'Форма изменилась после заполнения логина.'};}
+diff --git a/extensions/chrome/inline.js b/extensions/chrome/inline.js
+index f99b615..a43008c 100644
+--- a/extensions/chrome/inline.js
++++ b/extensions/chrome/inline.js
+@@ -5,7 +5,7 @@
+   if(window.top!==window||!['https:','http:'].includes(location.protocol))return;
+   let host=null, anchor=null, picker=null, status=null, heading=null, lastKey='', timer=null, dismissed=false, loading=false, lastFetch=0, current=[], finished=false;
+   const send=(type,extra={})=>chrome.runtime.sendMessage({type,...extra});
+-  function find(){try{const result=globalThis.__ppInspectOrFill?.(origin,null,null,'email',true);return result?.ok?result.anchor:null;}catch{return null;}}
++  function find(){try{const result=globalThis.__ppInspectOrFill?.(origin,null,null,'auto',true);return result?.ok?result.anchor:null;}catch{return null;}}
+   function hide(){if(host){host.hidden=true;host.style.display='none';}}
+   function position(){
+     if(!host||host.hidden||!anchor)return;
+@@ -23,7 +23,7 @@
+   function mount(){host=document.createElement('div');host.style.cssText='all:initial;position:fixed;z-index:2147483647;display:block;box-sizing:border-box;';
+     const shadow=host.attachShadow({mode:'closed'});const style=document.createElement('style');style.textContent=CSS_TEXT;const card=document.createElement('section');card.className='pp-card';const top=document.createElement('div');top.className='pp-head';heading=document.createElement('strong');const close=document.createElement('button');close.type='button';close.className='pp-close';close.textContent='×';close.setAttribute('aria-label','Закрыть');close.onclick=e=>{if(e.isTrusted){dismissed=true;hide();}};top.append(heading,close);picker=document.createElement('div');status=document.createElement('div');status.className='pp-status';status.setAttribute('role','status');card.append(top,picker,status);shadow.append(style,card);document.documentElement.append(host);
+   }
+-  function render(rows){current=rows;if(!rows.length){lastKey='';hide();return;}if(!host||!host.isConnected){mount();lastKey='';}const key=JSON.stringify(rows);if(lastKey!==key){lastKey=key;heading.textContent='Почтовые ящики · '+rows.length;status.textContent=location.protocol==='http:'?'Заполнение доступно только через HTTPS.':'';globalThis.__ppPicker(picker,rows,async a=>{status.textContent='Заполнение…';try{const r=await send('inline-fill',{source:a.source,id:a.id});if(!r?.ok)throw new Error(r?.error||'Не удалось заполнить форму.');status.textContent=r.mode==='login'?'Логин заполнен. Продолжите вход.':'Данные заполнены.';finished=true;hide();}catch(e){status.textContent=e.message||'Ошибка заполнения.';}},{disabled:location.protocol!=='https:'});}if(!dismissed&&!finished){host.hidden=false;host.style.display='block';position();}}
++  function render(rows){current=rows;if(!rows.length){lastKey='';hide();return;}if(!host||!host.isConnected){mount();lastKey='';}const key=JSON.stringify(rows);if(lastKey!==key){lastKey=key;heading.textContent='Учётные записи · '+rows.length;status.textContent=location.protocol==='http:'?'Заполнение доступно только через HTTPS.':'';globalThis.__ppPicker(picker,rows,async a=>{status.textContent='Заполнение…';try{const r=await send('inline-fill',{source:a.source,id:a.id});if(!r?.ok)throw new Error(r?.error||'Не удалось заполнить форму.');status.textContent=r.mode==='login'?'Логин заполнен. Продолжите вход.':'Данные заполнены.';finished=true;hide();}catch(e){status.textContent=e.message||'Ошибка заполнения.';}},{disabled:location.protocol!=='https:'});}if(!dismissed&&!finished){host.hidden=false;host.style.display='block';position();}}
+   async function scan(force=false){if(document.hidden)return false;const a=find();if(a!==anchor){anchor=a;dismissed=false;finished=false;}if(!anchor){hide();return false;}if(dismissed||finished){hide();return false;}if(loading)return !!anchor;if(!force&&lastFetch&&Date.now()-lastFetch<25000){if(current.length)render(current);return !!current.length;}loading=true;try{const r=await send('inline-matches');lastFetch=Date.now();if(!r?.ok){current=[];lastKey='';hide();return false;}if(find()&&anchor){render(r.accounts||[]);return !!current.length;}return false;}catch{current=[];lastKey='';hide();return false;}finally{loading=false;}}
+   function schedule(){if(timer)return;timer=setTimeout(()=>{timer=null;scan();},180);}
+   const observer=new MutationObserver(records=>{if(records.some(r=>r.target!==host))schedule();});observer.observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['type','class','style','hidden','disabled','readonly','autocomplete']});
+@@ -33,7 +33,7 @@
+     if(m?.type==='inline-refresh'){lastFetch=0;current=[];lastKey='';hide();scan(true);}
+     if(m?.type==='inline-show'){
+       dismissed=false;finished=false;lastFetch=0;
+-      scan(true).then(found=>respond(found?{ok:true}:{ok:false,error:'Форма входа не найдена или нет доступных ящиков. Откройте страницу входа.'}));
++      scan(true).then(found=>respond(found?{ok:true}:{ok:false,error:'Форма входа не найдена или нет доступных аккаунтов. Откройте страницу входа.'}));
+       return true;
+     }
+   });
+diff --git a/extensions/chrome/manifest.json b/extensions/chrome/manifest.json
+index b7bc0f7..0be859f 100644
+--- a/extensions/chrome/manifest.json
++++ b/extensions/chrome/manifest.json
+@@ -1,8 +1,8 @@
+ {
+   "manifest_version": 3,
+-  "name": "Personal Panel — Почтовые ящики",
+-  "version": "1.4.0",
+-  "description": "Выбор почтового ящика на странице веб-почты и заполнение формы входа.",
++  "name": "Personal Panel — Учётные записи",
++  "version": "1.5.0",
++  "description": "Выбор учётной записи и заполнение формы входа.",
+   "minimum_chrome_version": "120",
+   "permissions": [
+     "storage",
+@@ -20,7 +20,7 @@
+   },
+   "action": {
+     "default_popup": "popup.html",
+-    "default_title": "Почтовые ящики",
++    "default_title": "Учётные записи",
+     "default_icon": {
+       "16": "icons/16.png",
+       "32": "icons/32.png",
+diff --git a/extensions/chrome/options.html b/extensions/chrome/options.html
+index 9e1947c..f70fddb 100644
+--- a/extensions/chrome/options.html
++++ b/extensions/chrome/options.html
+@@ -1 +1 @@
+-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Настройки · Personal Panel</title><link rel="stylesheet" href="style.css"></head><body class="options"><header><img src="icons/48.png" alt=""><div><h1>Подключение к панели</h1><p>Почтовые ящики · 1.4.0</p></div></header><main><section class="surface"><h2>Адрес установки</h2><label for="panel">HTTPS-адрес панели</label><input id="panel" type="url" placeholder="https://panel.example.com" autocomplete="off"><p class="muted">Chrome запрашивает общее разрешение при установке или обновлении. Пароль панели не вводится и не хранится.</p><div class="buttons"><button id="save" class="primary">Подключить</button><button id="test" class="secondary">Проверить сессию</button><button id="open" class="secondary">Открыть панель</button><button id="disconnect" class="secondary">Отключить</button></div><div id="status" role="status" class="message info">Укажите адрес панели.</div></section><section class="surface"><h2>Окно на странице входа</h2><p>Выбор появляется автоматически на адресах веб-почты из панели, включая новые адреса. Если Chrome ограничил доступ к сайтам, разрешите его в настройках расширения.</p><div class="buttons"><button id="hosts-refresh" class="secondary">Обновить список</button><button id="hosts-allow" class="primary" disabled>Разрешить показ</button></div><div id="hosts-status" class="message info" role="status">Сначала подключитесь к панели.</div></section><section class="surface"><h2>Как это работает</h2><p>На совпадающем сайте окно появится рядом с формой входа. Выберите свою учётную запись с помощью поиска и нажмите «Заполнить». Меню расширения используется только для подключения, разрешений и повторного показа окна. Пароль запрашивается только для выбранной записи, не сохраняется в браузере и не отправляется автоматически.</p><p>В разделе «Электронная почта → Почтовые домены» укажите хост веб-почты без протокола.</p><p class="muted">Для определения количества совпадений расширение читает адрес активной вкладки и сопоставляет его локально со списком разрешённых адресов. История посещений не сохраняется. HTTP учитывается при поиске ящиков, заполнение только HTTPS. Формы в iframe не поддерживаются.</p></section></main><script type="module" src="options.js"></script></body></html>
++<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Настройки · Personal Panel</title><link rel="stylesheet" href="style.css"></head><body class="options"><header><img src="icons/48.png" alt=""><div><h1>Подключение к панели</h1><p>Учётные записи · 1.5.0</p></div></header><main><section class="surface"><h2>Адрес установки</h2><label for="panel">HTTPS-адрес панели</label><input id="panel" type="url" placeholder="https://panel.example.com" autocomplete="off"><p class="muted">Chrome запрашивает общее разрешение при установке или обновлении. Пароль панели не вводится и не хранится.</p><div class="buttons"><button id="save" class="primary">Подключить</button><button id="test" class="secondary">Проверить сессию</button><button id="open" class="secondary">Открыть панель</button><button id="disconnect" class="secondary">Отключить</button></div><div id="status" role="status" class="message info">Укажите адрес панели.</div></section><section class="surface"><h2>Окно на странице входа</h2><p>Выбор появляется автоматически на адресах веб-почты, сайтов, VK и OK, включая новые адреса. Если Chrome ограничил доступ к сайтам, разрешите его в настройках расширения.</p><div class="buttons"><button id="hosts-refresh" class="secondary">Обновить список</button><button id="hosts-allow" class="primary" disabled>Разрешить показ</button></div><div id="hosts-status" class="message info" role="status">Сначала подключитесь к панели.</div></section><section class="surface"><h2>Как это работает</h2><p>На совпадающем сайте окно появится рядом с формой входа. Выберите свою учётную запись с помощью поиска и нажмите «Заполнить». Меню расширения используется только для подключения, разрешений и повторного показа окна. Пароль запрашивается только для выбранной записи, не сохраняется в браузере и не отправляется автоматически.</p><p>В разделе «Электронная почта → Почтовые домены» укажите хост веб-почты без протокола.</p><p class="muted">Для определения количества совпадений расширение читает адрес активной вкладки и сопоставляет его локально со списком разрешённых адресов. История посещений не сохраняется. HTTP учитывается при поиске аккаунтов, заполнение только HTTPS. Формы в iframe не поддерживаются.</p></section></main><script type="module" src="options.js"></script></body></html>
+diff --git a/extensions/chrome/options.js b/extensions/chrome/options.js
+index 03d61f3..4bd8de9 100644
+--- a/extensions/chrome/options.js
++++ b/extensions/chrome/options.js
+@@ -23,7 +23,7 @@ async function loadHosts(){
+     const all=[...new Set(Object.keys(counts).filter(o=>o!==base&&counts[o]>0).map(sitePermission))];
+     const missing=[];for(const p of all)if(!await chrome.permissions.contains({origins:[p]}))missing.push(p);
+     requestedHosts=missing;$('hosts-allow').disabled=!missing.length;
+-    hostStatus(!all.length?'В панели нет настроенных хостов веб-почты.':missing.length?'Chrome ограничил доступ: '+missing.map(p=>p.replace(/\/\*$/,'')).join(', '):'Все настроенные адреса разрешены.');
++    hostStatus(!all.length?'В панели нет настроенных адресов входа.':missing.length?'Chrome ограничил доступ: '+missing.map(p=>p.replace(/\/\*$/,'')).join(', '):'Все настроенные адреса разрешены.');
+   }catch(e){hostStatus(e.message);}
+ }
+ $('hosts-refresh').onclick=loadHosts;
+diff --git a/extensions/chrome/picker.js b/extensions/chrome/picker.js
+index d77452a..ac62a82 100644
+--- a/extensions/chrome/picker.js
++++ b/extensions/chrome/picker.js
+@@ -9,13 +9,13 @@
+     const toggle=el('button','pp-toggle','⌄');toggle.type='button';toggle.setAttribute('aria-label','Открыть список');
+     const list=el('div','pp-list');list.id='pp-account-options';list.setAttribute('role','listbox');list.hidden=true;input.setAttribute('aria-controls',list.id);
+     const fill=el('button','pp-fill','Заполнить');fill.type='button';
+-    const label=a=>String(a.email||a.label||a.login||'');
++    const label=a=>String(a.label||(a.source==='email'?a.email:a.login)||a.email||'')+(a.source_label?' · '+a.source_label:'');
+     let selected=accounts.length===1?accounts[0]:null, active=0, shown=[], busy=false;
+     function sync(){fill.disabled=disabled||busy||!selected;}
+     function close(){list.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');}
+     function choose(a){selected=a;input.value=label(a);close();sync();}
+     function draw(query=''){
+-      const q=query.trim().toLocaleLowerCase();shown=accounts.filter(a=>[label(a),a.login,a.label].some(v=>String(v||'').toLocaleLowerCase().includes(q)));active=0;list.replaceChildren();
++      const q=query.trim().toLocaleLowerCase();shown=accounts.filter(a=>[label(a),a.login,a.email,a.label].some(v=>String(v||'').toLocaleLowerCase().includes(q)));active=0;list.replaceChildren();
+       shown.forEach((a,i)=>{const n=el('button','pp-option',label(a));n.type='button';n.id='pp-account-option-'+i;n.setAttribute('role','option');n.setAttribute('aria-selected',String(i===active));n.tabIndex=-1;n.addEventListener('pointerdown',e=>e.preventDefault());n.addEventListener('click',e=>{if(e.isTrusted)choose(a);});list.append(n);});
+       if(!shown.length)list.append(el('div','pp-empty','Ничего не найдено'));
+       list.hidden=false;input.setAttribute('aria-expanded','true');highlight();
+diff --git a/extensions/chrome/popup.html b/extensions/chrome/popup.html
+index 15925a8..95cc182 100644
+--- a/extensions/chrome/popup.html
++++ b/extensions/chrome/popup.html
+@@ -1 +1 @@
+-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Почтовые ящики</title><link rel="stylesheet" href="style.css"></head><body class="popup"><header><img src="icons/48.png" alt=""><div><h1>Почтовые ящики</h1><p id="status" role="status">Подключение к панели…</p></div><button id="settings" class="icon" title="Настройки" aria-label="Настройки">⚙</button></header><main><div class="surface site"><div class="eyebrow">Текущий сайт</div><strong id="site">—</strong><div id="count" class="muted"></div></div><div id="message" role="status" class="message" hidden></div><button id="login" class="primary" hidden>Открыть панель</button><button id="allow" class="secondary" hidden>Разрешить показ на сайте</button><button id="show" class="primary" hidden>Показать выбор на странице</button><button id="reload" class="secondary">Обновить</button></main><footer><span>Personal Panel · 1.4.0</span><span id="time"></span></footer><script type="module" src="popup.js"></script></body></html>
++<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Учётные записи</title><link rel="stylesheet" href="style.css"></head><body class="popup"><header><img src="icons/48.png" alt=""><div><h1>Учётные записи</h1><p id="status" role="status">Подключение к панели…</p></div><button id="settings" class="icon" title="Настройки" aria-label="Настройки">⚙</button></header><main><div class="surface site"><div class="eyebrow">Текущий сайт</div><strong id="site">—</strong><div id="count" class="muted"></div></div><div id="message" role="status" class="message" hidden></div><button id="login" class="primary" hidden>Открыть панель</button><button id="allow" class="secondary" hidden>Разрешить показ на сайте</button><button id="show" class="primary" hidden>Показать выбор на странице</button><button id="reload" class="secondary">Обновить</button></main><footer><span>Personal Panel · 1.5.0</span><span id="time"></span></footer><script type="module" src="popup.js"></script></body></html>
+diff --git a/extensions/chrome/popup.js b/extensions/chrome/popup.js
+index 9452c88..7addab3 100644
+--- a/extensions/chrome/popup.js
++++ b/extensions/chrome/popup.js
+@@ -25,14 +25,14 @@ async function load(){
+   try {
+     [tab]=await chrome.tabs.query({active:true,currentWindow:true});origin=siteOrigin(tab?.url);$('site').textContent=origin||'Недоступный адрес';
+     const session=await api('session');$('status').textContent='Подключено · '+session.user;
+-    if(!origin||tab.incognito||origin===await panelOrigin()){message('Откройте страницу входа в веб-почту.','info');return;}
++    if(!origin||tab.incognito||origin===await panelOrigin()){message('Откройте страницу входа.','info');return;}
+     const {counts}=await api('counts');
+     const count=counts[origin]||0;
+     $('count').textContent='Найдено: '+count;
+-    if(!count){message('Нет подходящих ящиков. Проверьте адрес веб-почты у почтового домена.','info');return;}
++    if(!count){message('Нет подходящих аккаунтов. Проверьте адрес и данные учётной записи в панели.','info');return;}
+     const allowed=await chrome.permissions.contains({origins:[sitePermission(origin)]});
+     $('allow').hidden=allowed;$('show').hidden=!allowed;
+-    message(!origin.startsWith('https://')?'Заполнение доступно только через HTTPS.':allowed?'Выбор ящика появляется прямо на странице входа.':'Однократно разрешите показ на этом сайте.','info');
++    message(!origin.startsWith('https://')?'Заполнение доступно только через HTTPS.':allowed?'Выбор аккаунта появляется прямо на странице входа.':'Однократно разрешите показ на этом сайте.','info');
+   }catch(e){$('status').textContent='Не подключено';message(e.message||'Ошибка подключения.');$('login').hidden=false;}finally{setBusy(false);}
+ }
+ $('settings').onclick=()=>chrome.runtime.openOptionsPage();$('reload').onclick=load;
+diff --git a/tests/Feature/BrowserAccessTest.php b/tests/Feature/BrowserAccessTest.php
+index b130229..86ed51d 100644
+--- a/tests/Feature/BrowserAccessTest.php
++++ b/tests/Feature/BrowserAccessTest.php
+@@ -12,7 +12,7 @@ protected function setUp(): void { parent::setUp(); config(['app.key'=>'base64:'
+     private function domain(User $user, string $host='mail.example.test'): EmailDomain {
+         $d=new EmailDomain(['name'=>'example.test','webmail_host'=>$host]);$d->user_id=$user->id;$d->save();return $d;
+     }
+-    public function test_mail_only_and_owner_scoped_matches(): void
++    public function test_mail_and_website_owner_scoped_matches(): void
+     {
+         $owner=User::factory()->create();$other=User::factory()->create();
+         $d=$this->domain($owner);$foreign=$this->domain($other);
+@@ -23,14 +23,14 @@ public function test_mail_only_and_owner_scoped_matches(): void
+         $base='/admin/browser-access-api/';$h=['X-Panel-Browser-Access'=>'1','X-CSRF-TOKEN'=>'synthetic-csrf'];
+         $this->getJson($base.'session',$h)->assertUnauthorized();
+         $this->actingAs($owner)->withSession(['_token'=>'synthetic-csrf']);
+-        $this->getJson($base.'session',$h)->assertOk()->assertJsonPath('version',2);
+-        $this->postJson($base.'counts',[],$h)->assertOk()->assertJsonPath('counts',['https://mail.example.test'=>1,'http://mail.example.test'=>1]);
+-        foreach(['https','http'] as $scheme) $this->postJson($base.'matches',['origin'=>$scheme.'://mail.example.test'],$h)->assertOk()->assertJsonCount(1,'accounts')->assertJsonPath('accounts.0.email','user@example.test')->assertJsonPath('accounts.0.login','user')->assertDontSee('synthetic-mail');
++        $this->getJson($base.'session',$h)->assertOk()->assertJsonPath('version',3);
++        $this->postJson($base.'counts',[],$h)->assertOk()->assertJsonPath('counts',['https://mail.example.test'=>2,'http://mail.example.test'=>1]);
++        foreach(['https','http'] as $scheme) $this->postJson($base.'matches',['origin'=>$scheme.'://mail.example.test'],$h)->assertOk()->assertJsonCount($scheme==='https'?2:1,'accounts')->assertJsonPath('accounts.0.email','user@example.test')->assertJsonPath('accounts.0.login','user')->assertDontSee('synthetic-mail');
+         $payload=['source'=>'email','id'=>$mail->id,'origin'=>'https://mail.example.test'];
+         $this->postJson($base.'reveal',$payload,$h)->assertOk()->assertJsonPath('password','synthetic-mail');
+         $this->postJson($base.'reveal',array_replace($payload,['origin'=>'http://mail.example.test']),$h)->assertForbidden();
+         foreach(['https://mail.example.test.evil.test','https://mail.example.test:1500','https://sub.mail.example.test'] as $url) $this->postJson($base.'reveal',array_replace($payload,['origin'=>$url]),$h)->assertNotFound();
+-        $this->postJson($base.'reveal',array_replace($payload,['source'=>'website','id'=>$account->id]),$h)->assertNotFound();
++        $this->postJson($base.'reveal',array_replace($payload,['source'=>'website','id'=>$account->id]),$h)->assertOk()->assertJsonPath('password','synthetic-site');
+         $this->postJson($base.'reveal',$payload,['X-Panel-Browser-Access'=>'1'])->assertStatus(419);
+         $this->flushSession();$this->actingAs($other)->withSession(['_token'=>'synthetic-csrf']);
+         $this->postJson($base.'reveal',$payload,$h)->assertNotFound();
+@@ -39,7 +39,7 @@ public function test_mail_domain_backup_and_legacy_upgrade(): void
+     {
+         $u=User::factory()->create();$d=$this->domain($u);
+         $u->emailAccounts()->create(['login'=>'user@example.test','email_domain_id'=>$d->id,'password'=>'synthetic-mail']);
+-        $snap=app(PersonalBackup::class)->snapshot($u,true);$this->assertSame(14,BackupSchema::VERSION);
++        $snap=app(PersonalBackup::class)->snapshot($u,true);$this->assertSame(15,BackupSchema::VERSION);
+         $target=User::factory()->create();app(BackupRestore::class)->restore($target,$snap,true);
+         $this->assertSame('mail.example.test',$target->emailAccounts()->sole()->emailDomain->webmail_host);
+         $this->assertSame('synthetic-mail',$target->emailAccounts()->sole()->password);
+diff --git a/tests/browser-extension/test_inline_picker.py b/tests/browser-extension/test_inline_picker.py
+index 928268b..391cf42 100644
+--- a/tests/browser-extension/test_inline_picker.py
++++ b/tests/browser-extension/test_inline_picker.py
+@@ -6,13 +6,13 @@ picker=(root/'picker.js').read_text(); inline=(root/'inline.js').read_text()
+ with sync_playwright() as p:
+  b=p.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox']);page=b.new_page(viewport={'width':1000,'height':750}); errors=[];page.on('pageerror',lambda e: errors.append(str(e)))
+  def init(protocol='https',body=''):
+-  page.goto('about:blank');page.set_content('<html><body>'+body+'</body></html>');page.evaluate('(protocol)=>window.testLocation={origin:protocol+"://example.test",protocol:protocol+":",href:protocol+"://example.test/login",pathname:"/login"}',protocol);page.evaluate('''() => {window.calls=[];window.rows=[{id:1,source:'email',email:'alice@example.com',login:'alice'},{id:2,source:'email',email:'bob@example.com',login:'bob'}]; const attach=Element.prototype.attachShadow;Element.prototype.attachShadow=function(o){return attach.call(this,{...o,mode:'open'})};window.chrome={runtime:{id:'test',onMessage:{addListener(){}},sendMessage:async m=>{calls.push(m);if(m.type==='inline-matches')return {ok:true,accounts:rows};if(m.type==='inline-fill'){const probe=window.__ppInspectOrFill(testLocation.origin);return window.__ppInspectOrFill(testLocation.origin,{login:'bob',email:'bob@example.com',password:'fake-password'},probe.mode,'email')}}}};}''');page.add_script_tag(content=form.replace('location.','testLocation.').replace('new URL(form.action,testLocation.href)','new URL(form.getAttribute("action")||testLocation.href,testLocation.href)'));page.add_script_tag(content=picker);page.add_script_tag(content=inline.replace('location.','testLocation.'))
++  page.goto('about:blank');page.set_content('<html><body>'+body+'</body></html>');page.evaluate('(protocol)=>window.testLocation={origin:protocol+"://example.test",protocol:protocol+":",href:protocol+"://example.test/login",pathname:"/login"}',protocol);page.evaluate('''() => {window.calls=[];window.rows=[{id:1,source:'email',email:'alice@example.com',label:'alice@example.com',login:'alice'},{id:2,source:'email',email:'bob@example.com',label:'bob@example.com',login:'bob'}]; const attach=Element.prototype.attachShadow;Element.prototype.attachShadow=function(o){return attach.call(this,{...o,mode:'open'})};window.chrome={runtime:{id:'test',onMessage:{addListener(){}},sendMessage:async m=>{calls.push(m);if(m.type==='inline-matches')return {ok:true,accounts:rows};if(m.type==='inline-fill'){const probe=window.__ppInspectOrFill(testLocation.origin);return window.__ppInspectOrFill(testLocation.origin,{login:'bob',email:'bob@example.com',password:'fake-password'},probe.mode,'email')}}}};}''');page.add_script_tag(content=form.replace('location.','testLocation.').replace('new URL(form.action,testLocation.href)','new URL(form.getAttribute("action")||testLocation.href,testLocation.href)'));page.add_script_tag(content=picker);page.add_script_tag(content=inline.replace('location.','testLocation.'))
+  init(body='<form method="post"><input name="email" type="email" autocomplete="username"><input type="password" name="password"><button>Войти</button></form>')
+- page.get_by_text('Почтовые ящики · 2').wait_for(); inp=page.get_by_role('combobox'); fill=page.get_by_role('button',name='Заполнить');assert not fill.is_enabled();inp.click();inp.press_sequentially('bob');page.get_by_role('option',name='bob@example.com').click();assert inp.input_value()=='bob@example.com';assert fill.is_enabled();fill.click();assert page.locator('input[name=email]').input_value()=='bob@example.com';assert page.locator('input[name=password]').input_value()=='fake-password';assert page.evaluate('calls.filter(x=>x.type===\'inline-fill\').length')==1;print('PASS search, selection, trusted click, email/password fill')
+- page.unroute_all();init(body='<h1>Inbox</h1>');page.wait_for_timeout(300);assert page.get_by_text('Почтовые ящики · 2').count()==0;page.evaluate("document.body.insertAdjacentHTML('beforeend','<form method=post><input name=username autocomplete=username><input type=password></form>')");page.get_by_text('Почтовые ящики · 2').wait_for();print('PASS no form, dynamically inserted form')
+- page.evaluate("document.querySelector('form').remove()");page.wait_for_timeout(350);assert not page.get_by_text('Почтовые ящики · 2').is_visible();print('PASS hide after form removal')
+- page.unroute_all();init('http',body='<form method=post><input name=username autocomplete=username><input type=password></form>');page.get_by_text('Почтовые ящики · 2').wait_for();page.get_by_role('combobox').click();page.get_by_role('option',name='bob@example.com').click();assert not page.get_by_role('button',name='Заполнить').is_enabled();print('PASS HTTP no fill')
+- page.unroute_all();init(body='<form method=post><input name=username autocomplete=username><input type=password autocomplete=new-password><input type=password></form>');page.wait_for_timeout(300);assert page.get_by_text('Почтовые ящики · 2').count()==0;print('PASS registration form suppressed')
+- page.unroute_all();init(body='<form method=post action="/login"><input name=username autocomplete=username></form>');page.get_by_text('Почтовые ящики · 2').wait_for();print('PASS two-step login detection')
+- page.unroute_all();init(body='<form method=get><input name=username autocomplete=username><input type=password></form>');page.wait_for_timeout(300);assert page.get_by_text('Почтовые ящики · 2').count()==0;print('PASS unsafe GET login not injected')
++ page.get_by_text('Учётные записи · 2').wait_for(); inp=page.get_by_role('combobox'); fill=page.get_by_role('button',name='Заполнить');assert not fill.is_enabled();inp.click();inp.press_sequentially('bob');page.get_by_role('option',name='bob@example.com').click();assert inp.input_value()=='bob@example.com';assert fill.is_enabled();fill.click();assert page.locator('input[name=email]').input_value()=='bob@example.com';assert page.locator('input[name=password]').input_value()=='fake-password';assert page.evaluate('calls.filter(x=>x.type===\'inline-fill\').length')==1;print('PASS search, selection, trusted click, email/password fill')
++ page.unroute_all();init(body='<h1>Inbox</h1>');page.wait_for_timeout(300);assert page.get_by_text('Учётные записи · 2').count()==0;page.evaluate("document.body.insertAdjacentHTML('beforeend','<form method=post><input name=username autocomplete=username><input type=password></form>')");page.get_by_text('Учётные записи · 2').wait_for();print('PASS no form, dynamically inserted form')
++ page.evaluate("document.querySelector('form').remove()");page.wait_for_timeout(350);assert not page.get_by_text('Учётные записи · 2').is_visible();print('PASS hide after form removal')
++ page.unroute_all();init('http',body='<form method=post><input name=username autocomplete=username><input type=password></form>');page.get_by_text('Учётные записи · 2').wait_for();page.get_by_role('combobox').click();page.get_by_role('option',name='bob@example.com').click();assert not page.get_by_role('button',name='Заполнить').is_enabled();print('PASS HTTP no fill')
++ page.unroute_all();init(body='<form method=post><input name=username autocomplete=username><input type=password autocomplete=new-password><input type=password></form>');page.wait_for_timeout(300);assert page.get_by_text('Учётные записи · 2').count()==0;print('PASS registration form suppressed')
++ page.unroute_all();init(body='<form method=post action="/login"><input name=username autocomplete=username></form>');page.get_by_text('Учётные записи · 2').wait_for();print('PASS two-step login detection')
++ page.unroute_all();init(body='<form method=get><input name=username autocomplete=username><input type=password></form>');page.wait_for_timeout(300);assert page.get_by_text('Учётные записи · 2').count()==0;print('PASS unsafe GET login not injected')
+  assert not errors,errors;b.close()
