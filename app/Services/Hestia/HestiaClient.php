@@ -105,6 +105,17 @@ final class HestiaClient
         return $this->call('v-list-web-domains', [self::user($user), 'json']);
     }
 
+    public function mailDomains(string $user): array
+    {
+        return $this->call('v-list-mail-domains', [self::user($user), 'json']);
+    }
+
+    public function mailAccounts(string $user, string $domain): array
+    {
+        if (\App\Models\EmailDomain::normalizeHost($domain) !== $domain) throw new HestiaException('Некорректный почтовый домен.');
+        return $this->call('v-list-mail-accounts', [self::user($user), $domain, 'json']);
+    }
+
     private function call(string $command, array $arguments): array
     {
         $payload = [
@@ -146,6 +157,7 @@ final class HestiaClient
             throw new HestiaException('HestiaCP отклонила команду (код '.trim($body).'). Проверьте профиль API и разрешённый IP.');
         }
         if ($body === '') {
+            if (in_array($command, ['v-list-mail-domains','v-list-mail-accounts','v-list-users'], true)) throw new HestiaException('Пустой ответ HestiaCP; импорт отменён.');
             return [];
         }
 

@@ -84,6 +84,7 @@ class EmailAccountResource extends Resource
         return \App\Filament\Support\PanelTable::apply($table)->columns([
             TextColumn::make('login')->label('E-mail')->searchable()->sortable(),
             TextColumn::make('emailDomain.name')->label('Почтовый домен')->placeholder('Не выбран')->sortable(),
+            TextColumn::make('hestia_status')->label('Статус HestiaCP')->formatStateUsing(fn($state)=>match($state){'active'=>'Активен','suspended'=>'Приостановлен','missing'=>'Отсутствует','unknown'=>'Неизвестен',default=>'—'}),
             TextColumn::make('emailDomain.webmail_host')->label('Веб-почта')->placeholder('Не настроена'),
         ])->defaultSort('login')->recordActions([
             self::revealPasswordAction(),

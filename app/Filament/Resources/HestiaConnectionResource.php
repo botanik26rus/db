@@ -100,6 +100,8 @@ class HestiaConnectionResource extends Resource
         ]);
     }
 
+    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedHestiaMailDomains::class]; }
+
     public static function getPages(): array
     {
         return ['index' => Pages\ListHestiaConnections::route('/'), 'create' => Pages\CreateHestiaConnection::route('/create'), 'edit' => Pages\EditHestiaConnection::route('/{record}/edit')];

@@ -22,6 +22,7 @@ class EmailAccount extends Model
     protected static function booted(): void
     {
         static::saving(function (self $account): void {
+            if ($account->exists && $account->isDirty('login') && !$account->isDirty('hestia_status')) $account->hestia_status = null;
             if ($account->email_domain_id === null) return; // legacy addresses remain usable
             $domain = EmailDomain::query()->ownedBy($account->user_id)->find($account->email_domain_id);
             if (!$domain || EmailDomain::fromAddress($account->login) !== $domain->name) {

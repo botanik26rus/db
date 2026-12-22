@@ -10,7 +10,7 @@ class ManageEmailDomains extends ManageRecords
     protected static string $resource = EmailDomainResource::class;
     protected function getHeaderActions(): array
     {
-        return [Action::make('mailboxes')->label('Почтовые ящики')->icon('heroicon-o-envelope')->url(EmailAccountResource::getUrl()),
+        return [\App\Filament\Support\HestiaMailAction::make(), Action::make('mailboxes')->label('Почтовые ящики')->icon('heroicon-o-envelope')->url(EmailAccountResource::getUrl()),
             CreateAction::make()->label('Добавить домен')->icon('heroicon-o-plus')->using(function(array $data): EmailDomain {
                 Gate::authorize('create',EmailDomain::class);
                 $domain = new EmailDomain($data); $domain->user_id=auth()->id(); $domain->save(); return $domain;

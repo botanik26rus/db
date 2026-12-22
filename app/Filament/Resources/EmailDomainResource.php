@@ -16,7 +16,9 @@ use Illuminate\Validation\Rule;
 class EmailDomainResource extends Resource
 {
     protected static ?string $model = EmailDomain::class;
-    protected static bool $shouldRegisterNavigation = false;
+    protected static string | \UnitEnum | null $navigationGroup = 'Контактные данные';
+    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-globe-alt';
+    protected static ?int $navigationSort = 2;
     protected static ?string $modelLabel = 'почтовый домен';
     protected static ?string $pluralModelLabel = 'Почтовые домены';
     protected static ?string $recordTitleAttribute = 'name';
@@ -39,6 +41,9 @@ class EmailDomainResource extends Resource
         return \App\Filament\Support\PanelTable::apply($table)->columns([
             TextColumn::make('name')->label('Почтовый домен')->searchable()->sortable(),
             TextColumn::make('webmail_host')->label('Веб-почта')->placeholder('Не настроена')->searchable(),
+            TextColumn::make('hestiaConnection.label')->label('HestiaCP')->placeholder('—'),
+            TextColumn::make('hestia_user')->label('Пользователь')->toggleable(),
+            TextColumn::make('hestia_status')->label('Статус HestiaCP')->formatStateUsing(fn($state)=>match($state){'active'=>'Активен','suspended'=>'Приостановлен','missing'=>'Отсутствует','unknown'=>'Неизвестен',default=>'—'}),
             TextColumn::make('accounts_count')->label('Ящиков')->counts(['accounts'=>fn($q)=>$q->ownedBy(auth()->id())]),
         ])->defaultSort('name')->recordActions([
             Actions\Action::make('relatedRecords')->label('Связанные записи')->icon('heroicon-o-link')

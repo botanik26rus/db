@@ -194,6 +194,17 @@ final class BackupRestore
             $data['tables']['hestia_connections'] = [];
             $data['version'] = 14;
         }
+        if (($data['version'] ?? null) === 14) {
+            foreach (['email_domains'=>['hestia_connection_id'=>null,'hestia_user'=>null,'hestia_status'=>null], 'email_accounts'=>['hestia_status'=>null]] as $table=>$defaults) {
+                if (!is_array($data['tables'][$table]??null)) throw new RuntimeException('Invalid legacy mail backup');
+                foreach ($data['tables'][$table] as &$row) {
+                    if (!is_array($row) || array_intersect_key($row,$defaults)) throw new RuntimeException('Invalid legacy mail row');
+                    $row += $defaults;
+                }
+                unset($row);
+            }
+            $data['version']=15;
+        }
         return $data;
     }
 

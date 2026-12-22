@@ -35,6 +35,7 @@ class EmailDomain extends Model
     protected static function booted(): void
     {
         static::saving(function (self $domain): void {
+            if ($domain->hestia_connection_id !== null && !HestiaConnection::query()->ownedBy($domain->user_id)->whereKey($domain->hestia_connection_id)->exists()) throw ValidationException::withMessages(['hestia_connection_id'=>'Выберите собственное подключение.']);
             $name = self::normalizeHost($domain->name);
             $host = self::normalizeHost($domain->webmail_host, true);
             if ($name === null) throw ValidationException::withMessages(['name'=>'Укажите почтовый домен без протокола.']);
@@ -46,5 +47,6 @@ class EmailDomain extends Model
         });
     }
 
+    public function hestiaConnection(): \Illuminate\Database\Eloquent\Relations\BelongsTo { return $this->belongsTo(HestiaConnection::class); }
     public function accounts(): HasMany { return $this->hasMany(EmailAccount::class); }
 }

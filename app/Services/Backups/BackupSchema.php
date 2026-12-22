@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 14;
+    public const VERSION = 15;
     public const OK_TABLES = ['ok_accounts','ok_applications','ok_account_tokens'];
     public const BROWSER_TABLES = ['website_accounts', 'website_databases', 'email_accounts', 'registrar_accounts', 'vps_hosters', 'vps_server_accounts', 'vk_accounts', 'phone_numbers'];
     public const VK_TASK_DEFAULTS = ['vk_accounts'=>['friend_token_policy'=>'auto','stats_auto_enabled'=>true], 'vk_account_tokens'=>['source'=>'oauth','permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'for_friends'=>null]];
@@ -27,8 +27,8 @@ final class BackupSchema
         'domain_registrars' => [DomainRegistrar::class, 'Регистраторы', ['name','website','api_driver'], [], []],
         'registrar_accounts' => [RegistrarAccount::class, 'Учётные записи регистраторов', ['domain_registrar_id','label', 'browser_enabled','browser_url','browser_login'], ['credentials','browser_password'], ['domain_registrar_id'=>'domain_registrars']],
         'domains' => [Domain::class, 'Домены', ['name','domain_registrar_id','registrar_account_id','external_service_id','external_state','external_service_type','external_subtype','external_uplink_id','registered_on','expires_on','api_synced_at', ...Domain::DNS_FIELDS], [], ['domain_registrar_id'=>'domain_registrars','registrar_account_id'=>'registrar_accounts']],
-        'email_domains' => [EmailDomain::class, 'Почтовые домены', ['name','webmail_host'], [], []],
-        'email_accounts' => [EmailAccount::class, 'Электронная почта', ['login', 'browser_enabled','browser_url','email_domain_id'], ['password'], ['email_domain_id'=>'email_domains']],
+        'email_domains' => [EmailDomain::class, 'Почтовые домены', ['name','webmail_host','hestia_connection_id','hestia_user','hestia_status'], [], ['hestia_connection_id'=>'hestia_connections']],
+        'email_accounts' => [EmailAccount::class, 'Электронная почта', ['login', 'browser_enabled','browser_url','email_domain_id','hestia_status'], ['password'], ['email_domain_id'=>'email_domains']],
         'persons' => [Person::class, 'Персоны', ['name','notes'], [], []],
         'mobile_devices' => [MobileDevice::class, 'Телефоны', ['name','notes'], [], []],
         'mobile_device_slots' => [MobileDeviceSlot::class, 'Слоты телефонов', ['mobile_device_id','slot_number','imei'], [], ['mobile_device_id'=>'mobile_devices']],
@@ -51,7 +51,8 @@ final class BackupSchema
 
     public static function nullableLink(string $table, string $field): bool
     {
-        return ($table === 'ok_account_tokens' && $field === 'ok_application_id')
+        return ($table === 'email_domains' && $field === 'hestia_connection_id')
+            || ($table === 'ok_account_tokens' && $field === 'ok_application_id')
             || ($table === 'vk_accounts' && $field === 'phone_number_id')
             || ($table === 'email_accounts' && $field === 'email_domain_id')
             || ($table === 'websites' && in_array($field, ['domain_id','cms_platform_id','vps_hoster_id','vps_server_id'], true))
