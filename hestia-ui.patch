@@ -1,0 +1,300 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 5dc3643..7c41a65 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -173,6 +173,8 @@ ## Взаимные связи сущностей, локальный телеф
+ - Chrome 1.3.0: основная UI — закрытый Shadow DOM непосредственно рядом с формой входа на разрешённом совпадающем веб-хосте. Popup больше не выбирает аккаунт и не запрашивает пароль, только состояние, подключение, разрешения, повторный показ. Использовать единый `form.js` (self-contained функция, импорт service worker и изолированный content script) для обнаружения и заполнения; только явный доверенный клик, точный origin, разрешение на хост, активная вкладка, документ, HTTPS, серверная owner scope/CSRF. Пароль не сохранять и не выводить в UI, не отправлять форму, не запрашивать широкие разрешения без отдельного согласования. Номер версии в manifest, popup/options/README обновлять при каждом выпуске; скачиваемый ZIP и ссылка в панели формируются динамически. Учитывать новые разрешённые хосты после явного действия пользователя.
+ ## HestiaCP: импорт сайтов
+ 
++- Подключения управляются самостоятельным ресурсом HestiaConnectionResource в группе «Веб-инфраструктура», по стандарту PanelTable/CreateInventoryRecord. Проверка API отдельная, сохранение не требует сети. В списке сайтов только импорт и переход к подключениям; единственное сохранённое подключение выбирается автоматически. Новых миграций для этой UI-дельты нет.
++
+ - Ручное действие `importHestia` находится в списке «Сайты». Импорт возможен для одного указанного пользователя HestiaCP или всех пользователей; во втором случае нужен административный ключ. Разрешены только HTTPS endpoint сервера или стандартный `/api/`, Access/Secret Key и читающие команды `v-list-users json`, `v-list-web-domains USER json`. Пароль, legacy API key, операции записи HestiaCP и произвольные API-пути не использовать. Ключи передавать как hash=Access:Secret, returncode=no. Сохранённые подключения hestia_connections принадлежат владельцу, оба ключа encrypted и hidden; не подставлять в формы. При изменении endpoint требовать новые ключи. Backup v14: ключи только в явно выбранном секретном ZIP; v13 обновляется добавлением пустой таблицы. Не раскрывать сырые ответы и секреты.
+ - Сопоставление только внутри текущего владельца по нормализованному хосту корневого HTTP/HTTPS URL, включая IDN и стандартные порты. Не давать Super Admin доступ к чужим сайтам. Неоднозначные локальные дубли, повторы и некорректные удалённые строки пропускать. Все удалённые чтения завершать до транзакции; локальные записи при ошибке API сохранять.
+ - Повторный импорт обновляет только URL, статус и непустой `DOCUMENT_ROOT`/`DOCROOT` сопоставленного сайта. Название, заметки, `started_on`, CMS, домен, хостер, VPS и владельца не перезаписывать. В модальном окне можно задать общие CMS, версию платформы, тип размещения, собственного хостера/VPS и заметку для всех **новых** записей; VPS определяет хостера и тип `vps`. Эти значения проверять на сервере до сетевого запроса, не применять к существующим сайтам и не назначать один домен всем записям. Алиасы, IP и backend доступны в заметках новых записей, алиасы не создают отдельные сайты. Локальные сайты, отсутствующие в HestiaCP, не удалять; связи по совпадению имени не угадывать.
+diff --git a/INSTALL.md b/INSTALL.md
+index c6e4e39..2d5f90d 100644
+--- a/INSTALL.md
++++ b/INSTALL.md
+@@ -204,7 +204,7 @@ ### HestiaCP: импорт сайтов
+ 
+ 1. Включите REST API в настройках сервера HestiaCP и разрешите **фактический исходящий IP сервера Digital Inventory**, с которого выполняются исходящие HTTPS-запросы. Это не IP браузера. На одном сервере это может быть loopback или адрес интерфейса, в зависимости от DNS и маршрута; используйте имя панели с действительным TLS-сертификатом. Не используйте `allow-all` ради упрощения настройки. Разрешите исходящее соединение на HTTPS-порт панели, обычно 8083; TLS-сертификат должен проходить стандартную проверку PHP.
+ 2. Используйте только Access/Secret Key. Пароль и прежний общий API key в HestiaCP считаются устаревшими и этой интеграцией не поддерживаются. Для всех пользователей создайте ключ начального администратора с отдельным профилем, содержащим только `ROLE='admin'` и `COMMANDS='v-list-users,v-list-web-domains'`. Для импорта одного своего аккаунта, если это разрешено версией и политикой HestiaCP, достаточно пользовательского профиля с `ROLE='user'` и `COMMANDS='v-list-web-domains'`. Не выдавайте профилю `*` или команды изменения.
+-3. Ключи можно сохранить через «HestiaCP: сохранить подключение» после проверки API. Оба ключа шифруются APP_KEY, экспортируются только в секретном ZIP; обычный импорт может использовать разовые ключи. Не включайте журналирование HTTP-тел, Livewire payload или отладчики запросов: форма всё равно передаёт введённые ключи серверу для одного запроса. На production обязательны `APP_DEBUG=false` и HTTPS самой панели Digital Inventory.
++3. Ключи сохраняются в разделе «Веб-инфраструктура → Подключения HestiaCP». Проверка API выполняется отдельным действием в таблице или карточке; сохранение не требует доступности панели. Оба ключа шифруются APP_KEY, экспортируются только в секретном ZIP; обычный импорт может использовать разовые ключи. Не включайте журналирование HTTP-тел, Livewire payload или отладчики запросов: форма всё равно передаёт введённые ключи серверу для одного запроса. На production обязательны `APP_DEBUG=false` и HTTPS самой панели Digital Inventory.
+ 4. Импорт отправляет только читающие `v-list-users json` (когда пользователь не указан) и `v-list-web-domains USER json`. Он не создаёт, не изменяет, не приостанавливает и не удаляет объекты HestiaCP. Домены сопоставляются по нормализованному хосту внутри текущего владельца, включая IDN; HTTP/HTTPS и стандартные порты не создают дубль. Алиасы сохраняются в заметках новых сайтов, а не становятся отдельными записями.
+ 5. Повторный запуск кнопки обновляет у сопоставленных записей всех выбранных пользователей HestiaCP URL, статус и непустой путь `DOCUMENT_ROOT`. Название, заметки, дата начала, CMS, домен, хостер, VPS и владелец сохраняются. Отсутствующие в ответе локальные сайты не удаляются. Неоднозначные локальные дубли и повторы/ошибочные строки ответа пропускаются. CMS, регистратор, домен и хостинг по имени не угадываются. Почта и пароли ящиков этой функцией не запрашиваются. Автоматического фонового расписания нет: синхронизация выполняется явным нажатием кнопки.
+ 
+diff --git a/README.md b/README.md
+index a39fe1f..7da802e 100644
+--- a/README.md
++++ b/README.md
+@@ -16,7 +16,7 @@ ### Текущие возможности
+ - Учёт аккаунтов ВКонтакте: поиск по VK ID, имени, email, логину/телефону и короткому адресу, сортировка и фильтр статуса токена, ручная проверка из списка.
+ - Электронная почта, телефоны и их слоты с IMEI, физические SIM, eSIM, виртуальные номера, адаптеры eSIM с профилями и персоны.
+ - Хостеры, VPS-серверы, IP-адреса, серверные доступы и сроки оплаты.
+-- Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями; ручной импорт веб-доменов из HestiaCP для одного или всех пользователей панели, сохранённые зашифрованные подключения.
++- Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями; ручной импорт веб-доменов из HestiaCP для одного или всех пользователей панели, сохранённые зашифрованные подключения в отдельном разделе «Подключения HestiaCP».
+ - Многопользовательская панель с разграничением доступа к записям пользователей и общими справочниками.
+ - Экспорт Excel с гиперссылками и связями, JSON и ZIP; восстановление из JSON/ZIP. Секреты включаются в ZIP при выбранном режиме; пароль архива необязателен. Незащищённый архив с секретами требует осторожного хранения.
+ - Единый адаптивный интерфейс на Filament, светлая и тёмная темы.
+diff --git a/app/Filament/Resources/HestiaConnectionResource.php b/app/Filament/Resources/HestiaConnectionResource.php
+new file mode 100644
+index 0000000..5d3b558
+--- /dev/null
++++ b/app/Filament/Resources/HestiaConnectionResource.php
+@@ -0,0 +1,107 @@
++<?php
++
++namespace App\Filament\Resources;
++
++use App\Filament\Resources\HestiaConnectionResource\Pages;
++use App\Filament\Support\PanelTable;
++use App\Models\HestiaConnection;
++use App\Services\Hestia\{HestiaClient, HestiaException};
++use BackedEnum;
++use Filament\Actions\{Action, EditAction, DeleteAction};
++use Filament\Forms\Components\TextInput;
++use Filament\Notifications\Notification;
++use Filament\Resources\Resource;
++use Filament\Schemas\Components\Section;
++use Filament\Schemas\Schema;
++use Filament\Tables\Columns\TextColumn;
++use Filament\Tables\Table;
++use Illuminate\Database\Eloquent\Builder;
++use Illuminate\Support\Facades\Gate;
++use Illuminate\Validation\ValidationException;
++use UnitEnum;
++
++class HestiaConnectionResource extends Resource
++{
++    protected static ?string $model = HestiaConnection::class;
++    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-server-stack';
++    protected static string | UnitEnum | null $navigationGroup = 'Веб-инфраструктура';
++    protected static ?string $navigationLabel = 'Подключения HestiaCP';
++    protected static ?string $modelLabel = 'подключение HestiaCP';
++    protected static ?string $pluralModelLabel = 'Подключения HestiaCP';
++    protected static ?string $recordTitleAttribute = 'label';
++    protected static ?int $navigationSort = 5;
++
++    public static function getEloquentQuery(): Builder
++    {
++        return parent::getEloquentQuery()->ownedBy(auth()->id());
++    }
++
++    public static function form(Schema $schema): Schema
++    {
++        return $schema->components([
++            Section::make('Основное')->icon('heroicon-o-server-stack')->columns(2)->columnSpanFull()->schema([
++                TextInput::make('label')->label('Название')->required()->maxLength(255),
++                TextInput::make('panel_url')->label('Адрес панели')->required()->url()->maxLength(2048)
++                    ->placeholder('https://panel.example.com:8083')->helperText('HTTPS. Путь /api/ добавляется автоматически.'),
++            ]),
++            Section::make('Ключи API')->icon('heroicon-o-key')->columns(2)->columnSpanFull()
++                ->description('Ключи шифруются. При редактировании пустые поля сохраняют прежние ключи, если адрес не изменился.')->schema([
++                    TextInput::make('access_key')->label('Access Key')->password()->revealable()->autocomplete('new-password')->requiredOn('create')->maxLength(512),
++                    TextInput::make('secret_key')->label('Secret Key')->password()->revealable()->autocomplete('new-password')->requiredOn('create')->maxLength(1024),
++                ]),
++        ]);
++    }
++
++    public static function prepare(array $data, ?HestiaConnection $record = null): array
++    {
++        try {
++            $url = HestiaClient::endpoint($data['panel_url']);
++        } catch (HestiaException $e) {
++            throw ValidationException::withMessages(['data.panel_url' => $e->getMessage()]);
++        }
++        $same = $record && $record->panel_url === $url;
++        foreach (['access_key', 'secret_key'] as $field) {
++            if (blank($data[$field] ?? null)) {
++                if (! $same || blank($record->{$field})) {
++                    throw ValidationException::withMessages(['data.'.$field => 'Укажите ключ API. При смене адреса нужны оба ключа.']);
++                }
++                unset($data[$field]);
++            }
++        }
++        $data['panel_url'] = $url;
++        return $data;
++    }
++
++    public static function testAction(): Action
++    {
++        return Action::make('testApi')->label('Проверить API')->icon('heroicon-o-signal')
++            ->authorize(fn (HestiaConnection $record): bool => Gate::allows('view', $record))
++            ->action(function (HestiaConnection $record): void {
++                $record = self::getEloquentQuery()->findOrFail($record->id);
++                try {
++                    $client = HestiaClient::connect($record->panel_url, (string) $record->access_key, (string) $record->secret_key);
++                    $users = $client->users();
++                    foreach ($users as $user) { $client->domains($user); }
++                    Notification::make()->title('API доступен')->body('Пользователей панели: '.count($users))->success()->send();
++                } catch (HestiaException $e) {
++                    Notification::make()->title('Ошибка подключения')->body($e->getMessage())->danger()->send();
++                }
++            });
++    }
++
++    public static function table(Table $table): Table
++    {
++        return PanelTable::apply($table)->columns([
++            TextColumn::make('label')->label('Название')->searchable()->sortable()->weight(\Filament\Support\Enums\FontWeight::Medium),
++            TextColumn::make('panel_url')->label('Адрес панели')->searchable()->limit(70),
++            TextColumn::make('updated_at')->label('Изменено')->dateTime('d.m.Y H:i')->sortable(),
++        ])->defaultSort('label')->recordActions([
++            self::testAction(), EditAction::make()->label('Изменить'), DeleteAction::make()->label('Удалить'),
++        ]);
++    }
++
++    public static function getPages(): array
++    {
++        return ['index' => Pages\ListHestiaConnections::route('/'), 'create' => Pages\CreateHestiaConnection::route('/create'), 'edit' => Pages\EditHestiaConnection::route('/{record}/edit')];
++    }
++}
+diff --git a/app/Filament/Resources/HestiaConnectionResource/Pages/CreateHestiaConnection.php b/app/Filament/Resources/HestiaConnectionResource/Pages/CreateHestiaConnection.php
+new file mode 100644
+index 0000000..2aaab59
+--- /dev/null
++++ b/app/Filament/Resources/HestiaConnectionResource/Pages/CreateHestiaConnection.php
+@@ -0,0 +1,20 @@
++<?php
++namespace App\Filament\Resources\HestiaConnectionResource\Pages;
++
++use App\Filament\Resources\HestiaConnectionResource;
++use App\Filament\Support\CreateInventoryRecord;
++use App\Models\HestiaConnection;
++use Illuminate\Database\Eloquent\Model;
++
++class CreateHestiaConnection extends CreateInventoryRecord
++{
++    protected static string $resource = HestiaConnectionResource::class;
++    protected function handleRecordCreation(array $data): Model
++    {
++        $record = new HestiaConnection(HestiaConnectionResource::prepare($data));
++        $record->owner()->associate(auth()->user());
++        $record->save();
++        return $record;
++    }
++    protected function afterCreate(): void { $this->data['access_key'] = $this->data['secret_key'] = null; }
++}
+diff --git a/app/Filament/Resources/HestiaConnectionResource/Pages/EditHestiaConnection.php b/app/Filament/Resources/HestiaConnectionResource/Pages/EditHestiaConnection.php
+new file mode 100644
+index 0000000..3d470fd
+--- /dev/null
++++ b/app/Filament/Resources/HestiaConnectionResource/Pages/EditHestiaConnection.php
+@@ -0,0 +1,15 @@
++<?php
++namespace App\Filament\Resources\HestiaConnectionResource\Pages;
++
++use App\Filament\Resources\HestiaConnectionResource;
++use Filament\Actions\DeleteAction;
++use Filament\Resources\Pages\EditRecord;
++
++class EditHestiaConnection extends EditRecord
++{
++    protected static string $resource = HestiaConnectionResource::class;
++    protected function mutateFormDataBeforeFill(array $data): array { unset($data['access_key'], $data['secret_key']); return $data; }
++    protected function mutateFormDataBeforeSave(array $data): array { return HestiaConnectionResource::prepare($data, $this->record); }
++    protected function afterSave(): void { $this->data['access_key'] = $this->data['secret_key'] = null; }
++    protected function getHeaderActions(): array { return [HestiaConnectionResource::testAction(), DeleteAction::make()->label('Удалить')]; }
++}
+diff --git a/app/Filament/Resources/HestiaConnectionResource/Pages/ListHestiaConnections.php b/app/Filament/Resources/HestiaConnectionResource/Pages/ListHestiaConnections.php
+new file mode 100644
+index 0000000..e205328
+--- /dev/null
++++ b/app/Filament/Resources/HestiaConnectionResource/Pages/ListHestiaConnections.php
+@@ -0,0 +1,15 @@
++<?php
++namespace App\Filament\Resources\HestiaConnectionResource\Pages;
++
++use App\Filament\Resources\{HestiaConnectionResource, WebsiteResource};
++use Filament\Actions\{Action, CreateAction};
++use Filament\Resources\Pages\ListRecords;
++
++class ListHestiaConnections extends ListRecords
++{
++    protected static string $resource = HestiaConnectionResource::class;
++    protected function getHeaderActions(): array
++    {
++        return [Action::make('websites')->label('Сайты')->icon('heroicon-o-globe-alt')->color('gray')->url(fn () => WebsiteResource::getUrl('index')), CreateAction::make()->label('Добавить подключение')->icon('heroicon-o-plus')];
++    }
++}
+diff --git a/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php b/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
+index 77d4eb6..2dba2cd 100644
+--- a/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
++++ b/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
+@@ -3,8 +3,9 @@
+ namespace App\Filament\Resources\WebsiteResource\Pages;
+ 
+ use App\Filament\Resources\WebsiteResource;
++use App\Filament\Resources\HestiaConnectionResource;
+ use App\Models\{CmsPlatform, HestiaConnection, VpsHoster, VpsServer, Website};
+-use App\Services\Hestia\{HestiaClient, HestiaException, HestiaWebsiteImporter};
++use App\Services\Hestia\{HestiaException, HestiaWebsiteImporter};
+ use Filament\Actions\{Action, CreateAction};
+ use Filament\Forms\Components\{Select, Textarea, TextInput};
+ use Filament\Notifications\Notification;
+@@ -28,7 +29,7 @@ protected function getHeaderActions(): array
+                 ->modalDescription('По умолчанию загружаются сайты всех пользователей HestiaCP. Новые записи будут добавлены, сопоставленные — обновлены; локальные сайты не удаляются. Только чтение API, можно выбрать сохранённое подключение.')
+                 ->modalSubmitActionLabel('Загрузить и обновить сайты')
+                 ->schema([
+-                    $this->connectionSelect()->live(),
++                    $this->connectionSelect()->live()->default(fn () => HestiaConnection::query()->ownedBy(auth()->id())->count() === 1 ? HestiaConnection::query()->ownedBy(auth()->id())->value('id') : null),
+                     TextInput::make('panel_url')
+                         ->label('Адрес панели')
+                         ->placeholder('https://panel.example.com:8083')
+@@ -106,50 +107,16 @@ protected function getHeaderActions(): array
+                         Notification::make()->title($e->getMessage())->danger()->send();
+                     }
+                 }),
+-            Action::make('saveHestiaConnection')->label('HestiaCP: сохранить подключение')
+-                ->authorize(fn (): bool => Gate::allows('create', Website::class))
+-                ->schema([
+-                    $this->connectionSelect()->helperText('Выберите подключение для изменения или оставьте пустым для создания.'),
+-                    TextInput::make('label')->label('Название')->required()->maxLength(255),
+-                    TextInput::make('panel_url')->label('HTTPS-адрес панели')->required()->url()->maxLength(2048),
+-                    TextInput::make('access_key')->label('Access Key')->password()->maxLength(512)->autocomplete('off'),
+-                    TextInput::make('secret_key')->label('Secret Key')->password()->maxLength(1024)->autocomplete('new-password'),
+-                ])->action(function (array $data): void {
+-                    try {
+-                        $record = $this->connection($data['connection_id'] ?? null);
+-                        $url = HestiaClient::endpoint($data['panel_url']);
+-                        $same = $record && $record->panel_url === $url;
+-                        $access = filled($data['access_key'] ?? null) ? $data['access_key'] : ($same ? $record->access_key : null);
+-                        $secret = filled($data['secret_key'] ?? null) ? $data['secret_key'] : ($same ? $record->secret_key : null);
+-                        HestiaClient::connect($url, (string) $access, (string) $secret)->users();
+-                        $record ??= new HestiaConnection;
+-                        $record->forceFill(['user_id' => auth()->id(), 'label' => $data['label'], 'panel_url' => $url, 'access_key' => $access, 'secret_key' => $secret])->save();
+-                        Notification::make()->title('Подключение проверено и сохранено')->success()->send();
+-                    } catch (HestiaException $e) { Notification::make()->title($e->getMessage())->danger()->send(); }
+-                }),
+-            Action::make('testHestiaConnection')->label('HestiaCP: проверить')
+-                ->authorize(fn (): bool => Gate::allows('create', Website::class))
+-                ->schema([$this->connectionSelect()->required()])->action(function (array $data): void {
+-                    try {
+-                        $c = $this->connectionData($data);
+-                        $client = HestiaClient::connect($c['panel_url'], $c['access_key'], $c['secret_key']);
+-                        $users = $client->users();
+-                        foreach ($users as $user) { $client->domains($user); }
+-                        Notification::make()->title('API доступен')->success()->send();
+-                    } catch (HestiaException $e) { Notification::make()->title($e->getMessage())->danger()->send(); }
+-                }),
+-            Action::make('deleteHestiaConnection')->label('HestiaCP: удалить подключение')->color('danger')
+-                ->authorize(fn (): bool => Gate::allows('create', Website::class))
+-                ->schema([$this->connectionSelect()->required()])->requiresConfirmation()->action(function (array $data): void {
+-                    $this->connection($data['connection_id'])->delete();
+-                    Notification::make()->title('Подключение удалено')->success()->send();
+-                }),
++            Action::make('manageHestiaConnections')->label('Подключения HestiaCP')
++                ->icon('heroicon-o-server-stack')->color('gray')
++                ->authorize(fn (): bool => Gate::allows('viewAny', HestiaConnection::class))
++                ->url(fn (): string => HestiaConnectionResource::getUrl('index')),
+             CreateAction::make()->label('Добавить сайт')->icon('heroicon-o-plus'),
+         ];
+     }
+     private function connectionSelect(): Select
+     {
+-        return Select::make('connection_id')->label('Сохранённое подключение')
++        return Select::make('connection_id')->label('Подключение HestiaCP')->placeholder('Ввести ключи вручную')->searchable()->helperText('Сохранённые подключения можно изменить в разделе «Подключения HestiaCP».')
+             ->options(fn () => HestiaConnection::query()->ownedBy(auth()->id())->orderBy('label')->pluck('label', 'id')->all())
+             ->rule(fn () => Rule::exists('hestia_connections', 'id')->where('user_id', auth()->id()));
+     }

@@ -3,8 +3,9 @@
 namespace App\Filament\Resources\WebsiteResource\Pages;
 
 use App\Filament\Resources\WebsiteResource;
+use App\Filament\Resources\HestiaConnectionResource;
 use App\Models\{CmsPlatform, HestiaConnection, VpsHoster, VpsServer, Website};
-use App\Services\Hestia\{HestiaClient, HestiaException, HestiaWebsiteImporter};
+use App\Services\Hestia\{HestiaException, HestiaWebsiteImporter};
 use Filament\Actions\{Action, CreateAction};
 use Filament\Forms\Components\{Select, Textarea, TextInput};
 use Filament\Notifications\Notification;
@@ -28,7 +29,7 @@ class ListWebsites extends ListRecords
                 ->modalDescription('По умолчанию загружаются сайты всех пользователей HestiaCP. Новые записи будут добавлены, сопоставленные — обновлены; локальные сайты не удаляются. Только чтение API, можно выбрать сохранённое подключение.')
                 ->modalSubmitActionLabel('Загрузить и обновить сайты')
                 ->schema([
-                    $this->connectionSelect()->live(),
+                    $this->connectionSelect()->live()->default(fn () => HestiaConnection::query()->ownedBy(auth()->id())->count() === 1 ? HestiaConnection::query()->ownedBy(auth()->id())->value('id') : null),
                     TextInput::make('panel_url')
                         ->label('Адрес панели')
                         ->placeholder('https://panel.example.com:8083')
@@ -106,50 +107,16 @@ class ListWebsites extends ListRecords
                         Notification::make()->title($e->getMessage())->danger()->send();
                     }
                 }),
-            Action::make('saveHestiaConnection')->label('HestiaCP: сохранить подключение')
-                ->authorize(fn (): bool => Gate::allows('create', Website::class))
-                ->schema([
-                    $this->connectionSelect()->helperText('Выберите подключение для изменения или оставьте пустым для создания.'),
-                    TextInput::make('label')->label('Название')->required()->maxLength(255),
-                    TextInput::make('panel_url')->label('HTTPS-адрес панели')->required()->url()->maxLength(2048),
-                    TextInput::make('access_key')->label('Access Key')->password()->maxLength(512)->autocomplete('off'),
-                    TextInput::make('secret_key')->label('Secret Key')->password()->maxLength(1024)->autocomplete('new-password'),
-                ])->action(function (array $data): void {
-                    try {
-                        $record = $this->connection($data['connection_id'] ?? null);
-                        $url = HestiaClient::endpoint($data['panel_url']);
-                        $same = $record && $record->panel_url === $url;
-                        $access = filled($data['access_key'] ?? null) ? $data['access_key'] : ($same ? $record->access_key : null);
-                        $secret = filled($data['secret_key'] ?? null) ? $data['secret_key'] : ($same ? $record->secret_key : null);
-                        HestiaClient::connect($url, (string) $access, (string) $secret)->users();
-                        $record ??= new HestiaConnection;
-                        $record->forceFill(['user_id' => auth()->id(), 'label' => $data['label'], 'panel_url' => $url, 'access_key' => $access, 'secret_key' => $secret])->save();
-                        Notification::make()->title('Подключение проверено и сохранено')->success()->send();
-                    } catch (HestiaException $e) { Notification::make()->title($e->getMessage())->danger()->send(); }
-                }),
-            Action::make('testHestiaConnection')->label('HestiaCP: проверить')
-                ->authorize(fn (): bool => Gate::allows('create', Website::class))
-                ->schema([$this->connectionSelect()->required()])->action(function (array $data): void {
-                    try {
-                        $c = $this->connectionData($data);
-                        $client = HestiaClient::connect($c['panel_url'], $c['access_key'], $c['secret_key']);
-                        $users = $client->users();
-                        foreach ($users as $user) { $client->domains($user); }
-                        Notification::make()->title('API доступен')->success()->send();
-                    } catch (HestiaException $e) { Notification::make()->title($e->getMessage())->danger()->send(); }
-                }),
-            Action::make('deleteHestiaConnection')->label('HestiaCP: удалить подключение')->color('danger')
-                ->authorize(fn (): bool => Gate::allows('create', Website::class))
-                ->schema([$this->connectionSelect()->required()])->requiresConfirmation()->action(function (array $data): void {
-                    $this->connection($data['connection_id'])->delete();
-                    Notification::make()->title('Подключение удалено')->success()->send();
-                }),
+            Action::make('manageHestiaConnections')->label('Подключения HestiaCP')
+                ->icon('heroicon-o-server-stack')->color('gray')
+                ->authorize(fn (): bool => Gate::allows('viewAny', HestiaConnection::class))
+                ->url(fn (): string => HestiaConnectionResource::getUrl('index')),
             CreateAction::make()->label('Добавить сайт')->icon('heroicon-o-plus'),
         ];
     }
     private function connectionSelect(): Select
     {
-        return Select::make('connection_id')->label('Сохранённое подключение')
+        return Select::make('connection_id')->label('Подключение HestiaCP')->placeholder('Ввести ключи вручную')->searchable()->helperText('Сохранённые подключения можно изменить в разделе «Подключения HestiaCP».')
             ->options(fn () => HestiaConnection::query()->ownedBy(auth()->id())->orderBy('label')->pluck('label', 'id')->all())
             ->rule(fn () => Rule::exists('hestia_connections', 'id')->where('user_id', auth()->id()));
     }
