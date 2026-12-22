@@ -24,7 +24,7 @@ class HestiaConnectionResource extends Resource
 {
     protected static ?string $model = HestiaConnection::class;
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-server-stack';
-    protected static string | UnitEnum | null $navigationGroup = 'Веб-инфраструктура';
+    protected static string | UnitEnum | null $navigationGroup = 'Интеграции';
     protected static ?string $navigationLabel = 'Подключения HestiaCP';
     protected static ?string $modelLabel = 'подключение HestiaCP';
     protected static ?string $pluralModelLabel = 'Подключения HestiaCP';

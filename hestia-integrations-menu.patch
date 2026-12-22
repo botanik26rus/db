@@ -1,0 +1,75 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 7c41a65..2c98388 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -203,3 +203,5 @@ ### Дельта 2026-12-21 v6: ручной цикл получения и пр
+ - Ручной refresh_token grant разрешён после привязки исходного приложения и наличия refresh token, в том числе перенесённого (совместимость неизвестна). Проверять новый токен до изменения локальной записи, не переиспользовать старый session_secret_key, сохранять прежний refresh token только если новый не возвращён. Срок только из валидного expires_in; при concurrent изменении ничего не заменять. Локальное сохранение старых секретов при ошибке не обещает их дальнейшей действительности у провайдера. Сохранить текущий выбор основного при подтверждённом обновлении той же записи. Новый токен автоматически основным не назначать.
+ - Продление только при подтверждённой личности и LONG_ACCESS_TOKEN через users.hasAppPermission, auth.touchSession вручную, подтверждённый true — срок 30 дней; общий локальный лимит 10 попыток/31 день на OK ID, блокировка параллельных операций, никаких повторов для обхода лимитов. Не считать запрошенные права выданными. Никакого фонового обновления или новой очереди. Не менять VK.
+ - Схема БД неизменна: новый источник oauth допустим в существующем source и backup v13; проверка и секреты восстанавливаются по прежним правилам (старый исполняемый код может не знать новый source). Тесты: одноразовый state, отсутствие секретов в URL, несовпадение ID, изоляция, проверенный refresh, разрешение LONG_ACCESS_TOKEN, сохранность данных, перенос OAuth токена. Реальный OAuth требует проверки с приложением пользователя; не утверждать успешную авторизацию без неё.
++
++- Подключения к панелям управления размещать в группе меню «Интеграции»; ссылки из профильных разделов сохранять.
+diff --git a/INSTALL.md b/INSTALL.md
+index 2d5f90d..15a7125 100644
+--- a/INSTALL.md
++++ b/INSTALL.md
+@@ -204,7 +204,7 @@ ### HestiaCP: импорт сайтов
+ 
+ 1. Включите REST API в настройках сервера HestiaCP и разрешите **фактический исходящий IP сервера Digital Inventory**, с которого выполняются исходящие HTTPS-запросы. Это не IP браузера. На одном сервере это может быть loopback или адрес интерфейса, в зависимости от DNS и маршрута; используйте имя панели с действительным TLS-сертификатом. Не используйте `allow-all` ради упрощения настройки. Разрешите исходящее соединение на HTTPS-порт панели, обычно 8083; TLS-сертификат должен проходить стандартную проверку PHP.
+ 2. Используйте только Access/Secret Key. Пароль и прежний общий API key в HestiaCP считаются устаревшими и этой интеграцией не поддерживаются. Для всех пользователей создайте ключ начального администратора с отдельным профилем, содержащим только `ROLE='admin'` и `COMMANDS='v-list-users,v-list-web-domains'`. Для импорта одного своего аккаунта, если это разрешено версией и политикой HestiaCP, достаточно пользовательского профиля с `ROLE='user'` и `COMMANDS='v-list-web-domains'`. Не выдавайте профилю `*` или команды изменения.
+-3. Ключи сохраняются в разделе «Веб-инфраструктура → Подключения HestiaCP». Проверка API выполняется отдельным действием в таблице или карточке; сохранение не требует доступности панели. Оба ключа шифруются APP_KEY, экспортируются только в секретном ZIP; обычный импорт может использовать разовые ключи. Не включайте журналирование HTTP-тел, Livewire payload или отладчики запросов: форма всё равно передаёт введённые ключи серверу для одного запроса. На production обязательны `APP_DEBUG=false` и HTTPS самой панели Digital Inventory.
++3. Ключи сохраняются в разделе «Интеграции → Подключения HestiaCP». Проверка API выполняется отдельным действием в таблице или карточке; сохранение не требует доступности панели. Оба ключа шифруются APP_KEY, экспортируются только в секретном ZIP; обычный импорт может использовать разовые ключи. Не включайте журналирование HTTP-тел, Livewire payload или отладчики запросов: форма всё равно передаёт введённые ключи серверу для одного запроса. На production обязательны `APP_DEBUG=false` и HTTPS самой панели Digital Inventory.
+ 4. Импорт отправляет только читающие `v-list-users json` (когда пользователь не указан) и `v-list-web-domains USER json`. Он не создаёт, не изменяет, не приостанавливает и не удаляет объекты HestiaCP. Домены сопоставляются по нормализованному хосту внутри текущего владельца, включая IDN; HTTP/HTTPS и стандартные порты не создают дубль. Алиасы сохраняются в заметках новых сайтов, а не становятся отдельными записями.
+ 5. Повторный запуск кнопки обновляет у сопоставленных записей всех выбранных пользователей HestiaCP URL, статус и непустой путь `DOCUMENT_ROOT`. Название, заметки, дата начала, CMS, домен, хостер, VPS и владелец сохраняются. Отсутствующие в ответе локальные сайты не удаляются. Неоднозначные локальные дубли и повторы/ошибочные строки ответа пропускаются. CMS, регистратор, домен и хостинг по имени не угадываются. Почта и пароли ящиков этой функцией не запрашиваются. Автоматического фонового расписания нет: синхронизация выполняется явным нажатием кнопки.
+ 
+diff --git a/README.md b/README.md
+index 7da802e..09329fa 100644
+--- a/README.md
++++ b/README.md
+@@ -16,7 +16,7 @@ ### Текущие возможности
+ - Учёт аккаунтов ВКонтакте: поиск по VK ID, имени, email, логину/телефону и короткому адресу, сортировка и фильтр статуса токена, ручная проверка из списка.
+ - Электронная почта, телефоны и их слоты с IMEI, физические SIM, eSIM, виртуальные номера, адаптеры eSIM с профилями и персоны.
+ - Хостеры, VPS-серверы, IP-адреса, серверные доступы и сроки оплаты.
+-- Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями; ручной импорт веб-доменов из HestiaCP для одного или всех пользователей панели, сохранённые зашифрованные подключения в отдельном разделе «Подключения HestiaCP».
++- Сайты: домены, CMS и платформы, размещение, пользователи и базы данных с зашифрованными паролями; ручной импорт веб-доменов из HestiaCP для одного или всех пользователей панели, сохранённые зашифрованные подключения в разделе «Интеграции → Подключения HestiaCP».
+ - Многопользовательская панель с разграничением доступа к записям пользователей и общими справочниками.
+ - Экспорт Excel с гиперссылками и связями, JSON и ZIP; восстановление из JSON/ZIP. Секреты включаются в ZIP при выбранном режиме; пароль архива необязателен. Незащищённый архив с секретами требует осторожного хранения.
+ - Единый адаптивный интерфейс на Filament, светлая и тёмная темы.
+diff --git a/app/Filament/Resources/HestiaConnectionResource.php b/app/Filament/Resources/HestiaConnectionResource.php
+index 5d3b558..97cd0be 100644
+--- a/app/Filament/Resources/HestiaConnectionResource.php
++++ b/app/Filament/Resources/HestiaConnectionResource.php
+@@ -24,7 +24,7 @@ class HestiaConnectionResource extends Resource
+ {
+     protected static ?string $model = HestiaConnection::class;
+     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-server-stack';
+-    protected static string | UnitEnum | null $navigationGroup = 'Веб-инфраструктура';
++    protected static string | UnitEnum | null $navigationGroup = 'Интеграции';
+     protected static ?string $navigationLabel = 'Подключения HestiaCP';
+     protected static ?string $modelLabel = 'подключение HestiaCP';
+     protected static ?string $pluralModelLabel = 'Подключения HestiaCP';
+diff --git a/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php b/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
+index 2dba2cd..7b36209 100644
+--- a/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
++++ b/app/Filament/Resources/WebsiteResource/Pages/ListWebsites.php
+@@ -116,7 +116,7 @@ protected function getHeaderActions(): array
+     }
+     private function connectionSelect(): Select
+     {
+-        return Select::make('connection_id')->label('Подключение HestiaCP')->placeholder('Ввести ключи вручную')->searchable()->helperText('Сохранённые подключения можно изменить в разделе «Подключения HestiaCP».')
++        return Select::make('connection_id')->label('Подключение HestiaCP')->placeholder('Ввести ключи вручную')->searchable()->helperText('Сохранённые подключения можно изменить в разделе «Интеграции → Подключения HestiaCP».')
+             ->options(fn () => HestiaConnection::query()->ownedBy(auth()->id())->orderBy('label')->pluck('label', 'id')->all())
+             ->rule(fn () => Rule::exists('hestia_connections', 'id')->where('user_id', auth()->id()));
+     }
+diff --git a/app/Providers/Filament/AdminPanelProvider.php b/app/Providers/Filament/AdminPanelProvider.php
+index 6143f4f..cfe2150 100644
+--- a/app/Providers/Filament/AdminPanelProvider.php
++++ b/app/Providers/Filament/AdminPanelProvider.php
+@@ -35,7 +35,7 @@ public function panel(Panel $panel): Panel
+             ->maxContentWidth(Width::Full)
+             ->sidebarWidth('16rem')
+             ->sidebarCollapsibleOnDesktop()
+-            ->navigationGroups(['Домены', 'Веб-инфраструктура', 'Социальные сети', 'Контактные данные', 'Мобильная связь', 'Данные', 'Администрирование'])
++            ->navigationGroups(['Домены', 'Веб-инфраструктура', 'Социальные сети', 'Контактные данные', 'Мобильная связь', 'Данные', 'Интеграции', 'Администрирование'])
+             ->colors([
+                 'primary' => Color::Indigo,
+             ])

@@ -116,7 +116,7 @@ class ListWebsites extends ListRecords
     }
     private function connectionSelect(): Select
     {
-        return Select::make('connection_id')->label('Подключение HestiaCP')->placeholder('Ввести ключи вручную')->searchable()->helperText('Сохранённые подключения можно изменить в разделе «Подключения HestiaCP».')
+        return Select::make('connection_id')->label('Подключение HestiaCP')->placeholder('Ввести ключи вручную')->searchable()->helperText('Сохранённые подключения можно изменить в разделе «Интеграции → Подключения HestiaCP».')
             ->options(fn () => HestiaConnection::query()->ownedBy(auth()->id())->orderBy('label')->pluck('label', 'id')->all())
             ->rule(fn () => Rule::exists('hestia_connections', 'id')->where('user_id', auth()->id()));
     }
