@@ -51,7 +51,7 @@ final class TelegramSessionController
         $record = $api->account($request->user()->id,$account);
         Gate::authorize('update',$record);
         return $this->privateResponse(response()->view('telegram.session',[
-            'account'=>$record,'phone'=>$record->phoneNumber->number,
+            'account'=>$record,'phone'=>$record->phoneNumber?->number,
             'stage'=>$api->stage($request->user()->id,$account),
             'configured'=>$this->ready($request->user()->id),
             'back'=>TelegramAccountResource::getUrl('edit',['record'=>$record],isAbsolute:false,panel:'admin'),
@@ -63,7 +63,7 @@ final class TelegramSessionController
         $record = $api->account($request->user()->id,$account);
         Gate::authorize('update',$record);
         $operation = $request->input('operation');
-        abort_unless(is_string($operation) && in_array($operation,['send_code','code','password','check','bots','communities','logout','discard'],true),422);
+        abort_unless(is_string($operation) && in_array($operation,['send_code','code','password','check','bots','tokens','communities','logout','discard'],true),422);
         if ($operation==='discard' && $request->input('confirm')!=='yes') {
             return $this->privateResponse(redirect()->route('telegram.session.show',['account'=>$account])->with('telegram_notice','Подтвердите удаление локальной сессии.'));
         }
@@ -74,6 +74,7 @@ final class TelegramSessionController
 
     public function message(array $result): string
     {
+        if (($result['status'] ?? null)==='tokens_imported') return sprintf('Сохранено токенов: %d; не получено: %d. Действующие сохранённые токены не заменены.',$result['saved'],$result['skipped']);
         if (($result['status'] ?? null)==='imported') {
             return sprintf('Добавлено: %d; обновлено: %d; пропущено: %d.%s',$result['created'],$result['updated'],$result['skipped'],
                 !empty($result['partial'])?' Достигнут лимит просмотра диалогов; список неполный.':'');

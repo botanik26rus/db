@@ -30,5 +30,5 @@ class EditTelegramBot extends EditRecord
     }
     protected function afterSave(): void { $this->data['bot_token'] = null; if ($this->refreshToken) TelegramBotResource::refreshAndNotify($this->getRecord()); }
 
-    protected function getHeaderActions(): array { return [TelegramBotResource::secretsAction(), TelegramBotResource::refreshAction(), Actions\DeleteAction::make()->modalDescription('Удаляется только локальная запись.')]; }
+    protected function getHeaderActions(): array { return [TelegramBotResource::secretsAction(), TelegramBotResource::importTokenAction(), TelegramBotResource::refreshAction(), Actions\DeleteAction::make()->modalDescription('Удаляется только локальная запись.')]; }
 }

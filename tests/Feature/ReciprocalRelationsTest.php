@@ -86,7 +86,7 @@ class ReciprocalRelationsTest extends TestCase
         $phone=$owner->phoneNumbers()->create(['number'=>'+79000000014']);
         $owner->vkAccounts()->create(['vkid'=>'123','phone_number_id'=>$phone->id,'token'=>'']);
         $snapshot=app(PersonalBackup::class)->snapshot($owner,false);
-        $this->assertSame(17,$snapshot['version']);
+        $this->assertSame(18,$snapshot['version']);
         $this->assertSame($phone->id,$snapshot['tables']['vk_accounts'][0]['phone_number_id']);
         $copy=User::factory()->create();app(BackupRestore::class)->restore($copy,$snapshot,false);
         $restored=$copy->vkAccounts()->sole();

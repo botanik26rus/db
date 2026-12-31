@@ -42,7 +42,7 @@ class TelegramBotResource extends Resource
     public static function accountOptions(): array
     {
         return TelegramAccountResource::getEloquentQuery()->with('phoneNumber')->orderBy('name')->get()
-            ->mapWithKeys(fn ($account) => [$account->id => $account->name.' · '.$account->phoneNumber?->number])->all();
+            ->mapWithKeys(fn ($account) => [$account->id => $account->name.($account->phoneNumber ? ' · '.$account->phoneNumber->number : '')])->all();
     }
 
     public static function form(Schema $schema): Schema
@@ -91,22 +91,48 @@ class TelegramBotResource extends Resource
             ->action(fn (TelegramBot $record) => self::refreshAndNotify($record));
     }
 
-    public static function table(Table $table): Table
+    public static function importTokenAction(): Actions\Action
+    {
+        return Actions\Action::make('importBotToken')->label('Загрузить токен')->icon('heroicon-o-key')
+            ->visible(fn (TelegramBot $record) => $record->getRawOriginal('bot_token') === null && filled($record->bot_id))
+            ->authorize(fn (TelegramBot $record)=>Gate::allows('update',$record))
+            ->requiresConfirmation()->modalDescription('Получить действующий токен из BotFather без перевыпуска.')
+            ->action(function (TelegramBot $record) {
+                $fresh = self::getEloquentQuery()->findOrFail($record->id);
+                Gate::authorize('update',$fresh);
+                if (!$fresh->bot_id) return;
+                $result = app(\App\Services\Telegram\AccountApi::class)->operate((int)auth()->id(),$fresh->telegram_account_id,'tokens',(string)$fresh->bot_id);
+                $message = app(\App\Http\Controllers\TelegramSessionController::class)->message($result);
+                $notification = Notification::make()->title($message);
+                (($result['saved']??0)>0?$notification->success():$notification->warning())->send();
+                $record->refresh();
+            });
+    }
+
+    public static function table(Table $table, bool $withinAccount = false): Table
     {
         return PanelTable::apply($table)->columns([
             TextColumn::make('name')->label('Имя бота')->placeholder('Не получено')->searchable()->sortable(),
             TextColumn::make('username')->label('Username')->formatStateUsing(fn ($state) => '@'.$state)->placeholder('—')->searchable()
                 ->url(fn (TelegramBot $record) => preg_match('/^[A-Za-z0-9_]{1,64}$/D',(string)$record->username) ? 'https://t.me/'.$record->username : null)->openUrlInNewTab(),
             TextColumn::make('label')->label('Метка')->placeholder('—')->searchable(),
-            TextColumn::make('account.name')->label('Telegram-аккаунт')->searchable()
-                ->url(fn (TelegramBot $record) => TelegramAccountResource::getUrl('edit',['record'=>$record->telegram_account_id])),
+            ...($withinAccount ? [] : [TextColumn::make('account.name')->label('Telegram-аккаунт')->searchable()
+                ->url(fn (TelegramBot $record) => TelegramAccountResource::getUrl('edit',['record'=>$record->telegram_account_id]))]),
             TextColumn::make('bot_id')->label('Bot ID')->searchable()->placeholder('—'),
             TextColumn::make('api_status')->label('Статус')->state(fn (TelegramBot $record) => $record->statusLabel())->badge()
                 ->color(fn (TelegramBot $record) => $record->api_status === 'valid' ? 'success' : ($record->api_status === null ? 'gray' : 'warning')),
             TextColumn::make('checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->placeholder('—'),
         ])->defaultSort('id','desc')->filters([
-            SelectFilter::make('telegram_account_id')->label('Аккаунт')->options(fn () => self::accountOptions())->searchable(),
-        ])->recordActions([self::secretsAction(),self::refreshAction(),Actions\EditAction::make()->url(fn (TelegramBot $record) => self::getUrl('edit',['record'=>$record])),Actions\DeleteAction::make()->modalDescription('Удаляется лишь запись в проекте, бот в Telegram сохраняется.')]);
+            ...($withinAccount ? [] : [SelectFilter::make('telegram_account_id')->label('Telegram-аккаунт')->options(fn () => self::accountOptions())->searchable()]),
+            SelectFilter::make('api_status')->label('Статус')->options(['unchecked'=>'Не проверен',...TelegramBot::STATUSES])
+                ->query(fn (Builder $query,array $data) => match($data['value'] ?? null) {
+                    'unchecked'=>$query->whereNull('api_status'), null,''=>$query, default=>$query->where('api_status',$data['value']),
+                }),
+            SelectFilter::make('checked_at')->label('Проверен')->options(['yes'=>'Да','no'=>'Нет'])
+                ->query(fn (Builder $query,array $data) => match($data['value'] ?? null) {
+                    'yes'=>$query->whereNotNull('checked_at'),'no'=>$query->whereNull('checked_at'),default=>$query,
+                }),
+        ])->recordActions([self::secretsAction(),self::importTokenAction(),self::refreshAction(),Actions\EditAction::make()->url(fn (TelegramBot $record) => self::getUrl('edit',['record'=>$record])),Actions\DeleteAction::make()->modalDescription('Удаляется лишь запись в проекте, бот в Telegram сохраняется.')]);
     }
 
     public static function getPages(): array

@@ -9,7 +9,7 @@ use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 17;
+    public const VERSION = 18;
     // Live login keys/temporary code challenges are technical security state, not portable data.
     public const TECHNICAL_TABLES = ['telegram_account_sessions'];
     public const TELEGRAM_V17_TABLES = ['telegram_api_settings','telegram_communities'];
@@ -51,7 +51,7 @@ final class BackupSchema
         'ok_accounts' => [OkAccount::class, 'Аккаунты Одноклассников', ['legacy_id','okid','username','login','desc','time','friends','followers','image','price','eros_rew','legacy_is_del','has_phone','has_email','profile_checked_at','deleted_at'], ['pass','code'], []],
         'ok_applications' => [OkApplication::class, 'Приложения Одноклассников', ['name','client_id','application_key','scope','notes'], ['client_secret'], []],
         'ok_account_tokens' => [OkAccountToken::class, 'Токены Одноклассников', ['ok_account_id','ok_application_id','source','status','checked_at','check_error','expires_at','is_primary'], ['access_token','refresh_token','session_secret_key'], ['ok_account_id'=>'ok_accounts','ok_application_id'=>'ok_applications']],
-        'telegram_accounts' => [\App\Models\TelegramAccount::class, 'Telegram-аккаунты', ['phone_number_id','email_account_id','name','username','telegram_id','notes'], ['cloud_password','local_passcode'], ['phone_number_id'=>'phone_numbers','email_account_id'=>'email_accounts']],
+        'telegram_accounts' => [\App\Models\TelegramAccount::class, 'Telegram-аккаунты', ['phone_number_id','email_account_id','name','username','telegram_id','profile_name','is_premium','notes'], ['cloud_password','local_passcode'], ['phone_number_id'=>'phone_numbers','email_account_id'=>'email_accounts']],
         'telegram_bots' => [\App\Models\TelegramBot::class, 'Telegram-боты', ['telegram_account_id','label','bot_id','name','username','description','short_description','api_status','checked_at','notes'], ['bot_token'], ['telegram_account_id'=>'telegram_accounts']],
         'telegram_api_settings' => [\App\Models\TelegramApiSetting::class, 'Настройки Telegram API', [], ['api_id','api_hash'], []],
         'telegram_communities' => [\App\Models\TelegramCommunity::class, 'Каналы и группы Telegram', ['telegram_account_id','peer_kind','peer_id','kind','title','username','role','synced_at','notes'], [], ['telegram_account_id'=>'telegram_accounts']],
@@ -59,7 +59,7 @@ final class BackupSchema
 
     public static function nullableLink(string $table, string $field): bool
     {
-        return ($table === 'telegram_accounts' && $field === 'email_account_id')
+        return ($table === 'telegram_accounts' && in_array($field,['email_account_id','phone_number_id'],true))
             || ($table === 'email_domains' && $field === 'hestia_connection_id')
             || ($table === 'ok_account_tokens' && $field === 'ok_application_id')
             || ($table === 'vk_accounts' && $field === 'phone_number_id')

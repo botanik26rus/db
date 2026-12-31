@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Filament\RelationManagers\{TelegramChannels,TelegramGroups};
+use App\Filament\RelationManagers\{TelegramBots,TelegramChannels,TelegramGroups};
 use App\Filament\Resources\TelegramAccountResource\Pages\{EditTelegramAccount,ListTelegramAccounts};
 use App\Filament\Resources\TelegramCommunityResource;
 use App\Models\{TelegramAccountSession,TelegramApiSetting,TelegramCommunity,User};
@@ -126,6 +126,55 @@ class TelegramAccountApiTest extends TestCase
         $this->assertSame(3,TelegramCommunityResource::getEloquentQuery()->count());
     }
 
+    public function test_optional_phone_profile_and_token_import_preserve_existing_secrets(): void
+    {
+        $owner = User::factory()->create();
+        $account = $this->account($owner);
+        $noPhone = $owner->telegramAccounts()->create(['name'=>'Stored without number']);
+        $this->actingAs($owner);
+        $this->get(route('telegram.session.show',['account'=>$noPhone->id]))->assertOk()->assertSee('Номер не привязан');
+        $api = app(AccountApi::class);
+        $this->assertSame('no_phone',$api->operate($owner->id,$noPhone->id,'send_code')['status']);
+        $token = '77777:'.str_repeat('a',35);
+        $missing = $account->bots()->make(['notes'=>'Keep']);
+        $missing->user_id = $owner->id;
+        $missing->forceFill(['bot_id'=>'77777','username'=>'owned_bot'])->save();
+        $existing = $account->bots()->make(['bot_token'=>'88888:manual']);
+        $existing->user_id = $owner->id;
+        $existing->forceFill(['bot_id'=>'88888','username'=>'manual_bot'])->save();
+        $transport = $this->fake([
+            ['status'=>'code_required','session'=>self::SESSION,'code_hash'=>'synthetic_hash'],
+            $this->authorized(['is_premium'=>true,'profile_name'=>'Telegram Name']),
+            $this->authorized(['is_premium'=>false,'profile_name'=>'Name Changed']),
+            $this->authorized(['tokens'=>[['id'=>'77777','token'=>$token]]]),
+        ]);
+        $api = app(AccountApi::class);
+        $api->configure($owner->id,'12345',self::HASH);
+        $api->operate($owner->id,$account->id,'send_code');
+        $api->operate($owner->id,$account->id,'code','12345');
+        $this->assertTrue($account->fresh()->is_premium);
+        $api->operate($owner->id,$account->id,'check');
+        $this->assertFalse($account->fresh()->is_premium);
+        $this->assertSame('Name Changed',$account->fresh()->profile_name);
+        $this->assertSame('Telegram',$account->fresh()->name);
+        $this->assertSame(['status'=>'tokens_imported','saved'=>1,'skipped'=>0],$api->operate($owner->id,$account->id,'tokens'));
+        $this->assertSame(['77777'],$transport->requests[3]['bot_ids']);
+        $this->assertSame($token,$missing->fresh()->bot_token);
+        $this->assertNotSame($token,$missing->fresh()->getRawOriginal('bot_token'));
+        $this->assertSame('Keep',$missing->fresh()->notes);
+        $this->assertSame('88888:manual',$existing->fresh()->bot_token);
+        $this->assertSame('tokens_done',$api->operate($owner->id,$account->id,'tokens')['status']);
+        Livewire::test(TelegramBots::class,['ownerRecord'=>$account,'pageClass'=>EditTelegramAccount::class])
+            ->filterTable('api_status','unchecked')->assertCanSeeTableRecords([$missing->fresh(),$existing->fresh()])
+            ->filterTable('checked_at','yes')->assertCanNotSeeTableRecords([$missing->fresh(),$existing->fresh()]);
+
+        $backup = app(PersonalBackup::class)->snapshot($owner,false);
+        $this->assertFalse($backup['tables']['telegram_accounts'][0]['is_premium']);
+        $restored = User::factory()->create();
+        app(BackupRestore::class)->restore($restored,$backup,false);
+        $this->assertNull($restored->telegramAccounts()->where('name','Stored without number')->sole()->phone_number_id);
+    }
+
     public function test_routes_do_not_disclose_other_sessions_and_backup_does_not_export_login_keys(): void
     {
         $owner = User::factory()->create();
@@ -148,7 +197,7 @@ class TelegramAccountApiTest extends TestCase
         $this->get(route('telegram.session.show',['account'=>$account->id]))->assertOk()->assertDontSee(self::SESSION);
         $plain = app(PersonalBackup::class)->snapshot($owner,false);
         $full = app(PersonalBackup::class)->snapshot($owner,true);
-        $this->assertSame(17,$full['version']);
+        $this->assertSame(18,$full['version']);
         $this->assertArrayNotHasKey('telegram_account_sessions',$full['tables']);
         $this->assertArrayNotHasKey('api_hash',$plain['tables']['telegram_api_settings'][0]);
         $this->assertSame(self::HASH,$full['tables']['telegram_api_settings'][0]['api_hash']);
@@ -158,6 +207,8 @@ class TelegramAccountApiTest extends TestCase
         $this->assertSame($target->telegramAccounts()->sole()->id,TelegramCommunity::query()->ownedBy($target)->sole()->telegram_account_id);
         $this->assertFalse(TelegramAccountSession::query()->ownedBy($target)->exists());
         foreach (BackupSchema::TELEGRAM_V17_TABLES as $table) unset($plain['tables'][$table]);
+        foreach ($plain['tables']['telegram_accounts'] as &$row) { unset($row['profile_name'],$row['is_premium']); }
+        unset($row);
         $plain['version'] = 16;
         $legacy = User::factory()->create();
         app(BackupRestore::class)->restore($legacy,$plain,false);

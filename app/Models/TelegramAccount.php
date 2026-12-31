@@ -13,7 +13,7 @@ class TelegramAccount extends Model
 
     protected $fillable = ['phone_number_id', 'email_account_id', 'name', 'username', 'telegram_id', 'cloud_password', 'local_passcode', 'notes'];
     protected $hidden = ['cloud_password', 'local_passcode'];
-    protected $casts = ['cloud_password' => 'encrypted', 'local_passcode' => 'encrypted'];
+    protected $casts = ['cloud_password' => 'encrypted', 'local_passcode' => 'encrypted', 'is_premium'=>'boolean'];
 
     protected static function booted(): void
     {
@@ -28,7 +28,7 @@ class TelegramAccount extends Model
                     throw ValidationException::withMessages(['phone_number_id'=>'Сначала завершите сессию Telegram.']);
                 }
             }
-            if (!PhoneNumber::query()->ownedBy($account->user_id)->whereNotNull('number')->where('type', '!=', 'adapter')->whereKey($account->phone_number_id)->exists()) {
+            if ($account->phone_number_id !== null && !PhoneNumber::query()->ownedBy($account->user_id)->whereNotNull('number')->where('type', '!=', 'adapter')->whereKey($account->phone_number_id)->exists()) {
                 throw ValidationException::withMessages(['phone_number_id' => 'Выберите собственный действительный номер телефона.']);
             }
             if ($account->email_account_id !== null && !EmailAccount::query()->ownedBy($account->user_id)->whereKey($account->email_account_id)->exists()) {

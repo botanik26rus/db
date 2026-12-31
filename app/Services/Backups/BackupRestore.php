@@ -240,6 +240,15 @@ final class BackupRestore
             }
             $data['version'] = 17;
         }
+        if (($data['version'] ?? null) === 17) {
+            if (!is_array($data['tables']['telegram_accounts'] ?? null)) throw new RuntimeException('Invalid legacy Telegram backup');
+            foreach ($data['tables']['telegram_accounts'] as &$row) {
+                if (!is_array($row) || array_key_exists('profile_name',$row) || array_key_exists('is_premium',$row)) throw new RuntimeException('Invalid legacy Telegram account');
+                $row += ['profile_name'=>null,'is_premium'=>null];
+            }
+            unset($row);
+            $data['version'] = 18;
+        }
         return $data;
     }
 
@@ -345,6 +354,7 @@ final class BackupRestore
                     if ($data['secrets']) foreach (BackupSchema::MODULES[$table][3] as $secret) {
                         if ($row[$secret] !== null && (!is_string($row[$secret]) || mb_strlen($row[$secret]) > 4096)) throw new RuntimeException('Invalid Telegram secret');
                     }
+                    if ($table === 'telegram_accounts' && (($row['profile_name'] !== null && (!is_string($row['profile_name']) || mb_strlen($row['profile_name']) > 255)) || ($row['is_premium'] !== null && !is_bool($row['is_premium'])))) throw new RuntimeException('Invalid Telegram profile');
                     if ($table === 'telegram_bots') {
                         if ($row['label'] !== null && (!is_string($row['label']) || mb_strlen($row['label']) > 255)) throw new RuntimeException('Invalid Telegram bot label');
                         if ($row['description'] !== null && (!is_string($row['description']) || mb_strlen($row['description']) > 512)) throw new RuntimeException('Invalid Telegram description');

@@ -29,6 +29,8 @@ final class AccountApi
         'unavailable'=>'MTProto недоступен. Проверьте установку Python и Telethon.',
         'connection_error'=>'Не удалось подключиться к серверу Telegram. Проверьте транспорт и доступность сети.',
         'error'=>'Операция Telegram не выполнена. Данные не изменены.',
+        'no_phone'=>'Сначала привяжите номер телефона для входа в Telegram.',
+        'tokens_done'=>'У импортированных ботов уже есть токены или отсутствуют подтверждённые ID.',
         'wrong_stage'=>'Сначала авторизуйте аккаунт или завершите текущий этап входа.',
     ];
 
@@ -67,7 +69,7 @@ final class AccountApi
     public function account(int $owner, int $id): TelegramAccount
     {
         return TelegramAccount::query()->ownedBy($owner)
-            ->whereHas('phoneNumber',fn ($query) => $query->ownedBy($owner)->whereNotNull('number')->where('type','!=','adapter'))
+            ->where(fn ($query) => $query->whereNull('phone_number_id')->orWhereHas('phoneNumber',fn ($phone) => $phone->ownedBy($owner)->whereNotNull('number')->where('type','!=','adapter')))
             ->where(fn ($query) => $query->whereNull('email_account_id')->orWhereHas('emailAccount',fn($query)=>$query->ownedBy($owner)))
             ->findOrFail($id);
     }
@@ -94,9 +96,10 @@ final class AccountApi
                 $record?->delete();
                 return ['status'=>'discarded'];
             }
+            $phone = $account->phoneNumber?->number;
+            if (!$phone) return ['status'=>'no_phone'];
             $setting = TelegramApiSetting::query()->ownedBy($owner)->first();
             if (!$setting || !TelegramApiSetting::validId($setting->api_id) || !TelegramApiSetting::validHash($setting->api_hash)) return ['status'=>'no_settings'];
-            $phone = $account->phoneNumber->number;
             $state = $record?->state ?? [];
             $stage = $state['stage'] ?? 'none';
             $fingerprint = hash('sha256',$setting->api_id.':'.$setting->api_hash);
@@ -110,14 +113,14 @@ final class AccountApi
                 if (!$record || !$bound) return ['status'=>$record?'identity_mismatch':'wrong_stage'];
                 if ($stage !== 'authorized' && ($state['expires'] ?? 0)<=now()->timestamp) return ['status'=>'expired'];
                 if (($operation === 'code' && $stage !== 'code_required') || ($operation === 'password' && $stage !== 'password_required') ||
-                    (in_array($operation,['check','bots','communities','logout'],true) && $stage !== 'authorized')) return ['status'=>'wrong_stage'];
+                    (in_array($operation,['check','bots','tokens','communities','logout'],true) && $stage !== 'authorized')) return ['status'=>'wrong_stage'];
                 if (in_array($operation,['code','password'],true)) {
                     $key = 'telegram-auth-attempt:'.$owner.':'.$id;
                     if (RateLimiter::tooManyAttempts($key,8)) return ['status'=>'rate_limited'];
                     RateLimiter::hit($key,300);
                 }
             }
-            if (!in_array($operation,['send_code','code','password','check','bots','communities','logout'],true)) return ['status'=>'error'];
+            if (!in_array($operation,['send_code','code','password','check','bots','tokens','communities','logout'],true)) return ['status'=>'error'];
             if ($operation === 'code' && (!is_string($input) || !preg_match('/^[0-9]{3,12}$/D',$input))) return ['status'=>'invalid_code'];
             if ($operation === 'password' && (!is_string($input) || $input === '' || strlen($input)>4096)) return ['status'=>'invalid_password'];
             $payload = ['operation'=>$operation,'api_id'=>$setting->api_id,'api_hash'=>$setting->api_hash,'phone'=>$phone,
@@ -125,6 +128,12 @@ final class AccountApi
                 'code_hash'=>$state['code_hash'] ?? null];
             if ($operation === 'code') $payload['code'] = $input;
             if ($operation === 'password') $payload['password'] = $input;
+            if ($operation === 'tokens') {
+                $candidates = $account->bots()->ownedBy($owner)->whereNull('bot_token')->whereNotNull('bot_id')->whereNotNull('username');
+                if ($input !== null) $candidates->where('bot_id',$input);
+                $payload['bot_ids'] = $candidates->orderBy('id')->limit(3)->pluck('bot_id')->map(fn ($value)=>(string)$value)->all();
+                if (!$payload['bot_ids']) return ['status'=>'tokens_done'];
+            }
             $response = $this->transport->call($payload);
             $status = $response['status'] ?? 'error';
             if ($status === 'logged_out' && $operation === 'logout') {
@@ -146,10 +155,10 @@ final class AccountApi
             if ($status === 'authorized' && (!self::validIdentity($response['id'] ?? null) || ($response['phone'] ?? null)!==$phone ||
                 ($payload['expected_id'] !== null && (string)$payload['expected_id'] !== $response['id']))) return ['status'=>'identity_mismatch'];
 
-            return DB::transaction(function () use ($owner,$id,$phone,$account,$fingerprint,$record,$response,$operation,$status,$state) {
+            return DB::transaction(function () use ($owner,$id,$phone,$account,$fingerprint,$record,$response,$operation,$status,$state,$payload) {
                 User::query()->whereKey($owner)->lockForUpdate()->firstOrFail();
                 $fresh = $this->account($owner,$id);
-                if ($fresh->phoneNumber->number !== $phone || (string)$fresh->telegram_id !== (string)$account->telegram_id) return ['status'=>'identity_mismatch'];
+                if ($fresh->phoneNumber?->number !== $phone || (string)$fresh->telegram_id !== (string)$account->telegram_id) return ['status'=>'identity_mismatch'];
                 $entry = $record ?? new TelegramAccountSession();
                 $entry->user_id = $owner;
                 $entry->telegram_account_id = $id;
@@ -167,8 +176,11 @@ final class AccountApi
                 if (TelegramAccount::query()->ownedBy($owner)->where('telegram_id',$response['id'])->whereKeyNot($id)->exists()) return ['status'=>'identity_conflict'];
                 $fresh->telegram_id = $response['id'];
                 $username = $response['username'] ?? null;
-                if (is_string($username) && preg_match('/^[A-Za-z0-9_]{1,64}$/D',$username)) $fresh->username = $username;
+                if (array_key_exists('username',$response) && ($username === null || (is_string($username) && preg_match('/^[A-Za-z0-9_]{1,64}$/D',$username)))) $fresh->username = $username;
+                if (array_key_exists('profile_name',$response) && ($response['profile_name'] === null || (is_string($response['profile_name']) && mb_strlen($response['profile_name'])<=255))) $fresh->profile_name = $response['profile_name'];
+                if (is_bool($response['is_premium'] ?? null)) $fresh->is_premium = $response['is_premium'];
                 $fresh->save();
+                if ($operation === 'tokens') return $this->importTokens($fresh,$payload['bot_ids'],$response['tokens'] ?? null);
                 if ($operation === 'bots') return $this->importBots($fresh,$response['bots'] ?? null);
                 if ($operation === 'communities') return $this->importCommunities($fresh,$response['communities'] ?? null,($response['partial'] ?? false)===true);
                 return ['status'=>'authorized'];
@@ -179,6 +191,26 @@ final class AccountApi
     private static function validIdentity(mixed $id): bool
     {
         return is_string($id) && preg_match('/^[1-9][0-9]{0,17}$/D',$id)===1;
+    }
+
+    private function importTokens(TelegramAccount $account,array $requested, #[\SensitiveParameter] mixed $rows): array
+    {
+        if (!is_array($rows) || !array_is_list($rows) || count($rows)>count($requested)) throw new \RuntimeException('Invalid token response');
+        $saved = 0;
+        $seen = [];
+        foreach ($rows as $row) {
+            $id = $row['id'] ?? null;
+            $token = $row['token'] ?? null;
+            if (!self::validIdentity($id) || !in_array($id,$requested,true) || isset($seen[$id]) ||
+                !TelegramBot::validToken($token) || explode(':',$token,2)[0] !== $id) throw new \RuntimeException('Invalid token response');
+            $seen[$id] = true;
+            $bot = $account->bots()->ownedBy($account->user_id)->where('bot_id',$id)->whereNull('bot_token')->lockForUpdate()->first();
+            if (!$bot) continue;
+            $bot->bot_token = $token;
+            $bot->save();
+            $saved++;
+        }
+        return ['status'=>'tokens_imported','saved'=>$saved,'skipped'=>count($requested)-$saved];
     }
 
     private function importBots(TelegramAccount $account, mixed $rows): array

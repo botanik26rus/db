@@ -22,7 +22,8 @@ abstract class TelegramCommunities extends RelationManager
     {
         $owner = TelegramAccountResource::getEloquentQuery()->findOrFail($this->getOwnerRecord()->getKey());
         Gate::authorize('view',$owner);
-        return TelegramCommunityResource::table($table)
+        return TelegramCommunityResource::table($table, withinAccount:true)
+            ->heading(static::$title.' — '.$owner->name)
             ->modifyQueryUsing(fn (Builder $query)=>TelegramCommunityResource::scopeQuery($query)->where('telegram_account_id',$owner->id)->where('kind',static::$kind))
             ->headerActions([TelegramAccountResource::importAction('communities',$owner)])
             ->toolbarActions([]);

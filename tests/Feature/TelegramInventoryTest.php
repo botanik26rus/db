@@ -152,7 +152,7 @@ class TelegramInventoryTest extends TestCase
         $backup = app(PersonalBackup::class);
         $plain = $backup->snapshot($owner,false);
         $full = $backup->snapshot($owner,true);
-        $this->assertSame(17,$full['version']);
+        $this->assertSame(18,$full['version']);
         $this->assertArrayNotHasKey('cloud_password',$plain['tables']['telegram_accounts'][0]);
         $this->assertArrayNotHasKey('local_passcode',$plain['tables']['telegram_accounts'][0]);
         $this->assertArrayNotHasKey('bot_token',$plain['tables']['telegram_bots'][0]);

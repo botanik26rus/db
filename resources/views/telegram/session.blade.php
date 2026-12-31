@@ -3,11 +3,13 @@
 @section('content')
 <div class="card">
 <h1>{{ $account->name }}</h1>
-<p class="muted">{{ $phone }} · {{ $account->telegram_id ? 'Telegram ID: '.$account->telegram_id : 'ID ещё не подтверждён' }}</p>
+<p class="muted">{{ $phone ?? 'Номер не привязан' }} · {{ $account->telegram_id ? 'Telegram ID: '.$account->telegram_id : 'ID ещё не подтверждён' }}</p>
 @if(!$configured)
 <p>Для авторизации сначала <a href="{{ route('telegram.settings') }}">настройте API ID и API Hash</a>.</p>
 @endif
-@if($configured && in_array($stage,['none','expired'],true))
+@if(!$phone)
+<p>Для входа по номеру телефона привяжите его в карточке аккаунта.</p>
+@elseif($configured && in_array($stage,['none','expired'],true))
 <h2>Авторизация</h2>
 <p class="muted">Код поступит способом, который определит Telegram. Если он не пришёл, проверьте приложение Telegram на уже авторизованном устройстве.</p>
 <form method="post" action="{{ route('telegram.session.operate',['account'=>$account->id]) }}">
@@ -36,9 +38,9 @@
 </form>
 @elseif($configured && $stage==='authorized')
 <h2>Сессия сохранена</h2>
-<p class="muted">Проверьте её действительность или загрузите данные. Импорт ничего не удаляет в Telegram или в ваших локальных списках.</p>
+<p class="muted">Обновите профиль или загрузите данные. Импорт ничего не удаляет. Для загрузки токенов сначала импортируйте ботов; BotFather используется только для чтения текущего токена, не перевыпуска. Не открывайте его меню одновременно с импортом.</p>
 <div class="buttons">
-@foreach(['check'=>'Проверить авторизацию','bots'=>'Загрузить ботов','communities'=>'Загрузить каналы и группы','logout'=>'Завершить сессию'] as $operation=>$label)
+@foreach(['check'=>'Обновить аккаунт','bots'=>'Загрузить ботов','tokens'=>'Загрузить токены ботов (до 3)','communities'=>'Загрузить каналы и группы','logout'=>'Завершить сессию'] as $operation=>$label)
 <form method="post" action="{{ route('telegram.session.operate',['account'=>$account->id]) }}">
 @csrf
 <input type="hidden" name="operation" value="{{ $operation }}">

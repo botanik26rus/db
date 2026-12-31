@@ -24,10 +24,12 @@ final class TelegramBots extends RelationManager
     {
         $owner = TelegramAccountResource::getEloquentQuery()->findOrFail($this->getOwnerRecord()->getKey());
         Gate::authorize('view',$owner);
-        return TelegramBotResource::table($table)
+        return TelegramBotResource::table($table, withinAccount:true)
+            ->heading(static::$title.' — '.$owner->name)
             ->modifyQueryUsing(fn (Builder $query) => TelegramBotResource::scopeQuery($query)->where('telegram_account_id',$owner->id))
             ->headerActions([
                 TelegramAccountResource::importAction('bots',$owner),
+                TelegramAccountResource::importAction('tokens',$owner),
                 Action::make('addBot')->label('Добавить бота')->icon('heroicon-o-plus')
                     ->visible(fn () => Gate::allows('update',$owner) && Gate::allows('create',TelegramBot::class))
                     ->url(fn () => TelegramBotResource::getUrl('create',['account'=>$owner->id])),

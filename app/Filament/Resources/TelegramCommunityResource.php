@@ -50,21 +50,22 @@ class TelegramCommunityResource extends Resource
         ]);
     }
 
-    public static function table(Table $table): Table
+    public static function table(Table $table, bool $withinAccount = false): Table
     {
         return PanelTable::apply($table)->columns([
             TextColumn::make('title')->label('Название')->searchable()->sortable(),
-            TextColumn::make('kind')->label('Тип')->formatStateUsing(fn ($state)=>TelegramCommunity::KINDS[$state]??$state)->badge(),
+            ...($withinAccount ? [] : [TextColumn::make('kind')->label('Тип')->formatStateUsing(fn ($state)=>TelegramCommunity::KINDS[$state]??$state)->badge()]),
             TextColumn::make('username')->label('Username')->searchable()->placeholder('—')
                 ->url(fn (TelegramCommunity $record)=>preg_match('/^[A-Za-z0-9_]{1,64}$/D',(string)$record->username)?'https://t.me/'.$record->username:null)->openUrlInNewTab(),
             TextColumn::make('role')->label('Роль')->formatStateUsing(fn ($state)=>TelegramCommunity::ROLES[$state]??$state)->badge(),
-            TextColumn::make('account.name')->label('Аккаунт')->searchable()
-                ->url(fn (TelegramCommunity $record)=>TelegramAccountResource::getUrl('edit',['record'=>$record->telegram_account_id])),
+            ...($withinAccount ? [] : [TextColumn::make('account.name')->label('Аккаунт')->searchable()
+                ->url(fn (TelegramCommunity $record)=>TelegramAccountResource::getUrl('edit',['record'=>$record->telegram_account_id]))]),
             TextColumn::make('peer_id')->label('Telegram ID')->searchable()->toggleable(),
             TextColumn::make('synced_at')->label('Обновлено')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone')),
         ])->defaultSort('title')->filters([
+            ...($withinAccount ? [] : [SelectFilter::make('kind')->label('Тип')->options(TelegramCommunity::KINDS)]),
             SelectFilter::make('role')->label('Роль')->options(TelegramCommunity::ROLES),
-            SelectFilter::make('telegram_account_id')->label('Аккаунт')->options(fn()=>TelegramBotResource::accountOptions())->searchable(),
+            ...($withinAccount ? [] : [SelectFilter::make('telegram_account_id')->label('Аккаунт')->options(fn()=>TelegramBotResource::accountOptions())->searchable()]),
         ])->recordActions([
             Actions\EditAction::make()->url(fn (TelegramCommunity $record)=>self::getUrl('edit',['record'=>$record])),
             Actions\DeleteAction::make()->modalDescription('Удаляется только локальная запись. При новом импорте она может появиться снова.'),

@@ -34,5 +34,5 @@ class EditTelegramAccount extends EditRecord
         return parent::getContentTabComponent()->label('Основное')->icon('heroicon-o-user-circle');
     }
 
-    protected function getHeaderActions(): array { return [TelegramAccountResource::sessionAction(), TelegramAccountResource::importAction('bots'), TelegramAccountResource::importAction('communities'), TelegramAccountResource::secretsAction(), TelegramAccountResource::deleteAction()]; }
+    protected function getHeaderActions(): array { return [TelegramAccountResource::sessionAction(), TelegramAccountResource::importAction('check'), TelegramAccountResource::importAction('bots'), TelegramAccountResource::importAction('communities'), TelegramAccountResource::secretsAction(), TelegramAccountResource::deleteAction()]; }
 }

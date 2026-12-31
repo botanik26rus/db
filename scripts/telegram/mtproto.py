@@ -16,7 +16,7 @@ async def run(data):
     from telethon.sessions import StringSession
 
     operation = data["operation"]
-    if operation not in {"send_code", "code", "password", "check", "bots", "communities", "logout"}:
+    if operation not in {"send_code", "code", "password", "check", "bots", "tokens", "communities", "logout"}:
         return {"status": "error"}
 
     session = StringSession(data.get("session") or "")
@@ -71,8 +71,10 @@ async def run(data):
             "status": "authorized", "session": session.save(),
             "id": str(me.id), "phone": "+" + digits(me.phone),
             "username": getattr(me, "username", None),
+            "profile_name": " ".join(x for x in (getattr(me, "first_name", None), getattr(me, "last_name", None)) if x)[:255] or None,
+            "is_premium": bool(getattr(me, "premium", False)),
         }
-        if operation == "bots":
+        if operation in {"bots", "tokens"}:
             entries = await client(functions.bots.GetAdminedBotsRequest())
             if not isinstance(entries, list):
                 return {"status": "error"}
@@ -86,6 +88,10 @@ async def run(data):
             ]
             if len(result["bots"]) != len(entries):
                 return {"status": "error"}
+            if operation == "tokens":
+                from botfather import load_tokens
+                result["tokens"] = await load_tokens(client, entries, data.get("bot_ids"), types.KeyboardButtonCallback)
+                del result["bots"]
         if operation == "communities":
             # getDialogs includes top-message data internally, but we neither request
             # message history nor return/store any message, private chat or contact.
