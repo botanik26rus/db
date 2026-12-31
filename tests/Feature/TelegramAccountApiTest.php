@@ -146,6 +146,7 @@ class TelegramAccountApiTest extends TestCase
             ['status'=>'code_required','session'=>self::SESSION,'code_hash'=>'synthetic_hash'],
             $this->authorized(['is_premium'=>true,'profile_name'=>'Telegram Name']),
             $this->authorized(['is_premium'=>false,'profile_name'=>'Name Changed']),
+            $this->authorized(['tokens'=>[],'token_issue'=>'tokens_menu_timeout']),
             $this->authorized(['tokens'=>[['id'=>'77777','token'=>$token]]]),
         ]);
         $api = app(AccountApi::class);
@@ -157,8 +158,10 @@ class TelegramAccountApiTest extends TestCase
         $this->assertFalse($account->fresh()->is_premium);
         $this->assertSame('Name Changed',$account->fresh()->profile_name);
         $this->assertSame('Telegram',$account->fresh()->name);
+        $this->assertSame(['status'=>'tokens_imported','saved'=>0,'skipped'=>1,'issue'=>'tokens_menu_timeout'],$api->operate($owner->id,$account->id,'tokens'));
+        $this->assertNull($missing->fresh()->bot_token);
         $this->assertSame(['status'=>'tokens_imported','saved'=>1,'skipped'=>0],$api->operate($owner->id,$account->id,'tokens'));
-        $this->assertSame(['77777'],$transport->requests[3]['bot_ids']);
+        $this->assertSame(['77777'],$transport->requests[4]['bot_ids']);
         $this->assertSame($token,$missing->fresh()->bot_token);
         $this->assertNotSame($token,$missing->fresh()->getRawOriginal('bot_token'));
         $this->assertSame('Keep',$missing->fresh()->notes);

@@ -1,0 +1,497 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index d8dda3d..82e4dac 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -242,3 +242,5 @@ ## Telegram MTProto — авторизация и импорт (2027-01-01)
+ 
+ - Telegram v18: необязательный номер для учёта, обязательный для входа по номеру. Обновление профиля по проверенной сессии (ID, username, отдельное profile_name, nullable is_premium); локальное name не заменять. BackupSchema v18, апгрейд v17 добавляет поля null. Фильтры внутри аккаунта: боты — статус/проверен; каналы/группы — роль; в общем списке дополнительно аккаунт и тип сообщества. Внутренние таблицы имеют заголовок с названием аккаунта без лишних колонок аккаунта и типа.
+ - Получение действующих токенов только явным действием и только для уже импортированных собственных ботов без токена (до 3 за запуск, индивидуальное действие доступно). Проверять ID и verified-статус официального BotFather, собственный список GetAdminedBots, точное совпадение ID токена; только чтение /mybots → бот → API Token, никаких revoke, /token, создания, удаления, передачи. Не читать историю чатов; неизвестные меню не нажимать. Секреты зашифрованы, существующие не заменяются, проверка Bot API отдельная. Реальный диалог с BotFather проверять только на своём аккаунте; офлайн-тесты не подтверждают совместимость динамического меню.
++
++- BotFather: receive_updates=false несовместим с Conversation.get_response (см. Telethon TelegramClient docs); использовать ограниченное чтение новых сообщений/редактирования текущего меню только в подтверждённом диалоге, не читать старые сообщения. Нажатия — точные разрешённые raw callback-кнопки, не повторять после таймаута; сообщения об ошибках только по фиксированному безопасному списку, без исключений и содержимого ответа.
+diff --git a/INSTALL.md b/INSTALL.md
+index 1b4e13c..6ed8a0b 100644
+--- a/INSTALL.md
++++ b/INSTALL.md
+@@ -381,3 +381,5 @@ ### Telegram — профиль, Premium, фильтры и токены (v18)
+ После импорта ботов отдельная кнопка запрашивает до трёх отсутствующих токенов за запуск, либо выберите действие конкретного бота. Используется только подтверждённый официальный @BotFather и текущий токен через меню /mybots → соответствующий бот → API Token. Никаких перевыпусков, удаления или изменения сохранённых токенов. Не взаимодействуйте с BotFather вручную параллельно; меню может меняться или быть разбито на страницы — при неизвестном меню используйте ручной ввод токена. Токены проверяются на совпадение ID, сохраняются зашифрованными и остаются непроверенными Bot API до действия «Обновить из API». Токены, сообщения BotFather и сырые ответы не записываются в журнал и не выводятся в уведомлениях. При частичном результате можно использовать индивидуальное действие для оставшихся ботов.
+ 
+ Персональные резервные копии v18 содержат профиль и Premium, допускают пустую связь с телефоном, поддерживают восстановление v17 и более ранних форматов. Секреты по-прежнему только в защищённом ZIP, сессии из персонального бэкапа исключены.
++
++Исправление BotFather: MTProto-клиент сохраняет receive_updates=false; ответы меню запрашиваются напрямую только в проверенном диалоге BotFather, после отправленного /mybots, без Conversation.get_response. Ошибки этапов показываются безопасными фиксированными сообщениями. При таймауте нажатия не повторяются автоматически. Для обновления миграции и новые зависимости не требуются.
+diff --git a/app/Http/Controllers/TelegramSessionController.php b/app/Http/Controllers/TelegramSessionController.php
+index 45ad005..90dbcc9 100644
+--- a/app/Http/Controllers/TelegramSessionController.php
++++ b/app/Http/Controllers/TelegramSessionController.php
+@@ -74,7 +74,7 @@ public function operate(Request $request, int $account, AccountApi $api)
+ 
+     public function message(array $result): string
+     {
+-        if (($result['status'] ?? null)==='tokens_imported') return sprintf('Сохранено токенов: %d; не получено: %d. Действующие сохранённые токены не заменены.',$result['saved'],$result['skipped']);
++        if (($result['status'] ?? null)==='tokens_imported') return sprintf('Сохранено токенов: %d; не получено: %d. Действующие сохранённые токены не заменены.',$result['saved'],$result['skipped']).(isset(AccountApi::MESSAGES[$result['issue']??''])?' '.AccountApi::MESSAGES[$result['issue']]:'');
+         if (($result['status'] ?? null)==='imported') {
+             return sprintf('Добавлено: %d; обновлено: %d; пропущено: %d.%s',$result['created'],$result['updated'],$result['skipped'],
+                 !empty($result['partial'])?' Достигнут лимит просмотра диалогов; список неполный.':'');
+diff --git a/app/Services/Telegram/AccountApi.php b/app/Services/Telegram/AccountApi.php
+index 3dd47de..88a5fec 100644
+--- a/app/Services/Telegram/AccountApi.php
++++ b/app/Services/Telegram/AccountApi.php
+@@ -30,13 +30,28 @@ final class AccountApi
+         'connection_error'=>'Не удалось подключиться к серверу Telegram. Проверьте транспорт и доступность сети.',
+         'error'=>'Операция Telegram не выполнена. Данные не изменены.',
+         'no_phone'=>'Сначала привяжите номер телефона для входа в Telegram.',
++        'tokens_bridge_error'=>'Ошибка запроса к BotFather (MTProto). Повторите для одного бота; сохранённые токены не заменены.',
++        'tokens_prepare_error'=>'Не удалось подготовить импорт токенов. Проверьте авторизацию и список ботов.',
++        'tokens_storage_error'=>'Не удалось сохранить результат импорта токенов в базе. Изменения отменены.',
++        'tokens_response_invalid'=>'Получен некорректный результат импорта токенов. Данные не сохранены.',
++        'tokens_peer_error'=>'Не удалось открыть официальный BotFather.',
++        'tokens_peer_unverified'=>'Не удалось подтвердить подлинность BotFather.',
++        'tokens_menu_timeout'=>'BotFather не ответил вовремя. Повторите позднее для одного бота.',
++        'tokens_bot_missing'=>'Бот не найден на текущей странице меню BotFather. Попробуйте индивидуальное действие или ручное получение.',
++        'tokens_detail_missing'=>'BotFather не показал кнопку API Token.',
++        'tokens_value_missing'=>'BotFather не вернул токен с ожидаемым ID.',
++        'tokens_not_owned'=>'Telegram не подтвердил бота в списке управляемых аккаунтом.',
++        'tokens_menu_error'=>'Не удалось прочитать меню BotFather.',
+         'tokens_done'=>'У импортированных ботов уже есть токены или отсутствуют подтверждённые ID.',
+         'wrong_stage'=>'Сначала авторизуйте аккаунт или завершите текущий этап входа.',
+     ];
+ 
++    private const TOKEN_ISSUES = ['tokens_response_invalid','tokens_peer_error','tokens_peer_unverified',
++        'tokens_menu_timeout','tokens_bot_missing','tokens_detail_missing','tokens_value_missing','tokens_not_owned','tokens_menu_error'];
++
+     public function __construct(private MtprotoTransport $transport) {}
+ 
+-    private function locked(int $owner, callable $action): array
++    private function locked(int $owner, callable $action, string $failure = 'error'): array
+     {
+         try {
+             // Serialize all MTProto operations and API settings changes for one owner.
+@@ -45,7 +60,7 @@ private function locked(int $owner, callable $action): array
+             try { return $action(); } finally { $lock->release(); }
+         } catch (Throwable) {
+             // Neither provider response, encrypted data, request body nor SQL context is logged.
+-            return ['status'=>'error'];
++            return ['status'=>$failure];
+         }
+     }
+ 
+@@ -149,43 +164,53 @@ public function operate(int $owner, int $id, string $operation, #[\SensitivePara
+                 return ['status'=>'expired'];
+             }
+             if (!in_array($status,['authorized','code_required','password_required'],true)) return ['status'=>isset(self::MESSAGES[$status])?$status:'error'];
+-            if (!is_string($response['session'] ?? null) || strlen($response['session'])<40 || strlen($response['session'])>4096) return ['status'=>'error'];
++            if (!is_string($response['session'] ?? null) || strlen($response['session'])<40 || strlen($response['session'])>4096) return ['status'=>$operation==='tokens'?'tokens_response_invalid':'error'];
+             if ($status === 'code_required' && ($operation !== 'send_code' || !is_string($response['code_hash'] ?? null) || strlen($response['code_hash'])>1024)) return ['status'=>'error'];
+             if ($status === 'password_required' && $operation !== 'code') return ['status'=>'error'];
+             if ($status === 'authorized' && (!self::validIdentity($response['id'] ?? null) || ($response['phone'] ?? null)!==$phone ||
+                 ($payload['expected_id'] !== null && (string)$payload['expected_id'] !== $response['id']))) return ['status'=>'identity_mismatch'];
+ 
+-            return DB::transaction(function () use ($owner,$id,$phone,$account,$fingerprint,$record,$response,$operation,$status,$state,$payload) {
+-                User::query()->whereKey($owner)->lockForUpdate()->firstOrFail();
+-                $fresh = $this->account($owner,$id);
+-                if ($fresh->phoneNumber?->number !== $phone || (string)$fresh->telegram_id !== (string)$account->telegram_id) return ['status'=>'identity_mismatch'];
+-                $entry = $record ?? new TelegramAccountSession();
+-                $entry->user_id = $owner;
+-                $entry->telegram_account_id = $id;
+-                $next = ['stage'=>$status,'phone'=>$phone,'fingerprint'=>$fingerprint,'session'=>$response['session']];
+-                if ($status !== 'authorized') {
+-                    $next['expires'] = $operation === 'send_code' ? now()->addMinutes(10)->timestamp : ($state['expires'] ?? now()->addMinutes(10)->timestamp);
+-                    if ($status === 'code_required') $next['code_hash'] = $response['code_hash'];
++            try {
++                return DB::transaction(function () use ($owner,$id,$phone,$account,$fingerprint,$record,$response,$operation,$status,$state,$payload) {
++                    User::query()->whereKey($owner)->lockForUpdate()->firstOrFail();
++                    $fresh = $this->account($owner,$id);
++                    if ($fresh->phoneNumber?->number !== $phone || (string)$fresh->telegram_id !== (string)$account->telegram_id) return ['status'=>'identity_mismatch'];
++                    $entry = $record ?? new TelegramAccountSession();
++                    $entry->user_id = $owner;
++                    $entry->telegram_account_id = $id;
++                    $next = ['stage'=>$status,'phone'=>$phone,'fingerprint'=>$fingerprint,'session'=>$response['session']];
++                    if ($status !== 'authorized') {
++                        $next['expires'] = $operation === 'send_code' ? now()->addMinutes(10)->timestamp : ($state['expires'] ?? now()->addMinutes(10)->timestamp);
++                        if ($status === 'code_required') $next['code_hash'] = $response['code_hash'];
++                        $entry->state = $next;
++                        $entry->save();
++                        return ['status'=>$status];
++                    }
++                    $next['id'] = $response['id'];
+                     $entry->state = $next;
+                     $entry->save();
+-                    return ['status'=>$status];
+-                }
+-                $next['id'] = $response['id'];
+-                $entry->state = $next;
+-                $entry->save();
+-                if (TelegramAccount::query()->ownedBy($owner)->where('telegram_id',$response['id'])->whereKeyNot($id)->exists()) return ['status'=>'identity_conflict'];
+-                $fresh->telegram_id = $response['id'];
+-                $username = $response['username'] ?? null;
+-                if (array_key_exists('username',$response) && ($username === null || (is_string($username) && preg_match('/^[A-Za-z0-9_]{1,64}$/D',$username)))) $fresh->username = $username;
+-                if (array_key_exists('profile_name',$response) && ($response['profile_name'] === null || (is_string($response['profile_name']) && mb_strlen($response['profile_name'])<=255))) $fresh->profile_name = $response['profile_name'];
+-                if (is_bool($response['is_premium'] ?? null)) $fresh->is_premium = $response['is_premium'];
+-                $fresh->save();
+-                if ($operation === 'tokens') return $this->importTokens($fresh,$payload['bot_ids'],$response['tokens'] ?? null);
+-                if ($operation === 'bots') return $this->importBots($fresh,$response['bots'] ?? null);
+-                if ($operation === 'communities') return $this->importCommunities($fresh,$response['communities'] ?? null,($response['partial'] ?? false)===true);
+-                return ['status'=>'authorized'];
+-            });
+-        });
++                    if (TelegramAccount::query()->ownedBy($owner)->where('telegram_id',$response['id'])->whereKeyNot($id)->exists()) return ['status'=>'identity_conflict'];
++                    $fresh->telegram_id = $response['id'];
++                    $username = $response['username'] ?? null;
++                    if (array_key_exists('username',$response) && ($username === null || (is_string($username) && preg_match('/^[A-Za-z0-9_]{1,64}$/D',$username)))) $fresh->username = $username;
++                    if (array_key_exists('profile_name',$response) && ($response['profile_name'] === null || (is_string($response['profile_name']) && mb_strlen($response['profile_name'])<=255))) $fresh->profile_name = $response['profile_name'];
++                    if (is_bool($response['is_premium'] ?? null)) $fresh->is_premium = $response['is_premium'];
++                    $fresh->save();
++                    if ($operation === 'tokens') {
++                        $result = $this->importTokens($fresh,$payload['bot_ids'],$response['tokens'] ?? null);
++                        $issue = $response['token_issue'] ?? null;
++                        if ($result['skipped']>0 && is_string($issue) && in_array($issue,self::TOKEN_ISSUES,true)) $result['issue'] = $issue;
++                        return $result;
++                    }
++                    if ($operation === 'bots') return $this->importBots($fresh,$response['bots'] ?? null);
++                    if ($operation === 'communities') return $this->importCommunities($fresh,$response['communities'] ?? null,($response['partial'] ?? false)===true);
++                    return ['status'=>'authorized'];
++                });
++            } catch (Throwable $e) {
++                if ($operation === 'tokens') return ['status'=>'tokens_storage_error'];
++                throw $e;
++            }
++        }, $operation==='tokens'?'tokens_prepare_error':'error');
+     }
+ 
+     private static function validIdentity(mixed $id): bool
+diff --git a/app/Services/Telegram/MtprotoTransport.php b/app/Services/Telegram/MtprotoTransport.php
+index a656128..39714a3 100644
+--- a/app/Services/Telegram/MtprotoTransport.php
++++ b/app/Services/Telegram/MtprotoTransport.php
+@@ -10,6 +10,7 @@ class MtprotoTransport
+ {
+     public function call(#[\SensitiveParameter] array $payload): array
+     {
++        $failure = ($payload['operation'] ?? null)==='tokens' ? 'tokens_bridge_error' : 'error';
+         try {
+             $python = config('telegram.python');
+             if (!is_string($python) || !is_executable($python)) return ['status'=>'unavailable'];
+@@ -21,12 +22,13 @@ public function call(#[\SensitiveParameter] array $payload): array
+             $process->setInput(json_encode($payload, JSON_THROW_ON_ERROR));
+             $process->setTimeout(32);
+             $process->run();
+-            if (!$process->isSuccessful() || strlen($process->getOutput()) > 2 * 1024 * 1024) return ['status'=>'error'];
++            if (!$process->isSuccessful() || strlen($process->getOutput()) > 2 * 1024 * 1024) return ['status'=>$failure];
+             $result = json_decode($process->getOutput(),true,32,JSON_THROW_ON_ERROR);
+-            return is_array($result) && is_string($result['status'] ?? null) ? $result : ['status'=>'error'];
++            if (!is_array($result) || !is_string($result['status'] ?? null) || $result['status']==='error') return ['status'=>$failure];
++            return $result;
+         } catch (Throwable) {
+             // Process exceptions may contain stdout/stderr. Never report or rethrow them.
+-            return ['status'=>'error'];
++            return ['status'=>$failure];
+         }
+     }
+ }
+diff --git a/scripts/telegram/botfather.py b/scripts/telegram/botfather.py
+index 9bbc6ae..1db1bfd 100644
+--- a/scripts/telegram/botfather.py
++++ b/scripts/telegram/botfather.py
+@@ -1,7 +1,4 @@
+-"""Read the current token of an owned bot via BotFather's read-only menu.
+-
+-Never use /token, revoke, create, delete or transfer actions. Unknown menus fail closed.
+-"""
++"""Read current tokens only through the verified BotFather's read-only menu."""
+ import asyncio
+ import re
+ 
+@@ -18,63 +15,99 @@ def incoming(message):
+     return message is not None and not getattr(message, "out", True) and getattr(message, "sender_id", None) == BOTFATHER_ID
+ 
+ 
+-def button_index(message, labels, callback_type):
++def button_for(message, labels, callback_type):
++    # Raw inline markup: no lazy entity resolution or URL/button side effects.
++    markup = getattr(message, "reply_markup", None)
+     matches = [
+-        (i, j) for i, row in enumerate(message.buttons or []) for j, button in enumerate(row)
+-        if isinstance(button.button, callback_type) and button.text.strip().casefold() in labels
++        button for row in getattr(markup, "rows", []) for button in row.buttons
++        if isinstance(button, callback_type) and button.text.strip().casefold() in labels
+     ]
+     return matches[0] if len(matches) == 1 else None
+ 
+ 
+-async def wait_menu(client, peer, previous, predicate):
+-    # BotFather normally edits the inline menu. Some versions send a new message.
+-    for _ in range(12):
+-        edited = await client.get_messages(peer, ids=previous.id)
+-        if incoming(edited) and predicate(edited):
+-            return edited
++async def wait_menu(client, peer, previous, predicate, *, allow_edit=True):
++    # receive_updates=False means Conversation.get_response() never sees updates.
++    # Only read the current message or a newer response in the verified bot chat.
++    for attempt in range(3):
++        if allow_edit:
++            edited = await client.get_messages(peer, ids=previous.id)
++            if incoming(edited) and edited.id == previous.id and predicate(edited):
++                return edited
+         latest = await client.get_messages(peer, limit=1, min_id=previous.id)
+-        if latest and incoming(latest[0]) and predicate(latest[0]):
++        if latest and incoming(latest[0]) and latest[0].id > previous.id and predicate(latest[0]):
+             return latest[0]
+-        await asyncio.sleep(.2)
++        if attempt < 2:
++            await asyncio.sleep(.5)
+     return None
+ 
+ 
+-async def read_token(client, peer, bot_id, username, callback_type):
+-    async with client.conversation(peer, timeout=5, exclusive=True) as conversation:
+-        command = await conversation.send_message("/mybots")
+-        menu = await conversation.get_response(command)
+-        if not incoming(menu):
+-            return None
+-        index = button_index(menu, {username.casefold(), "@" + username.casefold()}, callback_type)
+-        if index is None:
+-            return None
+-        await menu.click(*index)
+-        detail = await wait_menu(client, peer, menu, lambda m: button_index(m, {"api token"}, callback_type) is not None)
+-        if detail is None:
+-            return None
+-        index = button_index(detail, {"api token"}, callback_type)
+-        await detail.click(*index)
+-        result = await wait_menu(client, peer, detail, lambda m: token_for(m.raw_text, bot_id) is not None)
+-        return token_for(result.raw_text, bot_id) if result else None
++async def click(client, peer, message, button, callback_request, callback_timeout):
++    try:
++        # Only a single matching callback, never /token, revoke, URL or destructive buttons.
++        await client(callback_request(peer=peer, msg_id=message.id, data=button.data))
++    except callback_timeout:
++        # The bot could already have edited its message. Do not retry the click.
++        pass
++
+ 
++async def read_token(client, peer, bot_id, username, callback_type, callback_request, callback_timeout):
++    command = await client.send_message(peer, "/mybots")
++    labels = {username.casefold(), "@" + username.casefold()}
++    menu = await wait_menu(client, peer, command, lambda m: bool(getattr(m, "reply_markup", None)), allow_edit=False)
++    if menu is None:
++        return None, "tokens_menu_timeout"
++    button = button_for(menu, labels, callback_type)
++    if button is None:
++        return None, "tokens_bot_missing"
++    await click(client, peer, menu, button, callback_request, callback_timeout)
++    detail = await wait_menu(client, peer, menu, lambda m: button_for(m, {"api token"}, callback_type) is not None)
++    if detail is None:
++        return None, "tokens_detail_missing"
++    button = button_for(detail, {"api token"}, callback_type)
++    await click(client, peer, detail, button, callback_request, callback_timeout)
++    result = await wait_menu(client, peer, detail, lambda m: token_for(m.raw_text, bot_id) is not None)
++    if result is None:
++        return None, "tokens_value_missing"
++    return token_for(result.raw_text, bot_id), None
+ 
+-async def load_tokens(client, entries, requested, callback_type):
++
++async def load_tokens(client, entries, requested, callback_type, callback_request, callback_timeout):
+     if not isinstance(requested, list) or not 1 <= len(requested) <= 3:
+-        return []
++        return [], "tokens_response_invalid"
+     owned = {str(bot.id): bot.username for bot in entries if getattr(bot, "bot", False) and getattr(bot, "username", None)}
+-    peer = await client.get_entity("BotFather")
++    try:
++        peer = await client.get_entity("BotFather")
++    except (ValueError, OSError):
++        return [], "tokens_peer_error"
+     if (getattr(peer, "id", None) != BOTFATHER_ID or not getattr(peer, "verified", False)
+             or not getattr(peer, "bot", False) or (getattr(peer, "username", "") or "").casefold() != "botfather"):
+-        return []
++        return [], "tokens_peer_unverified"
+     output = []
++    first_issue = None
++    deadline = asyncio.get_running_loop().time() + 16
+     for bot_id in requested:
+         username = owned.get(bot_id)
+         if not username:
++            first_issue = first_issue or "tokens_not_owned"
+             continue
++        remaining = deadline - asyncio.get_running_loop().time()
++        if remaining <= 0:
++            first_issue = first_issue or "tokens_menu_timeout"
++            break
+         try:
+-            token = await asyncio.wait_for(read_token(client, peer, bot_id, username, callback_type), timeout=5)
+-        except (asyncio.TimeoutError, ValueError):
+-            continue
++            token, issue = await asyncio.wait_for(
++                read_token(client, peer, bot_id, username, callback_type, callback_request, callback_timeout),
++                timeout=min(remaining, 8),
++            )
++        except asyncio.TimeoutError:
++            first_issue = first_issue or "tokens_menu_timeout"
++            # Do not send further commands after a timed-out dialog operation.
++            break
++        except ValueError:
++            first_issue = first_issue or "tokens_menu_error"
++            break
+         if token:
+             output.append({"id": bot_id, "token": token})
+-    return output
++        if issue:
++            first_issue = first_issue or issue
++    return output, first_issue
+diff --git a/scripts/telegram/mtproto.py b/scripts/telegram/mtproto.py
+index d15270a..d823923 100644
+--- a/scripts/telegram/mtproto.py
++++ b/scripts/telegram/mtproto.py
+@@ -77,7 +77,7 @@ async def run(data):
+         if operation in {"bots", "tokens"}:
+             entries = await client(functions.bots.GetAdminedBotsRequest())
+             if not isinstance(entries, list):
+-                return {"status": "error"}
++                return {"status": "tokens_response_invalid" if operation == "tokens" else "error"}
+             result["bots"] = [
+                 {
+                     "id": str(bot.id), "name": getattr(bot, "first_name", None),
+@@ -87,10 +87,15 @@ async def run(data):
+                 if getattr(bot, "bot", False) and getattr(bot, "id", None)
+             ]
+             if len(result["bots"]) != len(entries):
+-                return {"status": "error"}
++                return {"status": "tokens_response_invalid" if operation == "tokens" else "error"}
+             if operation == "tokens":
+                 from botfather import load_tokens
+-                result["tokens"] = await load_tokens(client, entries, data.get("bot_ids"), types.KeyboardButtonCallback)
++                result["tokens"], issue = await load_tokens(
++                    client, entries, data.get("bot_ids"), types.KeyboardButtonCallback,
++                    functions.messages.GetBotCallbackAnswerRequest, errors.BotResponseTimeoutError,
++                )
++                if issue:
++                    result["token_issue"] = issue
+                 del result["bots"]
+         if operation == "communities":
+             # getDialogs includes top-message data internally, but we neither request
+@@ -137,7 +142,7 @@ async def run(data):
+     except (errors.PhoneNumberUnoccupiedError, errors.PhoneNumberInvalidError):
+         return {"status": "phone_invalid"}
+     except Exception:
+-        return {"status": "error"}
++        return {"status": "tokens_bridge_error" if operation == "tokens" else "error"}
+     finally:
+         try:
+             await client.disconnect()
+diff --git a/tests/Feature/TelegramAccountApiTest.php b/tests/Feature/TelegramAccountApiTest.php
+index 7e8b186..276aa4e 100644
+--- a/tests/Feature/TelegramAccountApiTest.php
++++ b/tests/Feature/TelegramAccountApiTest.php
+@@ -146,6 +146,7 @@ public function test_optional_phone_profile_and_token_import_preserve_existing_s
+             ['status'=>'code_required','session'=>self::SESSION,'code_hash'=>'synthetic_hash'],
+             $this->authorized(['is_premium'=>true,'profile_name'=>'Telegram Name']),
+             $this->authorized(['is_premium'=>false,'profile_name'=>'Name Changed']),
++            $this->authorized(['tokens'=>[],'token_issue'=>'tokens_menu_timeout']),
+             $this->authorized(['tokens'=>[['id'=>'77777','token'=>$token]]]),
+         ]);
+         $api = app(AccountApi::class);
+@@ -157,8 +158,10 @@ public function test_optional_phone_profile_and_token_import_preserve_existing_s
+         $this->assertFalse($account->fresh()->is_premium);
+         $this->assertSame('Name Changed',$account->fresh()->profile_name);
+         $this->assertSame('Telegram',$account->fresh()->name);
++        $this->assertSame(['status'=>'tokens_imported','saved'=>0,'skipped'=>1,'issue'=>'tokens_menu_timeout'],$api->operate($owner->id,$account->id,'tokens'));
++        $this->assertNull($missing->fresh()->bot_token);
+         $this->assertSame(['status'=>'tokens_imported','saved'=>1,'skipped'=>0],$api->operate($owner->id,$account->id,'tokens'));
+-        $this->assertSame(['77777'],$transport->requests[3]['bot_ids']);
++        $this->assertSame(['77777'],$transport->requests[4]['bot_ids']);
+         $this->assertSame($token,$missing->fresh()->bot_token);
+         $this->assertNotSame($token,$missing->fresh()->getRawOriginal('bot_token'));
+         $this->assertSame('Keep',$missing->fresh()->notes);
+diff --git a/tests/telegram/test_botfather.py b/tests/telegram/test_botfather.py
+index 3a39eed..7959d92 100644
+--- a/tests/telegram/test_botfather.py
++++ b/tests/telegram/test_botfather.py
+@@ -1,4 +1,4 @@
+-"""Offline BotFather menu checks with synthetic tokens, never Telegram credentials."""
++"""Offline BotFather tests with synthetic tokens, no Telegram credentials."""
+ import importlib.util
+ import pathlib
+ import types
+@@ -12,34 +12,63 @@ spec.loader.exec_module(bf)
+ 
+ 
+ class Callback:
++    def __init__(self, label, data):
++        self.text, self.data = label, data
++
++
++class CallbackTimeout(Exception):
+     pass
+ 
+ 
+-def menu(text="", buttons=()):
+-    return types.SimpleNamespace(id=12, raw_text=text, out=False, sender_id=bf.BOTFATHER_ID,
+-        buttons=[[types.SimpleNamespace(text=label, button=Callback()) for label in buttons]], click=AsyncMock())
++def menu(id, text="", buttons=()):
++    return types.SimpleNamespace(id=id, raw_text=text, out=False, sender_id=bf.BOTFATHER_ID,
++        reply_markup=types.SimpleNamespace(rows=[types.SimpleNamespace(buttons=[Callback(label, data) for label, data in buttons])]))
++
++
++def request(**kwargs):
++    return kwargs
+ 
+ 
+ class BotFatherTests(unittest.IsolatedAsyncioTestCase):
+-    async def test_only_read_buttons_and_matching_id(self):
++    async def test_polling_with_updates_off(self):
+         token = "12345:" + "a" * 35
+-        initial = menu(buttons=["@my_bot"])
+-        detail = menu(buttons=["API Token", "Delete Bot"])
+-        final = menu(token, ["Revoke current token"])
+-        conv = types.SimpleNamespace(send_message=AsyncMock(return_value=object()), get_response=AsyncMock(return_value=initial))
+-        class Context:
+-            async def __aenter__(self): return conv
+-            async def __aexit__(self, *_): pass
+-        client = types.SimpleNamespace(conversation=lambda *a, **k: Context())
+-        with patch.object(bf,"wait_menu",AsyncMock(side_effect=[detail,final])):
+-            result = await bf.read_token(client, object(), "12345", "my_bot", Callback)
+-        self.assertEqual(result,token)
+-        conv.send_message.assert_awaited_once_with("/mybots")
+-        initial.click.assert_awaited_once_with(0,0)
+-        detail.click.assert_awaited_once_with(0,0)
+-        final.click.assert_not_awaited()
+-        self.assertIsNone(bf.token_for(token,"99999"))
++        initial = menu(13, buttons=[("@my_bot", b"select")])
++        detail = menu(13, buttons=[("API Token", b"read"), ("Delete Bot", b"delete")])
++        final = menu(13, token, [("Revoke current token", b"revoke")])
++
++        class Client:
++            send_message = AsyncMock(return_value=types.SimpleNamespace(id=12))
++            get_messages = AsyncMock(side_effect=[[initial], detail, final])
++            rpc = AsyncMock(side_effect=[CallbackTimeout(), None])
++
++            async def __call__(self, value):
++                return await self.rpc(value)
++        client = Client()
++        peer = object()
++        result, issue = await bf.read_token(client, peer, "12345", "my_bot", Callback, request, CallbackTimeout)
++        self.assertEqual(result, token)
++        self.assertIsNone(issue)
++        client.send_message.assert_awaited_once_with(peer, "/mybots")
++        self.assertEqual([x.args[0]["data"] for x in client.rpc.await_args_list], [b"select", b"read"])
++        self.assertEqual(client.get_messages.await_args_list[0].kwargs, {"limit": 1, "min_id": 12})
++        self.assertIsNone(bf.token_for(token, "99999"))
++
++    async def test_stale_menu_and_foreign_sender_ignored(self):
++        old = menu(12, buttons=[("@my_bot", b"select")])
++        foreign = menu(13, buttons=[("@my_bot", b"select")])
++        foreign.sender_id = 123
++        client = types.SimpleNamespace(get_messages=AsyncMock(side_effect=[[old], [foreign], []]))
++        with patch.object(bf.asyncio, "sleep", AsyncMock()):
++            result = await bf.wait_menu(client, object(), types.SimpleNamespace(id=12), lambda m: True, allow_edit=False)
++        self.assertIsNone(result)
++
++    async def test_unknown_bot_menu_is_not_clicked(self):
++        client = types.SimpleNamespace(send_message=AsyncMock(return_value=types.SimpleNamespace(id=12)),
++            get_messages=AsyncMock(return_value=[menu(13, buttons=[("Revoke current token", b"revoke")])]))
++        token, issue = await bf.read_token(client, object(), "12345", "my_bot", Callback, request, CallbackTimeout)
++        self.assertIsNone(token)
++        self.assertEqual(issue, "tokens_bot_missing")
+ 
+     async def test_unverified_botfather_is_rejected(self):
+         client = types.SimpleNamespace(get_entity=AsyncMock(return_value=types.SimpleNamespace(id=bf.BOTFATHER_ID,verified=False,bot=True,username="BotFather")))
+-        self.assertEqual(await bf.load_tokens(client,[] ,["123"],Callback),[])
++        self.assertEqual(await bf.load_tokens(client, [], ["123"], Callback, request, CallbackTimeout), ([], "tokens_peer_unverified"))

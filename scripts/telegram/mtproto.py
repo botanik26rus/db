@@ -77,7 +77,7 @@ async def run(data):
         if operation in {"bots", "tokens"}:
             entries = await client(functions.bots.GetAdminedBotsRequest())
             if not isinstance(entries, list):
-                return {"status": "error"}
+                return {"status": "tokens_response_invalid" if operation == "tokens" else "error"}
             result["bots"] = [
                 {
                     "id": str(bot.id), "name": getattr(bot, "first_name", None),
@@ -87,10 +87,15 @@ async def run(data):
                 if getattr(bot, "bot", False) and getattr(bot, "id", None)
             ]
             if len(result["bots"]) != len(entries):
-                return {"status": "error"}
+                return {"status": "tokens_response_invalid" if operation == "tokens" else "error"}
             if operation == "tokens":
                 from botfather import load_tokens
-                result["tokens"] = await load_tokens(client, entries, data.get("bot_ids"), types.KeyboardButtonCallback)
+                result["tokens"], issue = await load_tokens(
+                    client, entries, data.get("bot_ids"), types.KeyboardButtonCallback,
+                    functions.messages.GetBotCallbackAnswerRequest, errors.BotResponseTimeoutError,
+                )
+                if issue:
+                    result["token_issue"] = issue
                 del result["bots"]
         if operation == "communities":
             # getDialogs includes top-message data internally, but we neither request
@@ -137,7 +142,7 @@ async def run(data):
     except (errors.PhoneNumberUnoccupiedError, errors.PhoneNumberInvalidError):
         return {"status": "phone_invalid"}
     except Exception:
-        return {"status": "error"}
+        return {"status": "tokens_bridge_error" if operation == "tokens" else "error"}
     finally:
         try:
             await client.disconnect()

@@ -74,7 +74,7 @@ final class TelegramSessionController
 
     public function message(array $result): string
     {
-        if (($result['status'] ?? null)==='tokens_imported') return sprintf('Сохранено токенов: %d; не получено: %d. Действующие сохранённые токены не заменены.',$result['saved'],$result['skipped']);
+        if (($result['status'] ?? null)==='tokens_imported') return sprintf('Сохранено токенов: %d; не получено: %d. Действующие сохранённые токены не заменены.',$result['saved'],$result['skipped']).(isset(AccountApi::MESSAGES[$result['issue']??''])?' '.AccountApi::MESSAGES[$result['issue']]:'');
         if (($result['status'] ?? null)==='imported') {
             return sprintf('Добавлено: %d; обновлено: %d; пропущено: %d.%s',$result['created'],$result['updated'],$result['skipped'],
                 !empty($result['partial'])?' Достигнут лимит просмотра диалогов; список неполный.':'');

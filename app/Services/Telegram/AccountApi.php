@@ -30,13 +30,28 @@ final class AccountApi
         'connection_error'=>'Не удалось подключиться к серверу Telegram. Проверьте транспорт и доступность сети.',
         'error'=>'Операция Telegram не выполнена. Данные не изменены.',
         'no_phone'=>'Сначала привяжите номер телефона для входа в Telegram.',
+        'tokens_bridge_error'=>'Ошибка запроса к BotFather (MTProto). Повторите для одного бота; сохранённые токены не заменены.',
+        'tokens_prepare_error'=>'Не удалось подготовить импорт токенов. Проверьте авторизацию и список ботов.',
+        'tokens_storage_error'=>'Не удалось сохранить результат импорта токенов в базе. Изменения отменены.',
+        'tokens_response_invalid'=>'Получен некорректный результат импорта токенов. Данные не сохранены.',
+        'tokens_peer_error'=>'Не удалось открыть официальный BotFather.',
+        'tokens_peer_unverified'=>'Не удалось подтвердить подлинность BotFather.',
+        'tokens_menu_timeout'=>'BotFather не ответил вовремя. Повторите позднее для одного бота.',
+        'tokens_bot_missing'=>'Бот не найден на текущей странице меню BotFather. Попробуйте индивидуальное действие или ручное получение.',
+        'tokens_detail_missing'=>'BotFather не показал кнопку API Token.',
+        'tokens_value_missing'=>'BotFather не вернул токен с ожидаемым ID.',
+        'tokens_not_owned'=>'Telegram не подтвердил бота в списке управляемых аккаунтом.',
+        'tokens_menu_error'=>'Не удалось прочитать меню BotFather.',
         'tokens_done'=>'У импортированных ботов уже есть токены или отсутствуют подтверждённые ID.',
         'wrong_stage'=>'Сначала авторизуйте аккаунт или завершите текущий этап входа.',
     ];
 
+    private const TOKEN_ISSUES = ['tokens_response_invalid','tokens_peer_error','tokens_peer_unverified',
+        'tokens_menu_timeout','tokens_bot_missing','tokens_detail_missing','tokens_value_missing','tokens_not_owned','tokens_menu_error'];
+
     public function __construct(private MtprotoTransport $transport) {}
 
-    private function locked(int $owner, callable $action): array
+    private function locked(int $owner, callable $action, string $failure = 'error'): array
     {
         try {
             // Serialize all MTProto operations and API settings changes for one owner.
@@ -45,7 +60,7 @@ final class AccountApi
             try { return $action(); } finally { $lock->release(); }
         } catch (Throwable) {
             // Neither provider response, encrypted data, request body nor SQL context is logged.
-            return ['status'=>'error'];
+            return ['status'=>$failure];
         }
     }
 
@@ -149,43 +164,53 @@ final class AccountApi
                 return ['status'=>'expired'];
             }
             if (!in_array($status,['authorized','code_required','password_required'],true)) return ['status'=>isset(self::MESSAGES[$status])?$status:'error'];
-            if (!is_string($response['session'] ?? null) || strlen($response['session'])<40 || strlen($response['session'])>4096) return ['status'=>'error'];
+            if (!is_string($response['session'] ?? null) || strlen($response['session'])<40 || strlen($response['session'])>4096) return ['status'=>$operation==='tokens'?'tokens_response_invalid':'error'];
             if ($status === 'code_required' && ($operation !== 'send_code' || !is_string($response['code_hash'] ?? null) || strlen($response['code_hash'])>1024)) return ['status'=>'error'];
             if ($status === 'password_required' && $operation !== 'code') return ['status'=>'error'];
             if ($status === 'authorized' && (!self::validIdentity($response['id'] ?? null) || ($response['phone'] ?? null)!==$phone ||
                 ($payload['expected_id'] !== null && (string)$payload['expected_id'] !== $response['id']))) return ['status'=>'identity_mismatch'];
 
-            return DB::transaction(function () use ($owner,$id,$phone,$account,$fingerprint,$record,$response,$operation,$status,$state,$payload) {
-                User::query()->whereKey($owner)->lockForUpdate()->firstOrFail();
-                $fresh = $this->account($owner,$id);
-                if ($fresh->phoneNumber?->number !== $phone || (string)$fresh->telegram_id !== (string)$account->telegram_id) return ['status'=>'identity_mismatch'];
-                $entry = $record ?? new TelegramAccountSession();
-                $entry->user_id = $owner;
-                $entry->telegram_account_id = $id;
-                $next = ['stage'=>$status,'phone'=>$phone,'fingerprint'=>$fingerprint,'session'=>$response['session']];
-                if ($status !== 'authorized') {
-                    $next['expires'] = $operation === 'send_code' ? now()->addMinutes(10)->timestamp : ($state['expires'] ?? now()->addMinutes(10)->timestamp);
-                    if ($status === 'code_required') $next['code_hash'] = $response['code_hash'];
+            try {
+                return DB::transaction(function () use ($owner,$id,$phone,$account,$fingerprint,$record,$response,$operation,$status,$state,$payload) {
+                    User::query()->whereKey($owner)->lockForUpdate()->firstOrFail();
+                    $fresh = $this->account($owner,$id);
+                    if ($fresh->phoneNumber?->number !== $phone || (string)$fresh->telegram_id !== (string)$account->telegram_id) return ['status'=>'identity_mismatch'];
+                    $entry = $record ?? new TelegramAccountSession();
+                    $entry->user_id = $owner;
+                    $entry->telegram_account_id = $id;
+                    $next = ['stage'=>$status,'phone'=>$phone,'fingerprint'=>$fingerprint,'session'=>$response['session']];
+                    if ($status !== 'authorized') {
+                        $next['expires'] = $operation === 'send_code' ? now()->addMinutes(10)->timestamp : ($state['expires'] ?? now()->addMinutes(10)->timestamp);
+                        if ($status === 'code_required') $next['code_hash'] = $response['code_hash'];
+                        $entry->state = $next;
+                        $entry->save();
+                        return ['status'=>$status];
+                    }
+                    $next['id'] = $response['id'];
                     $entry->state = $next;
                     $entry->save();
-                    return ['status'=>$status];
-                }
-                $next['id'] = $response['id'];
-                $entry->state = $next;
-                $entry->save();
-                if (TelegramAccount::query()->ownedBy($owner)->where('telegram_id',$response['id'])->whereKeyNot($id)->exists()) return ['status'=>'identity_conflict'];
-                $fresh->telegram_id = $response['id'];
-                $username = $response['username'] ?? null;
-                if (array_key_exists('username',$response) && ($username === null || (is_string($username) && preg_match('/^[A-Za-z0-9_]{1,64}$/D',$username)))) $fresh->username = $username;
-                if (array_key_exists('profile_name',$response) && ($response['profile_name'] === null || (is_string($response['profile_name']) && mb_strlen($response['profile_name'])<=255))) $fresh->profile_name = $response['profile_name'];
-                if (is_bool($response['is_premium'] ?? null)) $fresh->is_premium = $response['is_premium'];
-                $fresh->save();
-                if ($operation === 'tokens') return $this->importTokens($fresh,$payload['bot_ids'],$response['tokens'] ?? null);
-                if ($operation === 'bots') return $this->importBots($fresh,$response['bots'] ?? null);
-                if ($operation === 'communities') return $this->importCommunities($fresh,$response['communities'] ?? null,($response['partial'] ?? false)===true);
-                return ['status'=>'authorized'];
-            });
-        });
+                    if (TelegramAccount::query()->ownedBy($owner)->where('telegram_id',$response['id'])->whereKeyNot($id)->exists()) return ['status'=>'identity_conflict'];
+                    $fresh->telegram_id = $response['id'];
+                    $username = $response['username'] ?? null;
+                    if (array_key_exists('username',$response) && ($username === null || (is_string($username) && preg_match('/^[A-Za-z0-9_]{1,64}$/D',$username)))) $fresh->username = $username;
+                    if (array_key_exists('profile_name',$response) && ($response['profile_name'] === null || (is_string($response['profile_name']) && mb_strlen($response['profile_name'])<=255))) $fresh->profile_name = $response['profile_name'];
+                    if (is_bool($response['is_premium'] ?? null)) $fresh->is_premium = $response['is_premium'];
+                    $fresh->save();
+                    if ($operation === 'tokens') {
+                        $result = $this->importTokens($fresh,$payload['bot_ids'],$response['tokens'] ?? null);
+                        $issue = $response['token_issue'] ?? null;
+                        if ($result['skipped']>0 && is_string($issue) && in_array($issue,self::TOKEN_ISSUES,true)) $result['issue'] = $issue;
+                        return $result;
+                    }
+                    if ($operation === 'bots') return $this->importBots($fresh,$response['bots'] ?? null);
+                    if ($operation === 'communities') return $this->importCommunities($fresh,$response['communities'] ?? null,($response['partial'] ?? false)===true);
+                    return ['status'=>'authorized'];
+                });
+            } catch (Throwable $e) {
+                if ($operation === 'tokens') return ['status'=>'tokens_storage_error'];
+                throw $e;
+            }
+        }, $operation==='tokens'?'tokens_prepare_error':'error');
     }
 
     private static function validIdentity(mixed $id): bool

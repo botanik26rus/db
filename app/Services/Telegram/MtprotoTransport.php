@@ -10,6 +10,7 @@ class MtprotoTransport
 {
     public function call(#[\SensitiveParameter] array $payload): array
     {
+        $failure = ($payload['operation'] ?? null)==='tokens' ? 'tokens_bridge_error' : 'error';
         try {
             $python = config('telegram.python');
             if (!is_string($python) || !is_executable($python)) return ['status'=>'unavailable'];
@@ -21,12 +22,13 @@ class MtprotoTransport
             $process->setInput(json_encode($payload, JSON_THROW_ON_ERROR));
             $process->setTimeout(32);
             $process->run();
-            if (!$process->isSuccessful() || strlen($process->getOutput()) > 2 * 1024 * 1024) return ['status'=>'error'];
+            if (!$process->isSuccessful() || strlen($process->getOutput()) > 2 * 1024 * 1024) return ['status'=>$failure];
             $result = json_decode($process->getOutput(),true,32,JSON_THROW_ON_ERROR);
-            return is_array($result) && is_string($result['status'] ?? null) ? $result : ['status'=>'error'];
+            if (!is_array($result) || !is_string($result['status'] ?? null) || $result['status']==='error') return ['status'=>$failure];
+            return $result;
         } catch (Throwable) {
             // Process exceptions may contain stdout/stderr. Never report or rethrow them.
-            return ['status'=>'error'];
+            return ['status'=>$failure];
         }
     }
 }
