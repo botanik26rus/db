@@ -16,6 +16,8 @@ class MtprotoTransport
             $process = new Process([$python,base_path('scripts/telegram/mtproto.py')], base_path(), [
                 'PYTHONUNBUFFERED'=>'1','PYTHONDONTWRITEBYTECODE'=>'1',
             ]);
+            $payload['transport'] = config('telegram.transport','tcp');
+            $payload['wss_ip'] = config('telegram.wss_ip');
             $process->setInput(json_encode($payload, JSON_THROW_ON_ERROR));
             $process->setTimeout(32);
             $process->run();

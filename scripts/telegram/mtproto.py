@@ -20,10 +20,17 @@ async def run(data):
         return {"status": "error"}
 
     session = StringSession(data.get("session") or "")
+    transport = data.get("transport", "tcp")
+    options = {}
+    if transport == "wss":
+        from wss import connection_class
+        options["connection"] = connection_class(data.get("wss_ip"))
+    elif transport != "tcp":
+        return {"status": "unavailable"}
     client = TelegramClient(
         session, int(data["api_id"]), data["api_hash"],
         receive_updates=False, request_retries=0, connection_retries=0,
-        auto_reconnect=False, flood_sleep_threshold=0, timeout=8,
+        auto_reconnect=False, flood_sleep_threshold=0, timeout=8, **options,
     )
     try:
         await client.connect()
@@ -109,6 +116,8 @@ async def run(data):
             result["communities"] = communities
             result["partial"] = count > 2000
         return result
+    except (OSError, asyncio.TimeoutError):
+        return {"status": "connection_error"}
     except (errors.PhoneCodeInvalidError, errors.PhoneCodeEmptyError):
         return {"status": "invalid_code"}
     except (errors.PhoneCodeExpiredError, errors.PhoneCodeHashEmptyError):
@@ -139,6 +148,8 @@ def main():
         return asyncio.run(asyncio.wait_for(run(data), timeout=24))
     except ImportError:
         return {"status": "unavailable"}
+    except (OSError, asyncio.TimeoutError):
+        return {"status": "connection_error"}
     except Exception:
         return {"status": "error"}
 

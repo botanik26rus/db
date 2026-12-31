@@ -5,6 +5,7 @@
 <h1>Настройки Telegram API</h1>
 <p class="muted">Одна пара API ID и API Hash для всех Telegram-аккаунтов вашего пользователя панели. Получить её можно в <a href="https://my.telegram.org" target="_blank" rel="noopener noreferrer">my.telegram.org</a>.</p>
 <p><strong>{{ $configured ? 'API настроен' : 'API не настроен' }}</strong></p>
+<p class="muted">Транспорт MTProto: {{ config('telegram.transport') === 'wss' ? 'WebSocket (TLS)' : 'TCP' }}. Изменяется администратором сервера.</p>
 <form method="post" action="{{ route('telegram.settings.save') }}" autocomplete="off">
 @csrf
 <label for="api-id">API ID</label>
