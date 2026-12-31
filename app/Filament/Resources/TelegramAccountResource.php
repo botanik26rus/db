@@ -121,7 +121,7 @@ class TelegramAccountResource extends Resource
                 ->url(fn (TelegramAccount $record) => $record->email_account_id ? EmailAccountResource::getUrl('edit',['record'=>$record->email_account_id]) : null),
             TextColumn::make('telegram_id')->label('Telegram ID')->searchable()->placeholder('—')->toggleable(),
             TextColumn::make('auth_state')->label('Авторизация')->state(fn (TelegramAccount $record)=>match(app(\App\Services\Telegram\AccountApi::class)->stage((int)auth()->id(),$record->id)) {
-                'authorized'=>'Сессия сохранена','code_required'=>'Ожидает код','password_required'=>'Ожидает пароль','expired'=>'Код истёк','error'=>'Ошибка','default'=>'Не авторизован',
+                'authorized'=>'Сессия сохранена','code_required'=>'Ожидает код','password_required'=>'Ожидает пароль','expired'=>'Код истёк','error'=>'Ошибка','none'=>'Не авторизован',default=>'Неизвестный статус',
             })->badge()->color('gray'),
             TextColumn::make('communities_count')->label('Каналы и группы')->counts(['communities'=>fn (Builder $query)=>$query->ownedBy(auth()->id())])->badge()->sortable(),
             TextColumn::make('bots_count')->label('Боты')->counts(['bots'=>fn (Builder $query) => $query->ownedBy(auth()->id())])->badge()->sortable(),

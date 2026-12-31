@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Filament\RelationManagers\{TelegramChannels,TelegramGroups};
-use App\Filament\Resources\TelegramAccountResource\Pages\EditTelegramAccount;
+use App\Filament\Resources\TelegramAccountResource\Pages\{EditTelegramAccount,ListTelegramAccounts};
 use App\Filament\Resources\TelegramCommunityResource;
 use App\Models\{TelegramAccountSession,TelegramApiSetting,TelegramCommunity,User};
 use App\Services\Backups\{BackupRestore,BackupSchema,PersonalBackup};
@@ -50,6 +50,17 @@ class TelegramAccountApiTest extends TestCase
         };
         $this->app->instance(MtprotoTransport::class,$transport);
         return $transport;
+    }
+
+    public function test_account_list_renders_account_without_mtproto_session(): void
+    {
+        $owner = User::factory()->create();
+        $account = $this->account($owner);
+        $this->actingAs($owner);
+        $this->assertSame('none',app(AccountApi::class)->stage($owner->id,$account->id));
+        Livewire::test(ListTelegramAccounts::class)
+            ->assertCanSeeTableRecords([$account])
+            ->assertSee('Не авторизован');
     }
 
     public function test_phone_login_and_import_preserve_existing_token_notes_and_owner_boundaries(): void
