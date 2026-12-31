@@ -9,7 +9,7 @@ abstract class TestCase extends BaseTestCase
     //
     protected function withoutTelegramAndHestia(array $data): array
     {
-        foreach (\App\Services\Backups\BackupSchema::TELEGRAM_TABLES as $table) unset($data['tables'][$table]);
+        foreach ([...\App\Services\Backups\BackupSchema::TELEGRAM_TABLES,...\App\Services\Backups\BackupSchema::TELEGRAM_V17_TABLES] as $table) unset($data['tables'][$table]);
         unset($data['tables']['hestia_connections']);
         foreach ($data['tables']['email_domains'] ?? [] as $i => $row) {
             unset($data['tables']['email_domains'][$i]['hestia_connection_id'], $data['tables']['email_domains'][$i]['hestia_user'], $data['tables']['email_domains'][$i]['hestia_status']);

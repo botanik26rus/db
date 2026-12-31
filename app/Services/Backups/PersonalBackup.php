@@ -31,7 +31,7 @@ final class PersonalBackup
                     foreach (BackupSchema::columns($table, $secrets) as $column) {
                         // Read raw values for dates, booleans and IDs; only explicitly listed
                         // encrypted fields are decrypted for the protected backup.
-                        $row[$column] = $secrets && (in_array($column, ['credentials','password','browser_password','client_secret','service_token','access_token','refresh_token','device_id','session_secret_key','cloud_password','local_passcode','bot_token'], true) || ($table==='ok_accounts' && in_array($column,['pass','code'],true)))
+                        $row[$column] = $secrets && (in_array($column, ['credentials','password','browser_password','client_secret','service_token','access_token','refresh_token','device_id','session_secret_key','cloud_password','local_passcode','bot_token','api_id','api_hash'], true) || ($table==='ok_accounts' && in_array($column,['pass','code'],true)))
                             ? $record->getAttribute($column) : $record->getRawOriginal($column);
                     }
                     if ($table === 'vk_accounts') {

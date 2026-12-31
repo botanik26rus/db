@@ -330,7 +330,7 @@ class VkGroupsTest extends TestCase
         $foreign=User::factory()->create(); $this->stored($this->account($foreign),55);
         $account->delete(); // Backup also preserves groups of soft-deleted accounts.
         $data=app(PersonalBackup::class)->snapshot($owner,false);
-        $this->assertSame(16,$data['version']); $this->assertCount(1,$data['tables']['vk_account_groups']);
+        $this->assertSame(17,$data['version']); $this->assertCount(1,$data['tables']['vk_account_groups']);
         $this->assertArrayNotHasKey('token',$data['tables']['vk_accounts'][0]);
         $target=User::factory()->create(); app(BackupRestore::class)->restore($target,$data,false);
         $restored=$target->vkAccounts()->withTrashed()->sole(); $row=$restored->groups()->sole();

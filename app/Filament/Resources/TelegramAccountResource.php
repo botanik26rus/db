@@ -68,6 +68,37 @@ class TelegramAccountResource extends Resource
         ]);
     }
 
+    public static function apiSettingsAction(): Actions\Action
+    {
+        return Actions\Action::make('telegramSettings')->label('Настроить API')->icon('heroicon-o-cog-6-tooth')
+            ->url(fn()=>route('telegram.settings',absolute:false));
+    }
+
+    public static function sessionAction(): Actions\Action
+    {
+        return Actions\Action::make('telegramSession')->label('Авторизация / API')->icon('heroicon-o-key')
+            ->authorize(fn (TelegramAccount $record)=>Gate::allows('update',$record))
+            ->url(fn (TelegramAccount $record)=>route('telegram.session.show',['account'=>$record->id],absolute:false));
+    }
+
+    public static function importAction(string $operation, ?TelegramAccount $account=null): Actions\Action
+    {
+        $action = Actions\Action::make($operation==='bots'?'importTelegramBots':'importTelegramCommunities')
+            ->label($operation==='bots'?'Загрузить ботов':'Загрузить каналы и группы')->icon('heroicon-o-arrow-down-tray');
+        $run = function (TelegramAccount $target) use ($operation) {
+            $id = $target->id;
+            abort_unless($id,404);
+            $fresh = self::getEloquentQuery()->findOrFail($id);
+            Gate::authorize('update',$fresh);
+            $result = app(\App\Services\Telegram\AccountApi::class)->operate((int)auth()->id(),$fresh->id,$operation);
+            $message = app(\App\Http\Controllers\TelegramSessionController::class)->message($result);
+            $notice = \Filament\Notifications\Notification::make()->title($message);
+            (($result['status']??null)==='imported'?$notice->success():$notice->warning())->send();
+        };
+        return $account ? $action->visible(fn()=>Gate::allows('update',$account))->action(fn()=>$run($account))
+            : $action->authorize(fn(TelegramAccount $record)=>Gate::allows('update',$record))->action(fn(TelegramAccount $record)=>$run($record));
+    }
+
     public static function secretsAction(): Actions\Action
     {
         return OkSecrets::reveal(self::class,['cloud_password'=>'Облачный пароль','local_passcode'=>'Локальный PIN / код-пароль']);
@@ -75,8 +106,8 @@ class TelegramAccountResource extends Resource
 
     public static function deleteAction(): Actions\DeleteAction
     {
-        return Actions\DeleteAction::make()->authorize(fn (TelegramAccount $record) => Gate::allows('delete',$record) && !$record->bots()->exists())
-            ->modalDescription('Удаляется только локальная запись. Сначала перенесите или удалите связанные записи ботов.');
+        return Actions\DeleteAction::make()->authorize(fn (TelegramAccount $record) => Gate::allows('delete',$record) && !$record->bots()->exists() && !$record->mtprotoSession()->exists())
+            ->modalDescription('Удаляется только локальная запись и её локальный список каналов и групп. Сначала завершите сессию и перенесите или удалите ботов.');
     }
 
     public static function table(Table $table): Table
@@ -89,12 +120,16 @@ class TelegramAccountResource extends Resource
             TextColumn::make('emailAccount.login')->label('Почта')->searchable()->placeholder('—')
                 ->url(fn (TelegramAccount $record) => $record->email_account_id ? EmailAccountResource::getUrl('edit',['record'=>$record->email_account_id]) : null),
             TextColumn::make('telegram_id')->label('Telegram ID')->searchable()->placeholder('—')->toggleable(),
+            TextColumn::make('auth_state')->label('Авторизация')->state(fn (TelegramAccount $record)=>match(app(\App\Services\Telegram\AccountApi::class)->stage((int)auth()->id(),$record->id)) {
+                'authorized'=>'Сессия сохранена','code_required'=>'Ожидает код','password_required'=>'Ожидает пароль','expired'=>'Код истёк','error'=>'Ошибка','default'=>'Не авторизован',
+            })->badge()->color('gray'),
+            TextColumn::make('communities_count')->label('Каналы и группы')->counts(['communities'=>fn (Builder $query)=>$query->ownedBy(auth()->id())])->badge()->sortable(),
             TextColumn::make('bots_count')->label('Боты')->counts(['bots'=>fn (Builder $query) => $query->ownedBy(auth()->id())])->badge()->sortable(),
             TextColumn::make('notes')->label('Примечания')->limit(60)->toggleable(isToggledHiddenByDefault:true),
-        ])->defaultSort('id','desc')->recordActions([self::secretsAction(),Actions\EditAction::make(),self::deleteAction()]);
+        ])->defaultSort('id','desc')->recordActions([self::sessionAction(),self::secretsAction(),Actions\EditAction::make(),self::deleteAction()]);
     }
 
-    public static function getRelations(): array { return [\App\Filament\RelationManagers\TelegramBots::class]; }
+    public static function getRelations(): array { return [\App\Filament\RelationManagers\TelegramBots::class, \App\Filament\RelationManagers\TelegramChannels::class, \App\Filament\RelationManagers\TelegramGroups::class]; }
     public static function getPages(): array
     {
         return ['index'=>Pages\ListTelegramAccounts::route('/'),'create'=>Pages\CreateTelegramAccount::route('/create'),'edit'=>Pages\EditTelegramAccount::route('/{record}/edit')];

@@ -43,3 +43,12 @@ Route::get('/admin/chrome-extension/{version}/download', [\App\Http\Controllers\
 // Public distribution contains only signed extension code, never account data.
 Route::get('/chrome-updates/update.xml', [\App\Http\Controllers\ChromeUpdateController::class, 'manifest'])->middleware('throttle:120,1');
 Route::get('/chrome-updates/{version}.crx', [\App\Http\Controllers\ChromeUpdateController::class, 'download'])->where('version', '[0-9]+(?:\.[0-9]+){1,3}')->middleware('throttle:120,1');
+
+// User MTProto authentication: never place codes, passwords or session strings in URLs/Livewire state.
+Route::middleware(['auth', \Illuminate\Session\Middleware\AuthenticateSession::class, 'throttle:30,1'])
+    ->prefix('admin/telegram-api')->group(function () {
+        Route::get('/settings',[\App\Http\Controllers\TelegramSessionController::class,'settings'])->name('telegram.settings');
+        Route::post('/settings',[\App\Http\Controllers\TelegramSessionController::class,'saveSettings'])->name('telegram.settings.save');
+        Route::get('/accounts/{account}',[\App\Http\Controllers\TelegramSessionController::class,'show'])->whereNumber('account')->name('telegram.session.show');
+        Route::post('/accounts/{account}',[\App\Http\Controllers\TelegramSessionController::class,'operate'])->whereNumber('account')->name('telegram.session.operate');
+    });

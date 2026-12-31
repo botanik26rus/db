@@ -9,7 +9,10 @@ use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 16;
+    public const VERSION = 17;
+    // Live login keys/temporary code challenges are technical security state, not portable data.
+    public const TECHNICAL_TABLES = ['telegram_account_sessions'];
+    public const TELEGRAM_V17_TABLES = ['telegram_api_settings','telegram_communities'];
     public const TELEGRAM_TABLES = ['telegram_accounts','telegram_bots'];
     public const OK_TABLES = ['ok_accounts','ok_applications','ok_account_tokens'];
     public const BROWSER_TABLES = ['website_accounts', 'website_databases', 'email_accounts', 'registrar_accounts', 'vps_hosters', 'vps_server_accounts', 'vk_accounts', 'phone_numbers'];
@@ -50,6 +53,8 @@ final class BackupSchema
         'ok_account_tokens' => [OkAccountToken::class, 'Токены Одноклассников', ['ok_account_id','ok_application_id','source','status','checked_at','check_error','expires_at','is_primary'], ['access_token','refresh_token','session_secret_key'], ['ok_account_id'=>'ok_accounts','ok_application_id'=>'ok_applications']],
         'telegram_accounts' => [\App\Models\TelegramAccount::class, 'Telegram-аккаунты', ['phone_number_id','email_account_id','name','username','telegram_id','notes'], ['cloud_password','local_passcode'], ['phone_number_id'=>'phone_numbers','email_account_id'=>'email_accounts']],
         'telegram_bots' => [\App\Models\TelegramBot::class, 'Telegram-боты', ['telegram_account_id','label','bot_id','name','username','description','short_description','api_status','checked_at','notes'], ['bot_token'], ['telegram_account_id'=>'telegram_accounts']],
+        'telegram_api_settings' => [\App\Models\TelegramApiSetting::class, 'Настройки Telegram API', [], ['api_id','api_hash'], []],
+        'telegram_communities' => [\App\Models\TelegramCommunity::class, 'Каналы и группы Telegram', ['telegram_account_id','peer_kind','peer_id','kind','title','username','role','synced_at','notes'], [], ['telegram_account_id'=>'telegram_accounts']],
     ];
 
     public static function nullableLink(string $table, string $field): bool

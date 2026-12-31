@@ -152,7 +152,7 @@ class TelegramInventoryTest extends TestCase
         $backup = app(PersonalBackup::class);
         $plain = $backup->snapshot($owner,false);
         $full = $backup->snapshot($owner,true);
-        $this->assertSame(16,$full['version']);
+        $this->assertSame(17,$full['version']);
         $this->assertArrayNotHasKey('cloud_password',$plain['tables']['telegram_accounts'][0]);
         $this->assertArrayNotHasKey('local_passcode',$plain['tables']['telegram_accounts'][0]);
         $this->assertArrayNotHasKey('bot_token',$plain['tables']['telegram_bots'][0]);
@@ -176,7 +176,7 @@ class TelegramInventoryTest extends TestCase
         $this->assertNull($noSecrets->telegramAccounts()->sole()->cloud_password);
         $this->assertNull($noSecrets->telegramBots()->sole()->bot_token);
         $this->assertSame('example_bot',$noSecrets->telegramBots()->sole()->username);
-        foreach (BackupSchema::TELEGRAM_TABLES as $table) unset($plain['tables'][$table]);
+        foreach ([...BackupSchema::TELEGRAM_TABLES,...BackupSchema::TELEGRAM_V17_TABLES] as $table) unset($plain['tables'][$table]);
         $plain['version'] = 15;
         $legacy = User::factory()->create();
         app(BackupRestore::class)->restore($legacy,$plain,false);

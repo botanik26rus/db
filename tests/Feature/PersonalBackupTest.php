@@ -181,7 +181,7 @@ class PersonalBackupTest extends TestCase
         BackupSchema::assertCoverage();
         // RefreshDatabase uses an isolated SQLite database created by our migrations.
         // This catches project-owned auxiliary tables without a Filament resource too.
-        $technical = ['users','password_reset_tokens','sessions','cache','cache_locks','jobs','job_batches','failed_jobs','migrations','sqlite_sequence'];
+        $technical = ['users','password_reset_tokens','sessions','cache','cache_locks','jobs','job_batches','failed_jobs','migrations','sqlite_sequence',...BackupSchema::TECHNICAL_TABLES];
         $actual = array_column(Schema::getTables(), 'name');
         $this->assertSame([], array_values(array_diff($actual, array_keys(BackupSchema::MODULES), $technical)));
     }

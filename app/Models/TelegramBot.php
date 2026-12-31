@@ -42,7 +42,8 @@ class TelegramBot extends Model
             }
             // Restores may contain the last known public profile without a token.
             if ($bot->exists && $bot->isDirty('bot_token')) {
-                $bot->forceFill(array_fill_keys([...self::PROFILE_FIELDS, 'api_status', 'checked_at'], null));
+                $sameIdentity = $bot->bot_id !== null && self::validToken($bot->bot_token) && (string)$bot->bot_id === explode(':',$bot->bot_token,2)[0];
+                $bot->forceFill(array_fill_keys($sameIdentity ? ['api_status','checked_at'] : [...self::PROFILE_FIELDS, 'api_status', 'checked_at'], null));
             }
         });
     }

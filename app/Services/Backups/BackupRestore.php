@@ -70,6 +70,19 @@ final class BackupRestore
                             $row['password'] = $row['password'] ?? '';
                         } elseif (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true)) {
                             $row['password'] = $row['password'] ?? null;
+                        } elseif ($table === 'telegram_api_settings') {
+                            $existing = \App\Models\TelegramApiSetting::query()->ownedBy($user)->first();
+                            $row['api_id'] = $row['api_id'] ?? null;
+                            $row['api_hash'] = $row['api_hash'] ?? null;
+                            if ($existing) {
+                                if ($row['api_id'] !== null && ($existing->api_id !== $row['api_id'] || $existing->api_hash !== $row['api_hash'])) {
+                                    if ($existing->api_id !== null || $existing->api_hash !== null ||
+                                        \App\Models\TelegramAccountSession::query()->ownedBy($user)->exists()) throw new RuntimeException('Telegram API settings conflict');
+                                    $existing->fill(['api_id'=>$row['api_id'],'api_hash'=>$row['api_hash']])->save();
+                                }
+                                $map[$table][$old] = $existing->id;
+                                continue;
+                            }
                         } elseif ($table === 'telegram_bots') {
                             $row = array_replace($row, ['api_status'=>null,'checked_at'=>null]);
                             $row['bot_token'] = $row['bot_token'] ?? null;
@@ -219,6 +232,14 @@ final class BackupRestore
             }
             $data['version'] = 16;
         }
+        if (($data['version'] ?? null) === 16) {
+            if (!is_array($data['tables'] ?? null)) throw new RuntimeException('Invalid legacy Telegram backup');
+            foreach (BackupSchema::TELEGRAM_V17_TABLES as $table) {
+                if (array_key_exists($table,$data['tables'])) throw new RuntimeException('Unexpected Telegram table in legacy backup');
+                $data['tables'][$table] = [];
+            }
+            $data['version'] = 17;
+        }
         return $data;
     }
 
@@ -243,7 +264,7 @@ final class BackupRestore
         }
         if (! in_array($version, [1, 2, 3, 4, 5], true)) return $data;
         $added = [...BackupSchema::OAUTH_TABLES, ...($version < 4 ? BackupSchema::WEBSITE_TABLES : []), ...($version < 3 ? BackupSchema::MOBILE_TABLES : []), ...($version === 1 ? BackupSchema::VPS_TABLES : [])];
-        $legacy = array_diff_key(BackupSchema::MODULES, array_flip([...$added, 'email_domains', 'vk_account_groups', 'hestia_connections', ...BackupSchema::OK_TABLES, ...BackupSchema::TELEGRAM_TABLES]));
+        $legacy = array_diff_key(BackupSchema::MODULES, array_flip([...$added, 'email_domains', 'vk_account_groups', 'hestia_connections', ...BackupSchema::OK_TABLES, ...BackupSchema::TELEGRAM_TABLES, ...BackupSchema::TELEGRAM_V17_TABLES]));
         if (! is_bool($data['secrets'] ?? null) || ! is_array($data['tables'] ?? null) || array_diff_key($legacy, $data['tables']) || array_diff_key($data['tables'], $legacy)
             || ! is_array($data['tables']['phone_numbers']) || ! array_is_list($data['tables']['phone_numbers'])) {
             throw new RuntimeException('Unsupported backup format');
@@ -283,6 +304,7 @@ final class BackupRestore
         foreach (BackupSchema::MODULES as $table => [, , , , $links]) {
             if (! is_array($data['tables'][$table]) || ! array_is_list($data['tables'][$table])) throw new RuntimeException('Invalid table');
             $columns = array_flip(BackupSchema::columns($table, $data['secrets']));
+            if ($table === 'telegram_api_settings' && count($data['tables'][$table])>1) throw new RuntimeException('Duplicate Telegram API settings');
             foreach ($data['tables'][$table] as $row) {
                 if (++$count > 100000 || ! is_array($row) || array_diff_key($row, $columns) || array_diff_key($columns, $row) || ! $this->id($row['id'])) throw new RuntimeException('Invalid backup row');
                 foreach ($row as $key => $value) {
@@ -300,6 +322,19 @@ final class BackupRestore
                     'telegram_accounts'=>['name'], 'hestia_connections'=>['label','panel_url'], 'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'ok_applications'=>['name','client_id'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
                 } as $field) {
                     if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
+                }
+                if ($table === 'telegram_api_settings' && $data['secrets']) {
+                    if (($row['api_id'] !== null || $row['api_hash'] !== null) &&
+                        (!\App\Models\TelegramApiSetting::validId($row['api_id']) || !\App\Models\TelegramApiSetting::validHash($row['api_hash']))) throw new RuntimeException('Invalid Telegram API credentials');
+                }
+                if ($table === 'telegram_communities') {
+                    if (!$this->id($row['peer_id']) || !in_array($row['peer_kind'],['channel','chat'],true) ||
+                        !array_key_exists((string)$row['kind'],\App\Models\TelegramCommunity::KINDS) ||
+                        ($row['peer_kind']==='chat' && $row['kind']!=='group') ||
+                        !array_key_exists((string)$row['role'],\App\Models\TelegramCommunity::ROLES) ||
+                        !is_string($row['title']) || trim($row['title'])==='' || mb_strlen($row['title'])>255 ||
+                        ($row['username']!==null && (!is_string($row['username']) || !preg_match('/^[A-Za-z0-9_]{1,64}$/D',$row['username']))) ||
+                        ($row['notes']!==null && (!is_string($row['notes']) || mb_strlen($row['notes'])>16000))) throw new RuntimeException('Invalid Telegram community');
                 }
                 if ($table === 'telegram_accounts' || $table === 'telegram_bots') {
                     if ($row['name'] !== null && (!is_string($row['name']) || mb_strlen($row['name']) > 255)) throw new RuntimeException('Invalid Telegram name');

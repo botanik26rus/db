@@ -152,3 +152,10 @@ The Social Networks menu adds OK accounts and REST applications with shared toke
 **Chrome 1.5.0.** API v3: автоматический выбор учётных записей веб-почты, сайтов, VK и OK; заполнение только по явному действию на HTTPS. Обновить сервер и расширение вместе.
 
 Chrome 1.5.1: исправлено сопоставление адресов VK и проверка наличия паролей; ошибка расшифровки выявляется при заполнении.
+
+
+### Telegram MTProto / Telegram MTProto
+
+Для каждого пользователя панели одна защищённая пара API ID/API Hash, отдельные сессии Telegram-аккаунтов, ручной запуск автоматического импорта собственных ботов, каналов и групп с ролью. Импорт не отправляет сообщения, не изменяет удалённые записи и не загружает историю. Сессии зашифрованы и не включаются в переносимый персональный backup. Для Python/Telethon и миграций см. INSTALL.md.
+
+Each panel owner can configure one encrypted API ID/API hash for their Telegram accounts, authorize accounts individually, and manually trigger import of owned bots, channels and groups with membership roles. No messages are sent, remote records modified or history downloaded. Live sessions are encrypted and excluded from portable personal backups. See INSTALL.md for the Python/Telethon dependency and migrations.

@@ -323,7 +323,7 @@ class OkInventoryTest extends TestCase
         $owner=User::factory()->create(); [$account,$app,$token]=$this->fixture($owner); $account->delete();
         $plain=app(PersonalBackup::class)->snapshot($owner,false);
         $full=app(PersonalBackup::class)->snapshot($owner,true);
-        $this->assertSame(16,$full['version']);
+        $this->assertSame(17,$full['version']);
         $this->assertArrayNotHasKey('code',$plain['tables']['ok_accounts'][0]);
         $this->assertArrayNotHasKey('session_secret_key',$plain['tables']['ok_account_tokens'][0]);
         $this->assertSame('test-pass',$full['tables']['ok_accounts'][0]['pass']);

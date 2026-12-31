@@ -29,6 +29,7 @@ final class InventoryCounts
             'mobile_devices' => 'heroicon-o-device-phone-mobile',
             'mobile_device_slots' => 'heroicon-o-rectangle-stack',
             'telegram_accounts' => 'heroicon-o-user-circle',
+            'telegram_communities' => 'heroicon-o-user-group',
             'telegram_bots' => 'heroicon-o-command-line',
             'ok_accounts' => 'heroicon-o-user-group',
             'ok_applications' => 'heroicon-o-key',
@@ -53,7 +54,7 @@ final class InventoryCounts
                 $query->where('user_id', $owner->getKey());
             }
             if ($table === 'vk_account_groups') $query->whereHas('account', fn ($query) => $query->ownedBy($owner));
-            if ($table === 'telegram_bots') $query->whereHas('account', fn ($query) => $query->ownedBy($owner));
+            if (in_array($table,['telegram_bots','telegram_communities'],true)) $query->whereHas('account', fn ($query) => $query->ownedBy($owner));
             // Normal model scopes apply: deleted VK records are not included in the live count.
             $resource = $resources[$model] ?? null;
             $cards[$table] = [

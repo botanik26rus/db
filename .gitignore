@@ -25,3 +25,7 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Private dependency environment, never commit it or Python bytecode.
+/.venv-telegram/
+__pycache__/
