@@ -109,7 +109,7 @@ class EmailAccountResource extends Resource
             });
     }
 
-    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedHostingAccounts::class, \App\Filament\RelationManagers\LinkedWebsiteAccounts::class]; }
+    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedTelegramAccounts::class, \App\Filament\RelationManagers\LinkedHostingAccounts::class, \App\Filament\RelationManagers\LinkedWebsiteAccounts::class]; }
 
     public static function getPages(): array
     {

@@ -23,6 +23,8 @@ Chrome CRX3 / автоматические обновления: [CHROME-UPDATES
 - Экспорт Excel с гиперссылками и связями, JSON и ZIP; восстановление из JSON/ZIP. Секреты включаются в ZIP при выбранном режиме; пароль архива необязателен. Незащищённый архив с секретами требует осторожного хранения.
 - Единый адаптивный интерфейс на Filament, светлая и тёмная темы.
 
+- Telegram: учёт аккаунтов с обязательным существующим номером и необязательной почтой, облачным паролем и локальным кодом-паролем; боты с зашифрованным токеном BotFather, загрузкой сведений из API и резервным копированием.
+
 ### Безопасность
 
 Новые пароли сторонних сервисов и секреты интеграций хранятся с шифрованием Laravel. Пароли входа в панель хешируются. Унаследованные секреты ВКонтакте пока не переведены на новый стандарт. Сохраняйте резервные копии базы и ключ `APP_KEY` отдельно в защищённом месте; используйте HTTPS и закрывайте доступ к `.env`, журналам и непубличным каталогам. Не публикуйте конфиденциальные данные и не считайте шифрование базы защитой от полного компрометирования сервера.
@@ -55,6 +57,8 @@ The project is being developed around practical digital resource and infrastruct
 - Multi-user panel with owner-scoped records and shared reference data.
 - Excel export with hyperlinks and relationships, JSON and ZIP export, and JSON/ZIP restore. Secrets are included in ZIP only in the selected mode; an archive password is optional. Unencrypted archives containing secrets must be stored carefully.
 - Unified responsive Filament interface with light and dark themes.
+
+- Telegram: account inventory with a required existing phone number, optional email, encrypted two-step verification password and local passcode; bots with encrypted BotFather tokens, read-only API profile updates, and backups.
 
 ### Security
 

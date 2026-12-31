@@ -1,0 +1,1530 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 75b3c78..5ab6751 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -14,9 +14,9 @@ # Контекст проекта для AI-ассистентов
+ - Старые записи назначаются одному существующему пользователю; если их несколько, требуется `DB_LEGACY_OWNER_ID`. На чистой установке создать пользователя и назначить администратора через `php artisan app:make-admin EMAIL`. Не откатывать миграцию владения без восстановления полной резервной копии. Новые аватары ВК хранятся на приватном диске `local`, старые публичные файлы пока не перемещены; пароли и токены ВК пока не зашифрованы.
+ - Не добавлять SaaS, тарифы и сложную инфраструктуру без отдельного согласования.
+ - По умолчанию использовать всю доступную ширину страниц Filament.
+-- Результат каждой дельты возвращать только в одном формате, без дублирования патча и архива. По умолчанию возвращать unified diff, применимый через `git apply`, включая добавление, изменение и удаление текстовых файлов; не выдавать полный проект, неизменённые файлы или дополнительные архивы.
+-- Если выбран патч, первым элементом ответа давать ссылку на скачивание файла патча — до описания выполненной работы, результатов проверок, команд применения и любых выполненных команд. Не размещать ссылку только в конце отчёта. Сразу после ссылки одной короткой строкой указывать выбранный формат и причину его выбора.
+-- ZIP-дельту возвращать только при наличии бинарных файлов или если патч нельзя сформировать надёжно: только новые и изменённые файлы с исходными относительными путями, внутри уникальной корневой папки каждой дельты, удалённые файлы перечислять отдельно. Не включать .env, секреты, vendor и данные пользователей. Для ZIP-дельты также давать ссылку на скачивание в начале ответа и затем кратко указывать выбранный формат и причину.
++- Результат каждой дельты возвращать только в одном формате, без дублирования патча и архива. Все изменения передавать отдельным файлом `.patch` (Git unified diff), применимым из корня проекта через `git apply`, включая добавление, изменение, переименование и удаление файлов; при необходимости использовать `git diff --binary`; не выдавать полный проект, неизменённые файлы или дополнительные архивы.
++- При выдаче патча первым элементом ответа давать ссылку на скачивание файла патча — до описания выполненной работы, результатов проверок, команд применения и любых выполненных команд. Не размещать ссылку только в конце отчёта. Сразу после ссылки одной короткой строкой указывать выбранный формат и причину его выбора.
++- ZIP-дельту возвращать только по отдельному согласованию, если патч нельзя сформировать надёжно: только новые и изменённые файлы с исходными относительными путями, внутри уникальной корневой папки каждой дельты, удалённые файлы перечислять отдельно. Не включать .env, секреты, vendor и данные пользователей. Для ZIP-дельты также давать ссылку на скачивание в начале ответа и затем кратко указывать выбранный формат и причину.
+ - README.md и LICENSE уже двуязычные; поддерживать их актуальность при изменениях публичных возможностей и условий установки, не изменять лицензионные условия без согласования.
+ 
+ ## Интеграции регистраторов
+@@ -103,9 +103,13 @@ ## Инъекция параметров в замыкания Filament
+ ## GitHub и обязательный порядок выпуска каждой дельты
+ 
+ - Проект публикуется на GitHub. Разработка и проверка происходят локально, затем изменения коммитятся и отправляются в репозиторий; production получает тот же проверенный коммит через `git pull --ff-only`. Не редактировать production в обход репозитория и не запускать на нём `composer update`. Основная ветка в текущем процессе — `main`; если ветка изменится, использовать фактическую согласованную ветку.
+-- В каждой выдаче ZIP-дельты обязательно приводить два самостоятельных блока команд: «На локальном компьютере» (после копирования содержимого уникальной папки дельты в корень проекта: нужные команды Artisan, Composer/npm при изменении зависимостей, тесты на отдельной тестовой БД, `git status --short`, явное добавление всех новых/изменённых файлов дельты через `git add -- ...`, `git diff --cached --stat`, `git commit -m "Краткое описание изменений на русском языке"`, `git push origin main`) и «На production» (из корня проекта: `git pull --ff-only`, необходимые команды установки зависимостей, миграций с `--force`, очистки кеша, публикации/сборки ресурсов только при необходимости). Для данного релиза явно сообщать, какие команды не требуются. Не запускать тесты с RefreshDatabase на рабочей БД. Проверять успешность предыдущего шага перед следующим; при изменении схемы или зависимостей сначала резервная копия и при необходимости режим обслуживания с `artisan down`/`up`.
++- Перед каждой задачей изучать актуальные исходники и относящиеся к задаче правила. Формировать патч относительно загруженной версии, проверять `git apply --check` на чистой копии этой версии и доступные тесты; не включать посторонние изменения.
++- При выдаче каждого патча обязательно приводить два самостоятельных блока команд с фактическим именем скачиваемого файла и конкретным русскоязычным сообщением коммита:
++  - **На локальном компьютере:** после загрузки патча в корень проекта проверить `git status --short` (отсутствие посторонних изменений), выполнить `git apply --check -- ИМЯ.patch`, затем `git apply --index -- ИМЯ.patch` (применяет и индексирует только файлы патча, включая новые и удалённые). После успешного применения удалить скачанный файл `rm -- ИМЯ.patch`. Выполнить необходимые Composer/npm, Artisan и тесты на отдельной тестовой БД; при изменениях lock-файлов добавить их явно. Проверить `git diff --cached --check`, `git diff --cached --stat`, `git status --short`, просмотреть staged diff; затем `git commit -m "Конкретное описание изменений на русском языке"` и `git push origin main`. Допустим обычный `git apply` с последующим явным `git add -A -- ПУТИ`.
++  - **На production:** только после успешной локальной проверки и отправки коммита, из корня проекта на согласованной ветке, проверить чистоту рабочего дерева, выполнить `git pull --ff-only` и необходимые для этой дельты команды установки зависимостей, миграций с `--force`, очистки кеша, перезапуска очередей, публикации или сборки ресурсов. Не применять патч и не создавать коммиты на production.
++- В обоих блоках указывать реальное имя файла, согласованную ветку и порядок с остановкой при ошибке; не выдумывать пути/версии PHP/службы. При изменении схемы или зависимостей резервная копия до обновления, при необходимости `artisan down`/`up`. На рабочей БД не запускать тесты с RefreshDatabase. Явно сообщать ненужные шаги. Для согласованного ZIP вместо git apply — копирование и явное удаление указанных путей; остальной порядок такой же.
+ - Все сообщения коммитов, предлагаемые пользователю, писать на русском языке, конкретно по содержанию дельты. Не отправлять изменения в GitHub от имени пользователя без отдельного запроса. Для удаления/переименования файла явно описать и включить соответствующие операции Git; не считать отсутствие файла в ZIP его удалением.
+-- В ZIP включать все необходимые исходники, миграции, тесты, новые ресурсы и шаблоны, включая скрытые файлы и метаданные Git/GitHub, если они изменились или добавлены. Поддерживать `README.md`, `LICENSE`, `AGENTS.md`, `.gitignore`, `.gitattributes`, `.env.example`, конфигурацию CI и иные файлы репозитория в актуальном состоянии, когда это требуется; не создавать дублирующие файлы и не включать неизменённые файлы в дельту. При изменении зависимостей указывать необходимость коммита обновлённых `composer.lock` / `package-lock.json`; на production применять `composer install` с проверенным lock-файлом и `npm ci` только если требуется сборка. Не включать `.git/`, реальные `.env`, ключи, cookies, токены, выгрузки/дампы БД, личные резервные копии, логи, vendor, node_modules и ZIP-дельты в публичный Git. `.gitignore` не защищает ранее отслеживаемые файлы — проверять staged diff; секреты хранить отдельно от репозитория. Не включать пользовательские данные даже в тестовые примеры.
++- В патч (или согласованную ZIP-дельту) включать все необходимые исходники, миграции, тесты, новые ресурсы и шаблоны, включая скрытые файлы и метаданные Git/GitHub, если они изменились или добавлены. Поддерживать `README.md`, `LICENSE`, `AGENTS.md`, `.gitignore`, `.gitattributes`, `.env.example`, конфигурацию CI и иные файлы репозитория в актуальном состоянии, когда это требуется; не создавать дублирующие файлы и не включать неизменённые файлы в дельту. При изменении зависимостей указывать необходимость коммита обновлённых `composer.lock` / `package-lock.json`; на production применять `composer install` с проверенным lock-файлом и `npm ci` только если требуется сборка. Не включать `.git/`, реальные `.env`, ключи, cookies, токены, выгрузки/дампы БД, личные резервные копии, логи, vendor, node_modules, скачанные файлы патчей и ZIP-дельты в публичный Git. `.gitignore` не защищает ранее отслеживаемые файлы — проверять staged diff; секреты хранить отдельно от репозитория. Не включать пользовательские данные даже в тестовые примеры.
+ - Никогда не применять `git reset --hard`, `git clean -fdx`, `migrate:fresh`, `key:generate` или разрушительный rollback на production как стандартное обновление. Сохранять существующие данные, ключ `APP_KEY`, локальные конфигурации и файлы. Указывать, что реально проверено, что осталось проверить, и какие зависимости/окружения недоступны.
+ 
+ ## Явное соответствие моделей и таблиц
+@@ -216,3 +220,11 @@ ## Chrome 1.5.0
+ API v3: единый выбор почты, сайтов, VK и OK. Только собственные записи с непустыми данными, точный origin, явный клик, HTTPS, без автоотправки. Обновлять сервер и расширение совместно.
+ 
+ - Chrome 1.5.1: VK exact origins include vk.ru, m.vk.ru, id.vk.ru; discovery checks stored secret presence, reveal validates decryption. Background refreshes cached zero counts.
++
++
++## Telegram: аккаунты и боты (2026-12-31)
++
++- Самостоятельная группа «Telegram»: TelegramAccountResource и TelegramBotResource. `telegram_accounts` и `telegram_bots` принадлежат только владельцу и защищены политиками, включая Super Admin. Одна учётная запись на существующий собственный номер (не адаптер, номер не пустой); необязательная связь с собственной электронной почтой. Telegram ID/username задаются вручную; это локальный учёт, не авторизация Telegram. Обратные вкладки на номере и почте обязательны. Номер нельзя удалить/обезличить, пока связан с Telegram; почта при удалении отвязывается. Боты управляются из вкладки аккаунта и общего списка; удаление аккаунта с ботами запрещено, удаление бота только локальное.
++- Облачный пароль двухэтапной проверки, локальный код-пароль приложения и токен BotFather шифруются Laravel encrypted cast, исключаются из сериализации, формы редактирования и логов. Локальный код не является одноразовым кодом входа. Примечания и публичные имена/ID/описания не являются хранилищем секретов. Пустое поле секрета сохраняет существующее значение. Раскрывать отдельным авторизованным действием.
++- При создании бота и замене токена выполнять читающие запросы к официальному HTTPS API Telegram (getMe, getMyDescription и getMyShortDescription). Доступ только к фиксированному api.telegram.org; без redirect, логов URL/сырых ответов/исключений, автоматических повторов, getUpdates, сообщений, webhook, создания/изменения ботов в Telegram. Проверять identity и scope; при ошибке сохранённый локальный бот остаётся, прежний профиль сохраняется при повторной проверке, при замене токена сбрасывается, результаты устаревшего сетевого запроса не применяются. Не считать связь с аккаунтом подтверждением владения BotFather на стороне Telegram.
++- BackupSchema v16 включает аккаунты, ботов, все связи, метаданные и секреты. Секреты только в выбранном секретном ZIP; рекомендуем пароль AES-256. Восстановление переназначает связи, шифрует секреты заново, сбрасывает статус/дату проверки бота; без секретов данные профиля сохраняются. v15 и более ранние форматы обновляются последовательным добавлением пустых таблиц. Новая миграция, без изменения существующих таблиц; тестировать права, реальную отрисовку вкладок, подстановку API через mock, перенос с/без секретов.
+diff --git a/INSTALL.md b/INSTALL.md
+index fb82e4e..40d0eb9 100644
+--- a/INSTALL.md
++++ b/INSTALL.md
+@@ -324,3 +324,12 @@ ### Получение и обновление токенов ОК (дельта
+ ### Импорт почты HestiaCP
+ 
+ В «Контактные данные → Электронная почта / Почтовые домены» доступно одно действие импорта доменов и ящиков. Используются сохранённые подключения из «Интеграции». Профиль API должен разрешать `v-list-users,v-list-web-domains,v-list-mail-domains,v-list-mail-accounts`. Импорт только читает API; все запросы завершаются до транзакции. Существующие пароли и адреса веб-почты сохраняются, новые ящики получают пустой зашифрованный пароль. Записи, отсутствующие в успешно полученном списке своего подключения, отмечаются, но не удаляются. Конфликт домена между подключениями пропускается. Формат резервных копий v15, восстановление v14 и более ранних через последовательное обновление. Требуется `php artisan migrate --force`.
++
++
++## Telegram — аккаунты и боты
++
++Перед обновлением сохраните резервную копию БД, файлов и существующего APP_KEY. После применения патча на локальной машине и публикации коммита обновите production через Git, выполните `php artisan migrate --force` и `php artisan optimize:clear`. Новых Composer/NPM-зависимостей, сборки и фоновых задач нет. Нужен исходящий HTTPS к `api.telegram.org` для получения сведений о ботах.
++
++В группе «Telegram» создайте аккаунт, выбрав уже существующий собственный номер телефона. Электронная почта, username, Telegram ID, облачный пароль, локальный код-пароль и примечания необязательны. На вкладке «Боты» или в отдельном списке добавьте бота и токен, ранее полученный в BotFather. Метка необязательна; имя, username, ID и доступные описания загружаются из API автоматически после создания/замены токена или по действию «Обновить из API». Если API недоступен, сохранённый бот остаётся в списке. Данные не отправляются в чаты, не меняются на стороне Telegram. Токен в HTTPS URL предусмотрен самим Telegram Bot API; не включайте debug-трассировку сетевых URL и не логируйте содержимое запросов. Документация: https://core.telegram.org/bots/api.
++
++Резервная копия версии 16 включает аккаунты, ботов и связи. Секреты попадают только в явно выбранный ZIP с секретами; задайте отдельный пароль архива. Восстановление старых форматов создаёт пустой Telegram-модуль. Проверки: `php artisan test --filter=TelegramInventoryTest` на отдельной тестовой БД, затем полный набор `php artisan test`. Реальную проверку Bot API выполняйте с собственным токеном локально.
+diff --git a/README.md b/README.md
+index 161cc90..8760261 100644
+--- a/README.md
++++ b/README.md
+@@ -23,6 +23,8 @@ ### Текущие возможности
+ - Экспорт Excel с гиперссылками и связями, JSON и ZIP; восстановление из JSON/ZIP. Секреты включаются в ZIP при выбранном режиме; пароль архива необязателен. Незащищённый архив с секретами требует осторожного хранения.
+ - Единый адаптивный интерфейс на Filament, светлая и тёмная темы.
+ 
++- Telegram: учёт аккаунтов с обязательным существующим номером и необязательной почтой, облачным паролем и локальным кодом-паролем; боты с зашифрованным токеном BotFather, загрузкой сведений из API и резервным копированием.
++
+ ### Безопасность
+ 
+ Новые пароли сторонних сервисов и секреты интеграций хранятся с шифрованием Laravel. Пароли входа в панель хешируются. Унаследованные секреты ВКонтакте пока не переведены на новый стандарт. Сохраняйте резервные копии базы и ключ `APP_KEY` отдельно в защищённом месте; используйте HTTPS и закрывайте доступ к `.env`, журналам и непубличным каталогам. Не публикуйте конфиденциальные данные и не считайте шифрование базы защитой от полного компрометирования сервера.
+@@ -56,6 +58,8 @@ ### Current features
+ - Excel export with hyperlinks and relationships, JSON and ZIP export, and JSON/ZIP restore. Secrets are included in ZIP only in the selected mode; an archive password is optional. Unencrypted archives containing secrets must be stored carefully.
+ - Unified responsive Filament interface with light and dark themes.
+ 
++- Telegram: account inventory with a required existing phone number, optional email, encrypted two-step verification password and local passcode; bots with encrypted BotFather tokens, read-only API profile updates, and backups.
++
+ ### Security
+ 
+ New third-party passwords and integration secrets use Laravel encryption. Panel authentication passwords are hashed. Legacy VK secrets have not yet been migrated to the new storage standard. Keep database backups and `APP_KEY` separately in secure storage, use HTTPS, and restrict access to `.env`, logs, and non-public directories. Never publish confidential information. Database encryption does not protect against full server compromise.
+diff --git a/app/Filament/RelationManagers/LinkedTelegramAccounts.php b/app/Filament/RelationManagers/LinkedTelegramAccounts.php
+new file mode 100644
+index 0000000..060bef2
+--- /dev/null
++++ b/app/Filament/RelationManagers/LinkedTelegramAccounts.php
+@@ -0,0 +1,30 @@
++<?php
++
++namespace App\Filament\RelationManagers;
++
++use App\Filament\Resources\TelegramAccountResource;
++use App\Models\TelegramAccount;
++use Filament\Tables\Columns\TextColumn;
++use Illuminate\Database\Eloquent\Builder;
++
++final class LinkedTelegramAccounts extends ReadOnlyLinks
++{
++    protected static string $relationship = 'telegramAccounts';
++    protected static ?string $title = 'Telegram-аккаунты';
++
++    protected function relatedQuery(Builder $query): Builder
++    {
++        return TelegramAccountResource::scopeQuery($query)
++            ->select(['id','user_id','phone_number_id','email_account_id','name','username','telegram_id']);
++    }
++
++    protected function relatedColumns(): array
++    {
++        return [
++            TextColumn::make('name')->label('Аккаунт')->searchable()->color('primary')
++                ->url(fn (TelegramAccount $record) => self::editUrl($record,TelegramAccountResource::class)),
++            TextColumn::make('username')->label('Username')->searchable()->placeholder('—'),
++            TextColumn::make('telegram_id')->label('Telegram ID')->placeholder('—'),
++        ];
++    }
++}
+diff --git a/app/Filament/RelationManagers/TelegramBots.php b/app/Filament/RelationManagers/TelegramBots.php
+new file mode 100644
+index 0000000..278f3eb
+--- /dev/null
++++ b/app/Filament/RelationManagers/TelegramBots.php
+@@ -0,0 +1,35 @@
++<?php
++
++namespace App\Filament\RelationManagers;
++
++use App\Filament\Resources\{TelegramAccountResource, TelegramBotResource};
++use App\Models\TelegramBot;
++use Filament\Actions\Action;
++use Filament\Resources\RelationManagers\RelationManager;
++use Filament\Tables\Table;
++use Illuminate\Database\Eloquent\{Builder, Model};
++use Illuminate\Support\Facades\Gate;
++
++final class TelegramBots extends RelationManager
++{
++    protected static string $relationship = 'bots';
++    protected static ?string $title = 'Боты';
++
++    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
++    {
++        return auth()->check() && Gate::allows('view',$ownerRecord) && parent::canViewForRecord($ownerRecord,$pageClass);
++    }
++
++    public function table(Table $table): Table
++    {
++        $owner = TelegramAccountResource::getEloquentQuery()->findOrFail($this->getOwnerRecord()->getKey());
++        Gate::authorize('view',$owner);
++        return TelegramBotResource::table($table)
++            ->modifyQueryUsing(fn (Builder $query) => TelegramBotResource::scopeQuery($query)->where('telegram_account_id',$owner->id))
++            ->headerActions([
++                Action::make('addBot')->label('Добавить бота')->icon('heroicon-o-plus')
++                    ->visible(fn () => Gate::allows('update',$owner) && Gate::allows('create',TelegramBot::class))
++                    ->url(fn () => TelegramBotResource::getUrl('create',['account'=>$owner->id])),
++            ])->toolbarActions([]);
++    }
++}
+diff --git a/app/Filament/Resources/EmailAccountResource.php b/app/Filament/Resources/EmailAccountResource.php
+index 54f5ecd..a76fb26 100644
+--- a/app/Filament/Resources/EmailAccountResource.php
++++ b/app/Filament/Resources/EmailAccountResource.php
+@@ -109,7 +109,7 @@ public static function revealPasswordAction(): Actions\Action
+             });
+     }
+ 
+-    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedHostingAccounts::class, \App\Filament\RelationManagers\LinkedWebsiteAccounts::class]; }
++    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedTelegramAccounts::class, \App\Filament\RelationManagers\LinkedHostingAccounts::class, \App\Filament\RelationManagers\LinkedWebsiteAccounts::class]; }
+ 
+     public static function getPages(): array
+     {
+diff --git a/app/Filament/Resources/PhoneNumberResource.php b/app/Filament/Resources/PhoneNumberResource.php
+index 8339a00..e4bcb67 100644
+--- a/app/Filament/Resources/PhoneNumberResource.php
++++ b/app/Filament/Resources/PhoneNumberResource.php
+@@ -148,7 +148,7 @@ public static function revealPasswordAction(): Actions\Action
+             });
+     }
+ 
+-    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedVkAccounts::class, \App\Filament\RelationManagers\LinkedProfiles::class]; }
++    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedVkAccounts::class, \App\Filament\RelationManagers\LinkedTelegramAccounts::class, \App\Filament\RelationManagers\LinkedProfiles::class]; }
+ 
+     public static function getPages(): array
+     {
+diff --git a/app/Filament/Resources/TelegramAccountResource.php b/app/Filament/Resources/TelegramAccountResource.php
+new file mode 100644
+index 0000000..d54cbeb
+--- /dev/null
++++ b/app/Filament/Resources/TelegramAccountResource.php
+@@ -0,0 +1,102 @@
++<?php
++
++namespace App\Filament\Resources;
++
++use App\Filament\Resources\TelegramAccountResource\Pages;
++use App\Filament\Support\{OkSecrets, PanelTable};
++use App\Models\{EmailAccount, PhoneNumber, TelegramAccount};
++use BackedEnum;
++use Filament\Actions;
++use Filament\Forms\Components\{Select, Textarea, TextInput};
++use Filament\Resources\Resource;
++use Filament\Schemas\Components\Section;
++use Filament\Schemas\Schema;
++use Filament\Tables\Columns\TextColumn;
++use Filament\Tables\Table;
++use Illuminate\Database\Eloquent\Builder;
++use Illuminate\Support\Facades\Gate;
++use Illuminate\Validation\Rule;
++use UnitEnum;
++
++class TelegramAccountResource extends Resource
++{
++    protected static ?string $model = TelegramAccount::class;
++    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-user-circle';
++    protected static string|UnitEnum|null $navigationGroup = 'Telegram';
++    protected static ?string $navigationLabel = 'Telegram-аккаунты';
++    protected static ?string $modelLabel = 'Telegram-аккаунт';
++    protected static ?string $pluralModelLabel = 'Telegram-аккаунты';
++    protected static ?int $navigationSort = 1;
++
++    public static function getEloquentQuery(): Builder { return self::scopeQuery(parent::getEloquentQuery()); }
++
++    public static function scopeQuery(Builder $query): Builder
++    {
++        return $query->ownedBy(auth()->id())
++            ->whereHas('phoneNumber', fn (Builder $query) => $query->ownedBy(auth()->id()))
++            ->where(fn (Builder $query) => $query->whereNull('email_account_id')
++                ->orWhereHas('emailAccount', fn (Builder $query) => $query->ownedBy(auth()->id())));
++    }
++
++    public static function form(Schema $schema): Schema
++    {
++        return $schema->components([
++            Section::make('Аккаунт')->icon('heroicon-o-user-circle')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->schema([
++                TextInput::make('name')->label('Имя / название')->required()->maxLength(255),
++                Select::make('phone_number_id')->label('Номер телефона')->required()->searchable()
++                    ->options(fn () => PhoneNumber::query()->ownedBy(auth()->id())->whereNotNull('number')->where('type','!=','adapter')->orderBy('number')->pluck('number','id'))
++                    ->rule(fn () => Rule::exists('phone_numbers','id')->where('user_id',auth()->id())->whereNotNull('number')->whereNot('type','adapter'))
++                    ->rule(fn (?TelegramAccount $record) => Rule::unique('telegram_accounts','phone_number_id')->where('user_id',auth()->id())->ignore($record?->id))
++                    ->helperText('Выберите существующий номер из раздела SIM-карт и номеров.'),
++                Select::make('email_account_id')->label('Электронная почта')->searchable()
++                    ->options(fn () => EmailAccount::query()->ownedBy(auth()->id())->orderBy('login')->pluck('login','id'))
++                    ->rule(fn () => Rule::exists('email_accounts','id')->where('user_id',auth()->id()))
++                    ->helperText('Почта для восстановления или входа, если настроена.'),
++                TextInput::make('username')->label('Имя пользователя (@username)')->maxLength(65)
++                    ->regex('/^@?[A-Za-z0-9_]{1,64}$/D')->dehydrateStateUsing(fn ($state) => filled($state) ? ltrim($state,'@') : null),
++                TextInput::make('telegram_id')->label('Telegram ID')->maxLength(18)->regex('/^[1-9][0-9]{0,17}$/D')
++                    ->rule(fn (?TelegramAccount $record) => Rule::unique('telegram_accounts','telegram_id')->where('user_id',auth()->id())->ignore($record?->id)),
++            ]),
++            Section::make('Безопасность')->icon('heroicon-o-lock-closed')->columnSpanFull()->columns(['md'=>2])->schema([
++                OkSecrets::field('cloud_password','Облачный пароль','Пароль двухэтапной проверки Telegram.'),
++                OkSecrets::field('local_passcode','Локальный PIN / код-пароль','Код блокировки приложения на устройстве, не одноразовый код входа.'),
++            ]),
++            Section::make('Примечания')->columnSpanFull()->schema([
++                Textarea::make('notes')->label('Примечания')->maxLength(16000)->columnSpanFull()
++                    ->helperText('Не записывайте пароли и токены в примечания.'),
++            ]),
++        ]);
++    }
++
++    public static function secretsAction(): Actions\Action
++    {
++        return OkSecrets::reveal(self::class,['cloud_password'=>'Облачный пароль','local_passcode'=>'Локальный PIN / код-пароль']);
++    }
++
++    public static function deleteAction(): Actions\DeleteAction
++    {
++        return Actions\DeleteAction::make()->authorize(fn (TelegramAccount $record) => Gate::allows('delete',$record) && !$record->bots()->exists())
++            ->modalDescription('Удаляется только локальная запись. Сначала перенесите или удалите связанные записи ботов.');
++    }
++
++    public static function table(Table $table): Table
++    {
++        return PanelTable::apply($table)->columns([
++            TextColumn::make('name')->label('Аккаунт')->searchable()->sortable(),
++            TextColumn::make('username')->label('Username')->formatStateUsing(fn ($state) => '@'.$state)->placeholder('—')->searchable()
++                ->url(fn (TelegramAccount $record) => preg_match('/^[A-Za-z0-9_]{1,64}$/D',(string)$record->username) ? 'https://t.me/'.$record->username : null)->openUrlInNewTab(),
++            TextColumn::make('phoneNumber.number')->label('Номер')->searchable()->url(fn (TelegramAccount $record) => PhoneNumberResource::getUrl('edit',['record'=>$record->phone_number_id])),
++            TextColumn::make('emailAccount.login')->label('Почта')->searchable()->placeholder('—')
++                ->url(fn (TelegramAccount $record) => $record->email_account_id ? EmailAccountResource::getUrl('edit',['record'=>$record->email_account_id]) : null),
++            TextColumn::make('telegram_id')->label('Telegram ID')->searchable()->placeholder('—')->toggleable(),
++            TextColumn::make('bots_count')->label('Боты')->counts(['bots'=>fn (Builder $query) => $query->ownedBy(auth()->id())])->badge()->sortable(),
++            TextColumn::make('notes')->label('Примечания')->limit(60)->toggleable(isToggledHiddenByDefault:true),
++        ])->defaultSort('id','desc')->recordActions([self::secretsAction(),Actions\EditAction::make(),self::deleteAction()]);
++    }
++
++    public static function getRelations(): array { return [\App\Filament\RelationManagers\TelegramBots::class]; }
++    public static function getPages(): array
++    {
++        return ['index'=>Pages\ListTelegramAccounts::route('/'),'create'=>Pages\CreateTelegramAccount::route('/create'),'edit'=>Pages\EditTelegramAccount::route('/{record}/edit')];
++    }
++}
+diff --git a/app/Filament/Resources/TelegramAccountResource/Pages/CreateTelegramAccount.php b/app/Filament/Resources/TelegramAccountResource/Pages/CreateTelegramAccount.php
+new file mode 100644
+index 0000000..1dd5206
+--- /dev/null
++++ b/app/Filament/Resources/TelegramAccountResource/Pages/CreateTelegramAccount.php
+@@ -0,0 +1,27 @@
++<?php
++
++namespace App\Filament\Resources\TelegramAccountResource\Pages;
++
++use App\Filament\Resources\TelegramAccountResource;
++use App\Filament\Support\CreateInventoryRecord;
++use App\Models\TelegramAccount;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Support\Facades\DB;
++
++class CreateTelegramAccount extends CreateInventoryRecord
++{
++    protected static string $resource = TelegramAccountResource::class;
++
++    protected function handleRecordCreation(array $data): Model
++    {
++        return DB::transaction(function () use ($data) {
++            \App\Models\User::query()->whereKey(auth()->id())->lockForUpdate()->firstOrFail();
++            $record = new TelegramAccount($data);
++            $record->user_id = auth()->id();
++            $record->save();
++            return $record;
++        });
++    }
++
++    protected function afterCreate(): void { $this->data['cloud_password'] = null; $this->data['local_passcode'] = null; }
++}
+diff --git a/app/Filament/Resources/TelegramAccountResource/Pages/EditTelegramAccount.php b/app/Filament/Resources/TelegramAccountResource/Pages/EditTelegramAccount.php
+new file mode 100644
+index 0000000..a7c9869
+--- /dev/null
++++ b/app/Filament/Resources/TelegramAccountResource/Pages/EditTelegramAccount.php
+@@ -0,0 +1,38 @@
++<?php
++
++namespace App\Filament\Resources\TelegramAccountResource\Pages;
++
++use App\Filament\Resources\TelegramAccountResource;
++use Filament\Actions;
++use Filament\Resources\Pages\EditRecord;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Support\Facades\DB;
++
++class EditTelegramAccount extends EditRecord
++{
++    protected static string $resource = TelegramAccountResource::class;
++
++    protected function mutateFormDataBeforeFill(array $data): array { unset($data['cloud_password'], $data['local_passcode']); return $data; }
++    protected function mutateFormDataBeforeSave(array $data): array
++    {
++        foreach (['cloud_password', 'local_passcode'] as $field) if (!filled($data[$field] ?? null)) unset($data[$field]);
++        return $data;
++    }
++    protected function handleRecordUpdate(Model $record, array $data): Model
++    {
++        return DB::transaction(function () use ($record, $data) {
++            \App\Models\User::query()->whereKey(auth()->id())->lockForUpdate()->firstOrFail();
++            $fresh = TelegramAccountResource::getEloquentQuery()->lockForUpdate()->findOrFail($record->id);
++            return parent::handleRecordUpdate($fresh,$data);
++        });
++    }
++    protected function afterSave(): void { $this->data['cloud_password'] = null; $this->data['local_passcode'] = null; }
++
++    public function hasCombinedRelationManagerTabsWithContent(): bool { return true; }
++    public function getContentTabComponent(): \Filament\Schemas\Components\Tabs\Tab
++    {
++        return parent::getContentTabComponent()->label('Основное')->icon('heroicon-o-user-circle');
++    }
++
++    protected function getHeaderActions(): array { return [TelegramAccountResource::secretsAction(), TelegramAccountResource::deleteAction()]; }
++}
+diff --git a/app/Filament/Resources/TelegramAccountResource/Pages/ListTelegramAccounts.php b/app/Filament/Resources/TelegramAccountResource/Pages/ListTelegramAccounts.php
+new file mode 100644
+index 0000000..0ff6c22
+--- /dev/null
++++ b/app/Filament/Resources/TelegramAccountResource/Pages/ListTelegramAccounts.php
+@@ -0,0 +1,13 @@
++<?php
++
++namespace App\Filament\Resources\TelegramAccountResource\Pages;
++
++use App\Filament\Resources\TelegramAccountResource;
++use Filament\Actions;
++use Filament\Resources\Pages\ListRecords;
++
++class ListTelegramAccounts extends ListRecords
++{
++    protected static string $resource = TelegramAccountResource::class;
++    protected function getHeaderActions(): array { return [Actions\CreateAction::make()->label('Добавить')]; }
++}
+diff --git a/app/Filament/Resources/TelegramBotResource.php b/app/Filament/Resources/TelegramBotResource.php
+new file mode 100644
+index 0000000..bf519c5
+--- /dev/null
++++ b/app/Filament/Resources/TelegramBotResource.php
+@@ -0,0 +1,116 @@
++<?php
++
++namespace App\Filament\Resources;
++
++use App\Filament\Resources\TelegramBotResource\Pages;
++use App\Filament\Support\{OkSecrets, PanelTable};
++use App\Models\TelegramBot;
++use App\Services\Telegram\BotApi;
++use BackedEnum;
++use Filament\Actions;
++use Filament\Forms\Components\{Select, Textarea, TextInput};
++use Filament\Infolists\Components\TextEntry;
++use Filament\Notifications\Notification;
++use Filament\Resources\Resource;
++use Filament\Schemas\Components\Section;
++use Filament\Schemas\Schema;
++use Filament\Tables\Columns\TextColumn;
++use Filament\Tables\Filters\SelectFilter;
++use Filament\Tables\Table;
++use Illuminate\Database\Eloquent\Builder;
++use Illuminate\Support\Facades\Gate;
++use Illuminate\Validation\Rule;
++use UnitEnum;
++
++class TelegramBotResource extends Resource
++{
++    protected static ?string $model = TelegramBot::class;
++    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-command-line';
++    protected static string|UnitEnum|null $navigationGroup = 'Telegram';
++    protected static ?string $navigationLabel = 'Telegram-боты';
++    protected static ?string $modelLabel = 'Telegram-бот';
++    protected static ?string $pluralModelLabel = 'Telegram-боты';
++    protected static ?int $navigationSort = 2;
++
++    public static function getEloquentQuery(): Builder { return self::scopeQuery(parent::getEloquentQuery()); }
++
++    public static function scopeQuery(Builder $query): Builder
++    {
++        return $query->ownedBy(auth()->id())->whereHas('account', fn (Builder $query) => TelegramAccountResource::scopeQuery($query));
++    }
++
++    public static function accountOptions(): array
++    {
++        return TelegramAccountResource::getEloquentQuery()->with('phoneNumber')->orderBy('name')->get()
++            ->mapWithKeys(fn ($account) => [$account->id => $account->name.' · '.$account->phoneNumber?->number])->all();
++    }
++
++    public static function form(Schema $schema): Schema
++    {
++        return $schema->components([
++            Section::make('Бот')->icon('heroicon-o-command-line')->columnSpanFull()->columns(['md'=>2,'xl'=>3])->schema([
++                Select::make('telegram_account_id')->label('Telegram-аккаунт')->required()->searchable()
++                    ->options(fn () => self::accountOptions())
++                    ->rule(fn () => Rule::exists('telegram_accounts','id')->where('user_id',auth()->id()))
++                    ->default(fn () => TelegramAccountResource::getEloquentQuery()->find(request()->integer('account'))?->id),
++                TextInput::make('label')->label('Метка / название для себя')->maxLength(255)->helperText('Необязательно: имя и username подтянутся из Telegram.'),
++                OkSecrets::field('bot_token','API-токен BotFather','После создания или замены токена выполняется проверка.')
++                    ->required(fn (string $operation) => $operation === 'create')
++                    ->regex('/^[1-9][0-9]{0,19}:[A-Za-z0-9_-]{1,200}$/D'),
++                Textarea::make('notes')->label('Примечания')->maxLength(16000)->columnSpanFull()->helperText('Не записывайте токен в примечания.'),
++            ]),
++            Section::make('Данные Telegram API')->icon('heroicon-o-information-circle')->columnSpanFull()->columns(['md'=>2,'xl'=>3])
++                ->visible(fn (?TelegramBot $record) => $record !== null)->schema([
++                    TextEntry::make('name')->label('Имя бота')->placeholder('—'),
++                    TextEntry::make('username')->label('Username')->placeholder('—'),
++                    TextEntry::make('bot_id')->label('Bot ID')->placeholder('—'),
++                    TextEntry::make('api_status')->label('Статус')->state(fn (?TelegramBot $record) => $record?->statusLabel())->badge(),
++                    TextEntry::make('checked_at')->label('Последняя проверка')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->placeholder('—'),
++                    TextEntry::make('short_description')->label('Краткое описание')->placeholder('—')->columnSpanFull(),
++                    TextEntry::make('description')->label('Описание')->placeholder('—')->columnSpanFull(),
++                ]),
++        ]);
++    }
++
++    public static function secretsAction(): Actions\Action { return OkSecrets::reveal(self::class,['bot_token'=>'API-токен BotFather']); }
++
++    public static function refreshAndNotify(TelegramBot $record): void
++    {
++        $fresh = self::getEloquentQuery()->findOrFail($record->id);
++        Gate::authorize('update',$fresh);
++        $status = app(BotApi::class)->refresh((int)auth()->id(),$fresh->id);
++        $notice = Notification::make()->title($status === 'stale' ? 'Токен изменился; повторите проверку' : (TelegramBot::STATUSES[$status] ?? 'Не удалось проверить токен'));
++        ($status === 'valid' ? $notice->success() : $notice->warning())->send();
++        $record->refresh();
++    }
++
++    public static function refreshAction(): Actions\Action
++    {
++        return Actions\Action::make('refreshApi')->label('Обновить из API')->icon('heroicon-o-arrow-path')
++            ->authorize(fn (TelegramBot $record) => Gate::allows('update',$record))
++            ->action(fn (TelegramBot $record) => self::refreshAndNotify($record));
++    }
++
++    public static function table(Table $table): Table
++    {
++        return PanelTable::apply($table)->columns([
++            TextColumn::make('name')->label('Имя бота')->placeholder('Не получено')->searchable()->sortable(),
++            TextColumn::make('username')->label('Username')->formatStateUsing(fn ($state) => '@'.$state)->placeholder('—')->searchable()
++                ->url(fn (TelegramBot $record) => preg_match('/^[A-Za-z0-9_]{1,64}$/D',(string)$record->username) ? 'https://t.me/'.$record->username : null)->openUrlInNewTab(),
++            TextColumn::make('label')->label('Метка')->placeholder('—')->searchable(),
++            TextColumn::make('account.name')->label('Telegram-аккаунт')->searchable()
++                ->url(fn (TelegramBot $record) => TelegramAccountResource::getUrl('edit',['record'=>$record->telegram_account_id])),
++            TextColumn::make('bot_id')->label('Bot ID')->searchable()->placeholder('—'),
++            TextColumn::make('api_status')->label('Статус')->state(fn (TelegramBot $record) => $record->statusLabel())->badge()
++                ->color(fn (TelegramBot $record) => $record->api_status === 'valid' ? 'success' : ($record->api_status === null ? 'gray' : 'warning')),
++            TextColumn::make('checked_at')->label('Проверен')->dateTime('d.m.Y H:i')->timezone(config('app.display_timezone'))->placeholder('—'),
++        ])->defaultSort('id','desc')->filters([
++            SelectFilter::make('telegram_account_id')->label('Аккаунт')->options(fn () => self::accountOptions())->searchable(),
++        ])->recordActions([self::secretsAction(),self::refreshAction(),Actions\EditAction::make()->url(fn (TelegramBot $record) => self::getUrl('edit',['record'=>$record])),Actions\DeleteAction::make()->modalDescription('Удаляется лишь запись в проекте, бот в Telegram сохраняется.')]);
++    }
++
++    public static function getPages(): array
++    {
++        return ['index'=>Pages\ListTelegramBots::route('/'),'create'=>Pages\CreateTelegramBot::route('/create'),'edit'=>Pages\EditTelegramBot::route('/{record}/edit')];
++    }
++}
+diff --git a/app/Filament/Resources/TelegramBotResource/Pages/CreateTelegramBot.php b/app/Filament/Resources/TelegramBotResource/Pages/CreateTelegramBot.php
+new file mode 100644
+index 0000000..e699bab
+--- /dev/null
++++ b/app/Filament/Resources/TelegramBotResource/Pages/CreateTelegramBot.php
+@@ -0,0 +1,27 @@
++<?php
++
++namespace App\Filament\Resources\TelegramBotResource\Pages;
++
++use App\Filament\Resources\TelegramBotResource;
++use App\Filament\Support\CreateInventoryRecord;
++use App\Models\TelegramBot;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Support\Facades\DB;
++
++class CreateTelegramBot extends CreateInventoryRecord
++{
++    protected static string $resource = TelegramBotResource::class;
++
++    protected function handleRecordCreation(array $data): Model
++    {
++        return DB::transaction(function () use ($data) {
++            \App\Models\User::query()->whereKey(auth()->id())->lockForUpdate()->firstOrFail();
++            $record = new TelegramBot($data);
++            $record->user_id = auth()->id();
++            $record->save();
++            return $record;
++        });
++    }
++
++    protected function afterCreate(): void { $this->data['bot_token'] = null; TelegramBotResource::refreshAndNotify($this->getRecord()); }
++}
+diff --git a/app/Filament/Resources/TelegramBotResource/Pages/EditTelegramBot.php b/app/Filament/Resources/TelegramBotResource/Pages/EditTelegramBot.php
+new file mode 100644
+index 0000000..79afa69
+--- /dev/null
++++ b/app/Filament/Resources/TelegramBotResource/Pages/EditTelegramBot.php
+@@ -0,0 +1,34 @@
++<?php
++
++namespace App\Filament\Resources\TelegramBotResource\Pages;
++
++use App\Filament\Resources\TelegramBotResource;
++use Filament\Actions;
++use Filament\Resources\Pages\EditRecord;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Support\Facades\DB;
++
++class EditTelegramBot extends EditRecord
++{
++    protected static string $resource = TelegramBotResource::class;
++    protected bool $refreshToken = false;
++
++    protected function mutateFormDataBeforeFill(array $data): array { unset($data['bot_token']); return $data; }
++    protected function mutateFormDataBeforeSave(array $data): array
++    {
++        $this->refreshToken = filled($data['bot_token'] ?? null);
++        foreach (['bot_token'] as $field) if (!filled($data[$field] ?? null)) unset($data[$field]);
++        return $data;
++    }
++    protected function handleRecordUpdate(Model $record, array $data): Model
++    {
++        return DB::transaction(function () use ($record, $data) {
++            \App\Models\User::query()->whereKey(auth()->id())->lockForUpdate()->firstOrFail();
++            $fresh = TelegramBotResource::getEloquentQuery()->lockForUpdate()->findOrFail($record->id);
++            return parent::handleRecordUpdate($fresh,$data);
++        });
++    }
++    protected function afterSave(): void { $this->data['bot_token'] = null; if ($this->refreshToken) TelegramBotResource::refreshAndNotify($this->getRecord()); }
++
++    protected function getHeaderActions(): array { return [TelegramBotResource::secretsAction(), TelegramBotResource::refreshAction(), Actions\DeleteAction::make()->modalDescription('Удаляется только локальная запись.')]; }
++}
+diff --git a/app/Filament/Resources/TelegramBotResource/Pages/ListTelegramBots.php b/app/Filament/Resources/TelegramBotResource/Pages/ListTelegramBots.php
+new file mode 100644
+index 0000000..069da33
+--- /dev/null
++++ b/app/Filament/Resources/TelegramBotResource/Pages/ListTelegramBots.php
+@@ -0,0 +1,13 @@
++<?php
++
++namespace App\Filament\Resources\TelegramBotResource\Pages;
++
++use App\Filament\Resources\TelegramBotResource;
++use Filament\Actions;
++use Filament\Resources\Pages\ListRecords;
++
++class ListTelegramBots extends ListRecords
++{
++    protected static string $resource = TelegramBotResource::class;
++    protected function getHeaderActions(): array { return [Actions\CreateAction::make()->label('Добавить')]; }
++}
+diff --git a/app/Filament/Support/InventoryCounts.php b/app/Filament/Support/InventoryCounts.php
+index 38c491e..a647a59 100644
+--- a/app/Filament/Support/InventoryCounts.php
++++ b/app/Filament/Support/InventoryCounts.php
+@@ -28,6 +28,8 @@ public static function forUser(User $owner): array
+             'persons' => 'heroicon-o-identification',
+             'mobile_devices' => 'heroicon-o-device-phone-mobile',
+             'mobile_device_slots' => 'heroicon-o-rectangle-stack',
++            'telegram_accounts' => 'heroicon-o-user-circle',
++            'telegram_bots' => 'heroicon-o-command-line',
+             'ok_accounts' => 'heroicon-o-user-group',
+             'ok_applications' => 'heroicon-o-key',
+             'ok_account_tokens' => 'heroicon-o-lock-closed',
+@@ -51,6 +53,7 @@ public static function forUser(User $owner): array
+                 $query->where('user_id', $owner->getKey());
+             }
+             if ($table === 'vk_account_groups') $query->whereHas('account', fn ($query) => $query->ownedBy($owner));
++            if ($table === 'telegram_bots') $query->whereHas('account', fn ($query) => $query->ownedBy($owner));
+             // Normal model scopes apply: deleted VK records are not included in the live count.
+             $resource = $resources[$model] ?? null;
+             $cards[$table] = [
+diff --git a/app/Models/EmailAccount.php b/app/Models/EmailAccount.php
+index 8da829e..6fc44da 100644
+--- a/app/Models/EmailAccount.php
++++ b/app/Models/EmailAccount.php
+@@ -14,6 +14,7 @@ class EmailAccount extends Model
+     protected $fillable = ['login', 'password', 'email_domain_id'];
+     protected $hidden = ['password'];
+ 
++    public function telegramAccounts(): HasMany { return $this->hasMany(TelegramAccount::class); }
+     public function vpsHosters(): HasMany { return $this->hasMany(VpsHoster::class); }
+     public function websiteAccounts(): HasMany { return $this->hasMany(WebsiteAccount::class); }
+ 
+diff --git a/app/Models/PhoneNumber.php b/app/Models/PhoneNumber.php
+index db62017..d0732ee 100644
+--- a/app/Models/PhoneNumber.php
++++ b/app/Models/PhoneNumber.php
+@@ -28,6 +28,9 @@ protected function casts(): array { return ['password' => 'encrypted', 'contract
+ 
+     protected static function booted(): void
+     {
++        static::deleting(function (self $sim): void {
++            if ($sim->telegramAccounts()->exists()) self::invalid('number', 'Номер привязан к Telegram-аккаунту; сначала перенесите аккаунт на другой номер.');
++        });
+         static::saving(function (self $sim): void {
+             if ($sim->exists && $sim->isDirty('user_id')) self::invalid('user_id', 'Владелец записи не изменяется.');
+             if (! array_key_exists($sim->type ?? '', self::TYPES)) self::invalid('type', 'Выберите тип SIM.');
+@@ -49,6 +52,9 @@ protected static function booted(): void
+             if ($sim->exists && $sim->isDirty(['number','type']) && ($sim->number === null || $sim->type === 'adapter') && $sim->vkAccounts()->withTrashed()->exists()) {
+                 self::invalid('number', 'Сначала отвяжите аккаунты ВКонтакте от этого номера (включая корзину).');
+             }
++            if ($sim->exists && $sim->isDirty(['number','type']) && ($sim->number === null || $sim->type === 'adapter') && $sim->telegramAccounts()->exists()) {
++                self::invalid('number', 'Сначала перенесите Telegram-аккаунт на другой номер.');
++            }
+             if ($sim->exists && $sim->isDirty('type') && $sim->type !== 'adapter' && $sim->profiles()->exists()) self::invalid('type', 'Сначала отвяжите профили eSIM.');
+             if ($sim->mobile_device_slot_id !== null && self::query()->where('mobile_device_slot_id', $sim->mobile_device_slot_id)->when($sim->exists, fn ($q) => $q->whereKeyNot($sim->id))->exists()) self::invalid('mobile_device_slot_id', 'Этот слот уже занят.');
+             if ($sim->cabinet_url !== null && (! is_string($sim->cabinet_url) || ! filter_var($sim->cabinet_url, FILTER_VALIDATE_URL) || ! preg_match('~^https?://~i', $sim->cabinet_url))) self::invalid('cabinet_url', 'Укажите корректный HTTP(S)-адрес.');
+@@ -72,6 +78,7 @@ protected function number(): Attribute
+     public function person(): BelongsTo { return $this->belongsTo(Person::class); }
+     public function slot(): BelongsTo { return $this->belongsTo(MobileDeviceSlot::class, 'mobile_device_slot_id'); }
+     public function adapter(): BelongsTo { return $this->belongsTo(self::class, 'adapter_id'); }
++    public function telegramAccounts(): HasMany { return $this->hasMany(TelegramAccount::class); }
+     public function vkAccounts(): HasMany { return $this->hasMany(VkAccount::class); }
+     public function profiles(): HasMany { return $this->hasMany(self::class, 'adapter_id'); }
+ 
+diff --git a/app/Models/TelegramAccount.php b/app/Models/TelegramAccount.php
+new file mode 100644
+index 0000000..13b9f98
+--- /dev/null
++++ b/app/Models/TelegramAccount.php
+@@ -0,0 +1,48 @@
++<?php
++
++namespace App\Models;
++
++use App\Models\Concerns\BelongsToUser;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\{BelongsTo, HasMany};
++use Illuminate\Validation\ValidationException;
++
++class TelegramAccount extends Model
++{
++    use BelongsToUser;
++
++    protected $fillable = ['phone_number_id', 'email_account_id', 'name', 'username', 'telegram_id', 'cloud_password', 'local_passcode', 'notes'];
++    protected $hidden = ['cloud_password', 'local_passcode'];
++    protected $casts = ['cloud_password' => 'encrypted', 'local_passcode' => 'encrypted'];
++
++    protected static function booted(): void
++    {
++        static::saving(function (self $account): void {
++            if ($account->exists && $account->isDirty('user_id')) {
++                throw ValidationException::withMessages(['user_id' => 'Владелец записи не изменяется.']);
++            }
++            if (!PhoneNumber::query()->ownedBy($account->user_id)->whereNotNull('number')->where('type', '!=', 'adapter')->whereKey($account->phone_number_id)->exists()) {
++                throw ValidationException::withMessages(['phone_number_id' => 'Выберите собственный действительный номер телефона.']);
++            }
++            if ($account->email_account_id !== null && !EmailAccount::query()->ownedBy($account->user_id)->whereKey($account->email_account_id)->exists()) {
++                throw ValidationException::withMessages(['email_account_id' => 'Выберите собственный почтовый ящик.']);
++            }
++            if ($account->username !== null) {
++                $account->username = ltrim((string)$account->username, '@');
++                if (!preg_match('/^[A-Za-z0-9_]{1,64}$/D', $account->username)) {
++                    throw ValidationException::withMessages(['username' => 'Укажите корректное имя пользователя Telegram.']);
++                }
++            }
++            if ($account->telegram_id !== null && !preg_match('/^[1-9][0-9]{0,17}$/D', (string)$account->telegram_id)) {
++                throw ValidationException::withMessages(['telegram_id' => 'Укажите числовой Telegram ID.']);
++            }
++        });
++        static::deleting(function (self $account): void {
++            if ($account->bots()->exists()) throw ValidationException::withMessages(['telegram_account_id' => 'Сначала перенесите или удалите связанные записи ботов.']);
++        });
++    }
++
++    public function phoneNumber(): BelongsTo { return $this->belongsTo(PhoneNumber::class); }
++    public function emailAccount(): BelongsTo { return $this->belongsTo(EmailAccount::class); }
++    public function bots(): HasMany { return $this->hasMany(TelegramBot::class); }
++}
+diff --git a/app/Models/TelegramBot.php b/app/Models/TelegramBot.php
+new file mode 100644
+index 0000000..be0af03
+--- /dev/null
++++ b/app/Models/TelegramBot.php
+@@ -0,0 +1,52 @@
++<?php
++
++namespace App\Models;
++
++use App\Models\Concerns\BelongsToUser;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\BelongsTo;
++use Illuminate\Validation\ValidationException;
++
++class TelegramBot extends Model
++{
++    use BelongsToUser;
++
++    protected $fillable = ['telegram_account_id', 'label', 'bot_token', 'notes'];
++    protected $hidden = ['bot_token'];
++    protected $casts = ['bot_token' => 'encrypted', 'checked_at' => 'datetime'];
++    public const STATUSES = [
++        'valid' => 'Токен действителен',
++        'invalid' => 'Токен отклонён',
++        'error' => 'API недоступен / некорректный ответ',
++        'missing' => 'Нет токена',
++        'duplicate' => 'Этот бот уже сохранён',
++    ];
++    public const PROFILE_FIELDS = ['bot_id', 'name', 'username', 'description', 'short_description'];
++
++    public static function validToken(#[\SensitiveParameter] mixed $token): bool
++    {
++        return is_string($token) && preg_match('/^[1-9][0-9]{0,19}:[A-Za-z0-9_-]{1,200}$/D', $token) === 1;
++    }
++
++    protected static function booted(): void
++    {
++        static::saving(function (self $bot): void {
++            if ($bot->exists && $bot->isDirty('user_id')) {
++                throw ValidationException::withMessages(['user_id' => 'Владелец записи не изменяется.']);
++            }
++            if (!TelegramAccount::query()->ownedBy($bot->user_id)->whereKey($bot->telegram_account_id)->exists()) {
++                throw ValidationException::withMessages(['telegram_account_id' => 'Выберите собственный Telegram-аккаунт.']);
++            }
++            if ($bot->isDirty('bot_token') && $bot->bot_token !== null && !self::validToken($bot->bot_token)) {
++                throw ValidationException::withMessages(['bot_token' => 'Некорректный формат токена BotFather.']);
++            }
++            // Restores may contain the last known public profile without a token.
++            if ($bot->exists && $bot->isDirty('bot_token')) {
++                $bot->forceFill(array_fill_keys([...self::PROFILE_FIELDS, 'api_status', 'checked_at'], null));
++            }
++        });
++    }
++
++    public function account(): BelongsTo { return $this->belongsTo(TelegramAccount::class, 'telegram_account_id'); }
++    public function statusLabel(): string { return self::STATUSES[$this->api_status] ?? 'Не проверен'; }
++}
+diff --git a/app/Models/User.php b/app/Models/User.php
+index b3f64c0..aa1f25f 100644
+--- a/app/Models/User.php
++++ b/app/Models/User.php
+@@ -83,6 +83,9 @@ public function domains(): HasMany
+         return $this->hasMany(Domain::class);
+     }
+ 
++    public function telegramAccounts(): HasMany { return $this->hasMany(TelegramAccount::class); }
++    public function telegramBots(): HasMany { return $this->hasMany(TelegramBot::class); }
++
+     public function okAccounts(): HasMany { return $this->hasMany(OkAccount::class); }
+     public function okApplications(): HasMany { return $this->hasMany(OkApplication::class); }
+     public function okAccountTokens(): HasMany { return $this->hasMany(OkAccountToken::class); }
+diff --git a/app/Policies/PhoneNumberPolicy.php b/app/Policies/PhoneNumberPolicy.php
+index 5c919c2..cfdbf0e 100644
+--- a/app/Policies/PhoneNumberPolicy.php
++++ b/app/Policies/PhoneNumberPolicy.php
+@@ -4,4 +4,8 @@
+ 
+ class PhoneNumberPolicy extends OwnedRecordPolicy
+ {
++    public function delete(\App\Models\User $user, \Illuminate\Database\Eloquent\Model $record): bool
++    {
++        return parent::delete($user,$record) && !$record->telegramAccounts()->exists();
++    }
+ }
+diff --git a/app/Policies/TelegramAccountPolicy.php b/app/Policies/TelegramAccountPolicy.php
+new file mode 100644
+index 0000000..e41b07a
+--- /dev/null
++++ b/app/Policies/TelegramAccountPolicy.php
+@@ -0,0 +1,11 @@
++<?php
++
++namespace App\Policies;
++
++class TelegramAccountPolicy extends OwnedRecordPolicy
++{
++    public function delete(\App\Models\User $user, \Illuminate\Database\Eloquent\Model $record): bool
++    {
++        return parent::delete($user,$record) && !$record->bots()->exists();
++    }
++}
+diff --git a/app/Policies/TelegramBotPolicy.php b/app/Policies/TelegramBotPolicy.php
+new file mode 100644
+index 0000000..054d95a
+--- /dev/null
++++ b/app/Policies/TelegramBotPolicy.php
+@@ -0,0 +1,5 @@
++<?php
++
++namespace App\Policies;
++
++class TelegramBotPolicy extends OwnedRecordPolicy {}
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index 583161e..1395230 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -49,6 +49,8 @@ public function boot(): void
+         Gate::policy(\App\Models\VkApplication::class, \App\Policies\VkApplicationPolicy::class);
+         Gate::policy(\App\Models\VkAccountToken::class, \App\Policies\VkAccountTokenPolicy::class);
+         Gate::policy(\App\Models\VkAccountGroup::class, \App\Policies\VkAccountGroupPolicy::class);
++        Gate::policy(\App\Models\TelegramAccount::class, \App\Policies\TelegramAccountPolicy::class);
++        Gate::policy(\App\Models\TelegramBot::class, \App\Policies\TelegramBotPolicy::class);
+         Gate::policy(\App\Models\OkAccount::class, \App\Policies\OkAccountPolicy::class);
+         Gate::policy(\App\Models\OkApplication::class, \App\Policies\OkApplicationPolicy::class);
+         Gate::policy(\App\Models\OkAccountToken::class, \App\Policies\OkAccountTokenPolicy::class);
+diff --git a/app/Providers/Filament/AdminPanelProvider.php b/app/Providers/Filament/AdminPanelProvider.php
+index cfe2150..634ed52 100644
+--- a/app/Providers/Filament/AdminPanelProvider.php
++++ b/app/Providers/Filament/AdminPanelProvider.php
+@@ -35,7 +35,7 @@ public function panel(Panel $panel): Panel
+             ->maxContentWidth(Width::Full)
+             ->sidebarWidth('16rem')
+             ->sidebarCollapsibleOnDesktop()
+-            ->navigationGroups(['Домены', 'Веб-инфраструктура', 'Социальные сети', 'Контактные данные', 'Мобильная связь', 'Данные', 'Интеграции', 'Администрирование'])
++            ->navigationGroups(['Домены', 'Веб-инфраструктура', 'Социальные сети', 'Telegram', 'Контактные данные', 'Мобильная связь', 'Данные', 'Интеграции', 'Администрирование'])
+             ->colors([
+                 'primary' => Color::Indigo,
+             ])
+diff --git a/app/Services/Backups/BackupRestore.php b/app/Services/Backups/BackupRestore.php
+index 05b040a..3fb267e 100644
+--- a/app/Services/Backups/BackupRestore.php
++++ b/app/Services/Backups/BackupRestore.php
+@@ -70,6 +70,12 @@ public function restore(User $user, #[\SensitiveParameter] array $data, bool $al
+                             $row['password'] = $row['password'] ?? '';
+                         } elseif (in_array($table, ['vps_hosters', 'vps_server_accounts', 'phone_numbers', 'website_accounts', 'website_databases'], true)) {
+                             $row['password'] = $row['password'] ?? null;
++                        } elseif ($table === 'telegram_bots') {
++                            $row = array_replace($row, ['api_status'=>null,'checked_at'=>null]);
++                            $row['bot_token'] = $row['bot_token'] ?? null;
++                        } elseif ($table === 'telegram_accounts') {
++                            $row['cloud_password'] = $row['cloud_password'] ?? null;
++                            $row['local_passcode'] = $row['local_passcode'] ?? null;
+                         } elseif ($table === 'ok_account_tokens') {
+                             $row = array_replace($row, array_fill_keys(['status','checked_at','check_error'],null));
+                             if (!$data['secrets']) $row['access_token']=$row['refresh_token']=$row['session_secret_key']=null;
+@@ -205,6 +211,14 @@ private function upgrade(#[\SensitiveParameter] array $data): array
+             }
+             $data['version']=15;
+         }
++        if (($data['version'] ?? null) === 15) {
++            if (!is_array($data['tables'] ?? null)) throw new RuntimeException('Invalid legacy Telegram backup');
++            foreach (BackupSchema::TELEGRAM_TABLES as $table) {
++                if (array_key_exists($table,$data['tables'])) throw new RuntimeException('Unexpected Telegram table in legacy backup');
++                $data['tables'][$table] = [];
++            }
++            $data['version'] = 16;
++        }
+         return $data;
+     }
+ 
+@@ -229,7 +243,7 @@ private function upgradeTo7(#[\SensitiveParameter] array $data): array
+         }
+         if (! in_array($version, [1, 2, 3, 4, 5], true)) return $data;
+         $added = [...BackupSchema::OAUTH_TABLES, ...($version < 4 ? BackupSchema::WEBSITE_TABLES : []), ...($version < 3 ? BackupSchema::MOBILE_TABLES : []), ...($version === 1 ? BackupSchema::VPS_TABLES : [])];
+-        $legacy = array_diff_key(BackupSchema::MODULES, array_flip([...$added, 'email_domains', 'vk_account_groups', ...BackupSchema::OK_TABLES]));
++        $legacy = array_diff_key(BackupSchema::MODULES, array_flip([...$added, 'email_domains', 'vk_account_groups', 'hestia_connections', ...BackupSchema::OK_TABLES, ...BackupSchema::TELEGRAM_TABLES]));
+         if (! is_bool($data['secrets'] ?? null) || ! is_array($data['tables'] ?? null) || array_diff_key($legacy, $data['tables']) || array_diff_key($data['tables'], $legacy)
+             || ! is_array($data['tables']['phone_numbers']) || ! array_is_list($data['tables']['phone_numbers'])) {
+             throw new RuntimeException('Unsupported backup format');
+@@ -283,10 +297,27 @@ private function validate(#[\SensitiveParameter] array $data, bool $allowSecrets
+                 }
+                 if ($table === 'domain_registrars' && $row['api_driver'] !== null && ! array_key_exists($row['api_driver'], RegistrarDrivers::options())) throw new RuntimeException('Unsupported driver');
+                 foreach (match ($table) {
+-                    'hestia_connections'=>['label','panel_url'], 'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'ok_applications'=>['name','client_id'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
++                    'telegram_accounts'=>['name'], 'hestia_connections'=>['label','panel_url'], 'domain_registrars'=>['name'], 'registrar_accounts'=>['label'], 'domains'=>['name'], 'email_domains'=>['name'], 'email_accounts'=>['login'], 'phone_numbers'=>['type'], 'persons'=>['name'], 'mobile_devices'=>['name'], 'vk_accounts'=>['vkid'], 'ok_applications'=>['name','client_id'], 'vk_account_groups'=>['name'], 'vk_applications'=>['name','client_id','mode','api_version'], 'vps_hosters'=>['name'], 'vps_servers'=>['name','currency'], 'vps_server_accounts'=>['login'], 'cms_platforms'=>['name','category'], 'websites'=>['name','url','status'], 'website_accounts'=>['login'], 'website_databases'=>['name','engine'], default=>[],
+                 } as $field) {
+                     if (! is_string($row[$field]) || trim($row[$field]) === '') throw new RuntimeException('Missing identity');
+                 }
++                if ($table === 'telegram_accounts' || $table === 'telegram_bots') {
++                    if ($row['name'] !== null && (!is_string($row['name']) || mb_strlen($row['name']) > 255)) throw new RuntimeException('Invalid Telegram name');
++                    if ($row['username'] !== null && (!is_string($row['username']) || !preg_match('/^[A-Za-z0-9_]{1,64}$/D',$row['username']))) throw new RuntimeException('Invalid Telegram username');
++                    $identity = $table === 'telegram_accounts' ? 'telegram_id' : 'bot_id';
++                    if ($row[$identity] !== null && !$this->id($row[$identity])) throw new RuntimeException('Invalid Telegram ID');
++                    if ($row['notes'] !== null && (!is_string($row['notes']) || mb_strlen($row['notes']) > 16000)) throw new RuntimeException('Invalid Telegram notes');
++                    if ($data['secrets']) foreach (BackupSchema::MODULES[$table][3] as $secret) {
++                        if ($row[$secret] !== null && (!is_string($row[$secret]) || mb_strlen($row[$secret]) > 4096)) throw new RuntimeException('Invalid Telegram secret');
++                    }
++                    if ($table === 'telegram_bots') {
++                        if ($row['label'] !== null && (!is_string($row['label']) || mb_strlen($row['label']) > 255)) throw new RuntimeException('Invalid Telegram bot label');
++                        if ($row['description'] !== null && (!is_string($row['description']) || mb_strlen($row['description']) > 512)) throw new RuntimeException('Invalid Telegram description');
++                        if ($row['short_description'] !== null && (!is_string($row['short_description']) || mb_strlen($row['short_description']) > 120)) throw new RuntimeException('Invalid Telegram short description');
++                        if ($row['api_status'] !== null && !array_key_exists((string)$row['api_status'],\App\Models\TelegramBot::STATUSES)) throw new RuntimeException('Invalid Telegram status');
++                        if ($data['secrets'] && $row['bot_token'] !== null && !\App\Models\TelegramBot::validToken($row['bot_token'])) throw new RuntimeException('Invalid Telegram token');
++                    }
++                }
+                 if ($table === 'hestia_connections') {
+                     if (mb_strlen($row['label']) > 255 || \App\Services\Hestia\HestiaClient::endpoint($row['panel_url']) !== $row['panel_url']) throw new RuntimeException('Invalid Hestia connection');
+                     if ($data['secrets']) foreach (['access_key'=>512,'secret_key'=>1024] as $key=>$max) {
+diff --git a/app/Services/Backups/BackupSchema.php b/app/Services/Backups/BackupSchema.php
+index 0eb2dd0..3f85ccc 100644
+--- a/app/Services/Backups/BackupSchema.php
++++ b/app/Services/Backups/BackupSchema.php
+@@ -9,7 +9,8 @@
+ 
+ final class BackupSchema
+ {
+-    public const VERSION = 15;
++    public const VERSION = 16;
++    public const TELEGRAM_TABLES = ['telegram_accounts','telegram_bots'];
+     public const OK_TABLES = ['ok_accounts','ok_applications','ok_account_tokens'];
+     public const BROWSER_TABLES = ['website_accounts', 'website_databases', 'email_accounts', 'registrar_accounts', 'vps_hosters', 'vps_server_accounts', 'vk_accounts', 'phone_numbers'];
+     public const VK_TASK_DEFAULTS = ['vk_accounts'=>['friend_token_policy'=>'auto','stats_auto_enabled'=>true], 'vk_account_tokens'=>['source'=>'oauth','permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'for_friends'=>null]];
+@@ -47,11 +48,14 @@ final class BackupSchema
+         'ok_accounts' => [OkAccount::class, 'Аккаунты Одноклассников', ['legacy_id','okid','username','login','desc','time','friends','followers','image','price','eros_rew','legacy_is_del','has_phone','has_email','profile_checked_at','deleted_at'], ['pass','code'], []],
+         'ok_applications' => [OkApplication::class, 'Приложения Одноклассников', ['name','client_id','application_key','scope','notes'], ['client_secret'], []],
+         'ok_account_tokens' => [OkAccountToken::class, 'Токены Одноклассников', ['ok_account_id','ok_application_id','source','status','checked_at','check_error','expires_at','is_primary'], ['access_token','refresh_token','session_secret_key'], ['ok_account_id'=>'ok_accounts','ok_application_id'=>'ok_applications']],
++        'telegram_accounts' => [\App\Models\TelegramAccount::class, 'Telegram-аккаунты', ['phone_number_id','email_account_id','name','username','telegram_id','notes'], ['cloud_password','local_passcode'], ['phone_number_id'=>'phone_numbers','email_account_id'=>'email_accounts']],
++        'telegram_bots' => [\App\Models\TelegramBot::class, 'Telegram-боты', ['telegram_account_id','label','bot_id','name','username','description','short_description','api_status','checked_at','notes'], ['bot_token'], ['telegram_account_id'=>'telegram_accounts']],
+     ];
+ 
+     public static function nullableLink(string $table, string $field): bool
+     {
+-        return ($table === 'email_domains' && $field === 'hestia_connection_id')
++        return ($table === 'telegram_accounts' && $field === 'email_account_id')
++            || ($table === 'email_domains' && $field === 'hestia_connection_id')
+             || ($table === 'ok_account_tokens' && $field === 'ok_application_id')
+             || ($table === 'vk_accounts' && $field === 'phone_number_id')
+             || ($table === 'email_accounts' && $field === 'email_domain_id')
+diff --git a/app/Services/Backups/BackupWorkbook.php b/app/Services/Backups/BackupWorkbook.php
+index 78a57cf..23cae40 100644
+--- a/app/Services/Backups/BackupWorkbook.php
++++ b/app/Services/Backups/BackupWorkbook.php
+@@ -93,7 +93,7 @@ private function sheet(#[\SensitiveParameter] array $rows, array $links): string
+     }
+     private static function label(string $field): string
+     {
+-        $labels = ['okid'=>'OK ID','ok_account_id'=>'Аккаунт ОК (ID)','ok_application_id'=>'Приложение ОК (ID)','legacy_id'=>'ID в ok_acc','legacy_is_del'=>'Исходный is_del','session_secret_key'=>'Секрет сессии','application_key'=>'Публичный ключ','has_phone'=>'Телефон в ОК','has_email'=>'Почта в ОК','profile_checked_at'=>'Профиль обновлён','code'=>'Исходный код','phone_number_id'=>'Локальный номер ВК (ID)','groups_synced_at'=>'Группы обновлены','vk_group_id'=>'ID сообщества ВК','screen_name'=>'Короткий адрес','group_type'=>'Тип сообщества','visibility'=>'Доступ','members_count'=>'Число участников','group_role'=>'Роль в сообществе','activity'=>'Тематика / статус','verified'=>'Верификация','email_domain_id'=>'Почтовый домен (ID)','webmail_host'=>'Хост веб-почты','browser_enabled'=>'Автозаполнение Chrome','browser_url'=>'Адрес веб-входа','browser_login'=>'Логин веб-входа','browser_password'=>'Пароль веб-входа','source'=>'Источник токена','for_friends'=>'Токен для автоприёма','friend_token_policy'=>'Выбор токена для автоприёма','stats_auto_enabled'=>'Автообновление статистики','permissions_mask'=>'Маска проверенных прав','permissions_checked_at'=>'Дата проверки прав','permissions_error'=>'Ошибка проверки прав','vk_application_id'=>'Приложение ВК (ID)','vk_account_id'=>'Аккаунт ВК (ID)','client_id'=>'ID приложения','client_secret'=>'Защищённый ключ','service_token'=>'Сервисный ключ','mode'=>'Авторизация','auth_mode'=>'Способ получения токена','requested_scope'=>'Запрошенные при получении права','scope'=>'Запрашиваемые права','granted_scope'=>'Выданные права','api_version'=>'Версия API','access_token'=>'Access Token','refresh_token'=>'Refresh Token','device_id'=>'Device ID','obtained_at'=>'Получен','expires_at'=>'Истекает','auto_refresh'=>'Автообновление','is_primary'=>'Основной токен','checked_at'=>'Проверен','check_error'=>'Ошибка проверки','refresh_attempted_at'=>'Попытка обновления','refresh_error'=>'Ошибка обновления','token_status'=>'Состояние токена','token_checked_at'=>'Проверен токен','token_error'=>'Ошибка токена','stats_checked_at'=>'Обновлён профиль','stats_attempted_at'=>'Попытка обновления','stats_error'=>'Ошибка статистики','vk_last_seen_at'=>'Последний онлайн','vk_online'=>'Онлайн при проверке','vk_screen_name'=>'Короткий адрес ВК','vk_profile_status'=>'Состояние профиля','vk_photo_url'=>'Фото ВК (URL)','dns_nameservers'=>'DNS-серверы','dns_public_ips'=>'Публичные IP','dns_records'=>'DNS-записи (JSON)','dns_zone_status'=>'Состояние зоны','dns_checked_at'=>'DNS проверено','category'=>'Категория','domain_id'=>'Домен (ID)','cms_platform_id'=>'CMS (ID)','website_id'=>'Сайт (ID)','url'=>'Адрес сайта','admin_url'=>'Панель управления','platform_version'=>'Версия CMS / платформы','hosting_type'=>'Тип размещения','status'=>'Статус','file_path'=>'Путь к файлам','repository_url'=>'Репозиторий','started_on'=>'Дата создания сайта','role'=>'Роль','login_url'=>'Адрес входа','engine'=>'СУБД','host'=>'Хост','port'=>'Порт','type'=>'Тип SIM','description'=>'Описание','mobile_device_id'=>'Телефон (ID)','slot_number'=>'Слот','imei'=>'IMEI','mobile_device_slot_id'=>'Слот (ID)','adapter_id'=>'Адаптер (ID)','person_id'=>'Персона (ID)','contract_number'=>'Номер договора','contract_signed_on'=>'Дата договора','cabinet_url'=>'URL личного кабинета','email_account_id'=>'Почта (ID)','vps_hoster_id'=>'Хостер (ID)','vps_server_id'=>'VPS (ID)','country'=>'Страна','city'=>'Город','ip_addresses'=>'IP-адреса','monthly_cost'=>'Стоимость за месяц','currency'=>'Валюта','last_paid_on'=>'Последняя оплата','notes'=>'Примечание','id'=>'ID','name'=>'Название / домен','website'=>'Сайт','api_driver'=>'Драйвер API','label'=>'Подключение','domain_registrar_id'=>'Регистратор (ID)','registrar_account_id'=>'Подключение (ID)','credentials'=>'Доступ API (JSON)','login'=>'Логин','password'=>'Пароль','number'=>'Телефон','operator'=>'Оператор','vkid'=>'VK ID','username'=>'Имя','email'=>'Почта','pass'=>'Пароль','token'=>'Токен','desc'=>'Описание','time'=>'Время','friends'=>'Друзья','friendsget'=>'Друзья (число)','followers'=>'Подписчики','price'=>'Цена','mess'=>'Сообщения','check_token'=>'Токен валиден','mobile'=>'Телефон подтверждён','eros_rew'=>'Eros Reward','image'=>'Старый аватар','private_image'=>'Приватный аватар','deleted_at'=>'Удалён','external_service_id'=>'ID услуги','external_state'=>'Состояние API','external_service_type'=>'Тип услуги','external_subtype'=>'Подтип','external_uplink_id'=>'Родительская услуга','registered_on'=>'Дата регистрации','expires_on'=>'Дата окончания','api_synced_at'=>'Синхронизация','created_at'=>'Создан','updated_at'=>'Изменён'];
++        $labels = ['telegram_account_id'=>'Telegram-аккаунт (ID)','telegram_id'=>'Telegram ID','bot_id'=>'Bot ID','bot_token'=>'Токен BotFather','cloud_password'=>'Облачный пароль','local_passcode'=>'Локальный PIN / код-пароль','short_description'=>'Краткое описание','api_status'=>'Статус API','okid'=>'OK ID','ok_account_id'=>'Аккаунт ОК (ID)','ok_application_id'=>'Приложение ОК (ID)','legacy_id'=>'ID в ok_acc','legacy_is_del'=>'Исходный is_del','session_secret_key'=>'Секрет сессии','application_key'=>'Публичный ключ','has_phone'=>'Телефон в ОК','has_email'=>'Почта в ОК','profile_checked_at'=>'Профиль обновлён','code'=>'Исходный код','phone_number_id'=>'Связанный номер телефона (ID)','groups_synced_at'=>'Группы обновлены','vk_group_id'=>'ID сообщества ВК','screen_name'=>'Короткий адрес','group_type'=>'Тип сообщества','visibility'=>'Доступ','members_count'=>'Число участников','group_role'=>'Роль в сообществе','activity'=>'Тематика / статус','verified'=>'Верификация','email_domain_id'=>'Почтовый домен (ID)','webmail_host'=>'Хост веб-почты','browser_enabled'=>'Автозаполнение Chrome','browser_url'=>'Адрес веб-входа','browser_login'=>'Логин веб-входа','browser_password'=>'Пароль веб-входа','source'=>'Источник токена','for_friends'=>'Токен для автоприёма','friend_token_policy'=>'Выбор токена для автоприёма','stats_auto_enabled'=>'Автообновление статистики','permissions_mask'=>'Маска проверенных прав','permissions_checked_at'=>'Дата проверки прав','permissions_error'=>'Ошибка проверки прав','vk_application_id'=>'Приложение ВК (ID)','vk_account_id'=>'Аккаунт ВК (ID)','client_id'=>'ID приложения','client_secret'=>'Защищённый ключ','service_token'=>'Сервисный ключ','mode'=>'Авторизация','auth_mode'=>'Способ получения токена','requested_scope'=>'Запрошенные при получении права','scope'=>'Запрашиваемые права','granted_scope'=>'Выданные права','api_version'=>'Версия API','access_token'=>'Access Token','refresh_token'=>'Refresh Token','device_id'=>'Device ID','obtained_at'=>'Получен','expires_at'=>'Истекает','auto_refresh'=>'Автообновление','is_primary'=>'Основной токен','checked_at'=>'Проверен','check_error'=>'Ошибка проверки','refresh_attempted_at'=>'Попытка обновления','refresh_error'=>'Ошибка обновления','token_status'=>'Состояние токена','token_checked_at'=>'Проверен токен','token_error'=>'Ошибка токена','stats_checked_at'=>'Обновлён профиль','stats_attempted_at'=>'Попытка обновления','stats_error'=>'Ошибка статистики','vk_last_seen_at'=>'Последний онлайн','vk_online'=>'Онлайн при проверке','vk_screen_name'=>'Короткий адрес ВК','vk_profile_status'=>'Состояние профиля','vk_photo_url'=>'Фото ВК (URL)','dns_nameservers'=>'DNS-серверы','dns_public_ips'=>'Публичные IP','dns_records'=>'DNS-записи (JSON)','dns_zone_status'=>'Состояние зоны','dns_checked_at'=>'DNS проверено','category'=>'Категория','domain_id'=>'Домен (ID)','cms_platform_id'=>'CMS (ID)','website_id'=>'Сайт (ID)','url'=>'Адрес сайта','admin_url'=>'Панель управления','platform_version'=>'Версия CMS / платформы','hosting_type'=>'Тип размещения','status'=>'Статус','file_path'=>'Путь к файлам','repository_url'=>'Репозиторий','started_on'=>'Дата создания сайта','role'=>'Роль','login_url'=>'Адрес входа','engine'=>'СУБД','host'=>'Хост','port'=>'Порт','type'=>'Тип SIM','description'=>'Описание','mobile_device_id'=>'Телефон (ID)','slot_number'=>'Слот','imei'=>'IMEI','mobile_device_slot_id'=>'Слот (ID)','adapter_id'=>'Адаптер (ID)','person_id'=>'Персона (ID)','contract_number'=>'Номер договора','contract_signed_on'=>'Дата договора','cabinet_url'=>'URL личного кабинета','email_account_id'=>'Почта (ID)','vps_hoster_id'=>'Хостер (ID)','vps_server_id'=>'VPS (ID)','country'=>'Страна','city'=>'Город','ip_addresses'=>'IP-адреса','monthly_cost'=>'Стоимость за месяц','currency'=>'Валюта','last_paid_on'=>'Последняя оплата','notes'=>'Примечание','id'=>'ID','name'=>'Название / домен','website'=>'Сайт','api_driver'=>'Драйвер API','label'=>'Подключение','domain_registrar_id'=>'Регистратор (ID)','registrar_account_id'=>'Подключение (ID)','credentials'=>'Доступ API (JSON)','login'=>'Логин','password'=>'Пароль','number'=>'Телефон','operator'=>'Оператор','vkid'=>'VK ID','username'=>'Имя','email'=>'Почта','pass'=>'Пароль','token'=>'Токен','desc'=>'Описание','time'=>'Время','friends'=>'Друзья','friendsget'=>'Друзья (число)','followers'=>'Подписчики','price'=>'Цена','mess'=>'Сообщения','check_token'=>'Токен валиден','mobile'=>'Телефон подтверждён','eros_rew'=>'Eros Reward','image'=>'Старый аватар','private_image'=>'Приватный аватар','deleted_at'=>'Удалён','external_service_id'=>'ID услуги','external_state'=>'Состояние API','external_service_type'=>'Тип услуги','external_subtype'=>'Подтип','external_uplink_id'=>'Родительская услуга','registered_on'=>'Дата регистрации','expires_on'=>'Дата окончания','api_synced_at'=>'Синхронизация','created_at'=>'Создан','updated_at'=>'Изменён'];
+         return $labels[$field] ?? $field;
+     }
+     private static function column(int $i): string { $s=''; while ($i>0) { $i--; $s=chr(65+$i%26).$s; $i=intdiv($i,26); } return $s; }
+diff --git a/app/Services/Backups/PersonalBackup.php b/app/Services/Backups/PersonalBackup.php
+index 9a46abd..b4eb799 100644
+--- a/app/Services/Backups/PersonalBackup.php
++++ b/app/Services/Backups/PersonalBackup.php
+@@ -31,7 +31,7 @@ public function snapshot(User $user, bool $secrets): array
+                     foreach (BackupSchema::columns($table, $secrets) as $column) {
+                         // Read raw values for dates, booleans and IDs; only explicitly listed
+                         // encrypted fields are decrypted for the protected backup.
+-                        $row[$column] = $secrets && (in_array($column, ['credentials','password','browser_password','client_secret','service_token','access_token','refresh_token','device_id','session_secret_key'], true) || ($table==='ok_accounts' && in_array($column,['pass','code'],true)))
++                        $row[$column] = $secrets && (in_array($column, ['credentials','password','browser_password','client_secret','service_token','access_token','refresh_token','device_id','session_secret_key','cloud_password','local_passcode','bot_token'], true) || ($table==='ok_accounts' && in_array($column,['pass','code'],true)))
+                             ? $record->getAttribute($column) : $record->getRawOriginal($column);
+                     }
+                     if ($table === 'vk_accounts') {
+@@ -71,8 +71,8 @@ public function checkLinks(#[\SensitiveParameter] array $data): void
+                     if (! isset($ids[$target][$ref])) {
+                         throw new RuntimeException('Invalid backup relation');
+                     }
+-                    if ($table === 'vk_accounts' && $field === 'phone_number_id' && ($ids[$target][$ref]['type'] === 'adapter' || empty($ids[$target][$ref]['number']))) {
+-                        throw new RuntimeException('Invalid VK phone relation');
++                    if (in_array($table,['vk_accounts','telegram_accounts'],true) && $field === 'phone_number_id' && ($ids[$target][$ref]['type'] === 'adapter' || empty($ids[$target][$ref]['number']))) {
++                        throw new RuntimeException('Invalid account phone relation');
+                     }
+                     if ($table === 'email_accounts' && $field === 'email_domain_id' && \App\Models\EmailDomain::fromAddress($row['login']) !== $ids[$target][$ref]['name']) throw new RuntimeException('Invalid mail domain relation');
+                     if ($table === 'phone_numbers' && $field === 'adapter_id' && ($row['type'] !== 'esim' || $ids[$target][$ref]['type'] !== 'adapter' || $row['mobile_device_slot_id'] !== null)) {
+diff --git a/app/Services/Telegram/BotApi.php b/app/Services/Telegram/BotApi.php
+new file mode 100644
+index 0000000..493ff5a
+--- /dev/null
++++ b/app/Services/Telegram/BotApi.php
+@@ -0,0 +1,90 @@
++<?php
++
++namespace App\Services\Telegram;
++
++use App\Models\{TelegramBot, User};
++use GuzzleHttp\Client;
++use GuzzleHttp\ClientInterface;
++use Illuminate\Support\Facades\DB;
++use Throwable;
++
++/** Only read-only Telegram API methods; raw URLs, responses and exceptions are never logged. */
++final class BotApi
++{
++    private ClientInterface $client;
++
++    public function __construct(?ClientInterface $client = null)
++    {
++        $this->client = $client ?? new Client();
++    }
++
++    public function refresh(int $ownerId, int $botId): string
++    {
++        $query = fn () => TelegramBot::query()->ownedBy($ownerId)
++            ->whereHas('account', fn ($query) => $query->ownedBy($ownerId));
++        $bot = $query()->findOrFail($botId);
++        $raw = $bot->getRawOriginal('bot_token');
++        $profile = [];
++        try {
++            $token = $bot->bot_token;
++            $status = 'missing';
++            if (TelegramBot::validToken($token)) {
++                [$status, $me] = $this->request($token, 'getMe');
++                if ($status === 'valid') {
++                    if (($me['is_bot'] ?? null) !== true || !is_int($me['id'] ?? null) || $me['id'] <= 0 || $me['id'] > 4503599627370495 ||
++                        !is_string($me['first_name'] ?? null) || trim($me['first_name']) === '' || mb_strlen($me['first_name']) > 255 ||
++                        !is_string($me['username'] ?? null) || !preg_match('/^[A-Za-z0-9_]{1,64}$/D', $me['username']) ||
++                        (string)$me['id'] !== explode(':', $token, 2)[0]) {
++                        $status = 'error';
++                    } else {
++                        $profile = ['bot_id' => (string)$me['id'], 'name' => $me['first_name'], 'username' => $me['username']];
++                        foreach (['getMyDescription' => 'description', 'getMyShortDescription' => 'short_description'] as $method => $field) {
++                            [$result, $data] = $this->request($token, $method);
++                            if ($result === 'valid' && is_string($data[$field] ?? null) && mb_strlen($data[$field]) <= ($field === 'description' ? 512 : 120)) {
++                                $profile[$field] = $data[$field];
++                            }
++                        }
++                    }
++                }
++            } elseif ($token !== null) {
++                $status = 'invalid';
++            }
++        } catch (Throwable) {
++            $status = 'error';
++        }
++        // Network calls are outside the transaction. Never apply a stale response after a token change.
++        return DB::transaction(function () use ($query, $ownerId, $botId, $raw, $status, $profile) {
++            User::query()->whereKey($ownerId)->lockForUpdate()->firstOrFail();
++            $fresh = $query()->lockForUpdate()->findOrFail($botId);
++            if ($fresh->getRawOriginal('bot_token') !== $raw) return 'stale';
++            if ($status === 'valid' && TelegramBot::query()->ownedBy($ownerId)->where('bot_id', $profile['bot_id'])->whereKeyNot($botId)->exists()) {
++                $status = 'duplicate';
++            }
++            if ($status === 'valid') $fresh->forceFill($profile);
++            $fresh->forceFill(['api_status' => $status, 'checked_at' => now()])->save();
++            return $status;
++        });
++    }
++
++    private function request(#[\SensitiveParameter] string $token, string $method): array
++    {
++        // Telegram requires the token in the HTTPS path. Direct Guzzle avoids Laravel
++        // HTTP request events containing this URL; no redirects, retries or debug output.
++        try {
++            $response = $this->client->request('POST', 'https://api.telegram.org/bot'.$token.'/'.$method, [
++                'http_errors' => false, 'allow_redirects' => false, 'connect_timeout' => 3,
++                'timeout' => 5, 'verify' => true, 'debug' => false, 'headers' => ['Accept' => 'application/json'],
++            ]);
++            $code = $response->getStatusCode();
++            if (in_array($code, [401, 403, 404], true)) return ['invalid', []];
++            if ($code !== 200) return ['error', []];
++            $body = $response->getBody()->read(65537);
++            if (strlen($body) > 65536) return ['error', []];
++            $data = json_decode($body, true, 32, JSON_THROW_ON_ERROR);
++            if (($data['ok'] ?? null) !== true || !is_array($data['result'] ?? null)) return ['error', []];
++            return ['valid', $data['result']];
++        } catch (Throwable) {
++            return ['error', []];
++        }
++    }
++}
+diff --git a/database/migrations/2026_12_31_235000_create_telegram_inventory.php b/database/migrations/2026_12_31_235000_create_telegram_inventory.php
+new file mode 100644
+index 0000000..21a7fce
+--- /dev/null
++++ b/database/migrations/2026_12_31_235000_create_telegram_inventory.php
+@@ -0,0 +1,48 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration {
++    public function up(): void
++    {
++        if (!Schema::hasTable('telegram_accounts')) Schema::create('telegram_accounts', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('user_id')->constrained()->restrictOnDelete();
++            $table->foreignId('phone_number_id')->constrained('phone_numbers')->restrictOnDelete();
++            $table->foreignId('email_account_id')->nullable()->constrained('email_accounts')->nullOnDelete();
++            $table->string('name');
++            $table->string('username', 64)->nullable();
++            $table->string('telegram_id', 20)->nullable();
++            $table->text('cloud_password')->nullable();
++            $table->text('local_passcode')->nullable();
++            $table->text('notes')->nullable();
++            $table->timestamps();
++            $table->unique(['user_id', 'phone_number_id']);
++            $table->unique(['user_id', 'telegram_id']);
++        });
++        if (!Schema::hasTable('telegram_bots')) Schema::create('telegram_bots', function (Blueprint $table) {
++            $table->id();
++            $table->foreignId('user_id')->constrained()->restrictOnDelete();
++            $table->foreignId('telegram_account_id')->constrained('telegram_accounts')->restrictOnDelete();
++            $table->string('label')->nullable();
++            $table->text('bot_token')->nullable();
++            $table->string('bot_id', 20)->nullable();
++            $table->string('name')->nullable();
++            $table->string('username', 64)->nullable();
++            $table->text('description')->nullable();
++            $table->string('short_description', 512)->nullable();
++            $table->string('api_status', 20)->nullable();
++            $table->timestamp('checked_at')->nullable();
++            $table->text('notes')->nullable();
++            $table->timestamps();
++            $table->unique(['user_id', 'bot_id']);
++        });
++    }
++
++    public function down(): void
++    {
++        throw new RuntimeException('Restore the pre-migration backup instead of deleting Telegram inventory.');
++    }
++};
+diff --git a/tests/Feature/BrowserAccessTest.php b/tests/Feature/BrowserAccessTest.php
+index a713da4..c808c70 100644
+--- a/tests/Feature/BrowserAccessTest.php
++++ b/tests/Feature/BrowserAccessTest.php
+@@ -57,11 +57,11 @@ public function test_mail_domain_backup_and_legacy_upgrade(): void
+     {
+         $u=User::factory()->create();$d=$this->domain($u);
+         $u->emailAccounts()->create(['login'=>'user@example.test','email_domain_id'=>$d->id,'password'=>'synthetic-mail']);
+-        $snap=app(PersonalBackup::class)->snapshot($u,true);$this->assertSame(15,BackupSchema::VERSION);
++        $snap=app(PersonalBackup::class)->snapshot($u,true);$this->assertSame(16,BackupSchema::VERSION);
+         $target=User::factory()->create();app(BackupRestore::class)->restore($target,$snap,true);
+         $this->assertSame('mail.example.test',$target->emailAccounts()->sole()->emailDomain->webmail_host);
+         $this->assertSame('synthetic-mail',$target->emailAccounts()->sole()->password);
+-        $snap['version']=9; unset($snap['tables']['hestia_connections']); foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($snap['tables'][$table]);unset($snap['tables']['email_domains'],$snap['tables']['email_accounts'][0]['email_domain_id'],$snap['tables']['vk_account_groups']);
++        $snap['version']=9; $snap=$this->withoutTelegramAndHestia($snap); foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($snap['tables'][$table]);unset($snap['tables']['email_domains'],$snap['tables']['email_accounts'][0]['email_domain_id'],$snap['tables']['vk_account_groups']);
+         foreach ($snap['tables']['vk_accounts'] as &$row) unset($row['groups_synced_at'],$row['phone_number_id']); unset($row);
+         $legacy=User::factory()->create();app(BackupRestore::class)->restore($legacy,$snap,true);
+         $this->assertSame('example.test',$legacy->emailAccounts()->sole()->emailDomain->name);
+diff --git a/tests/Feature/InventoryMonitoringTest.php b/tests/Feature/InventoryMonitoringTest.php
+index d33f884..378d5fc 100644
+--- a/tests/Feature/InventoryMonitoringTest.php
++++ b/tests/Feature/InventoryMonitoringTest.php
+@@ -124,12 +124,12 @@ public function test_v4_backup_remains_compatible_and_restored_token_is_unverifi
+         $domain=$owner->domains()->create(['name'=>'example.test','domain_registrar_id'=>$reg->id]);
+         $domain->forceFill(['dns_nameservers'=>'ns1.reg.ru'])->save();
+         $data=app(PersonalBackup::class)->snapshot($owner,true);
+-        $this->assertSame(14,$data['version']);
++        $this->assertSame(16,$data['version']);
+         $target=User::factory()->create();
+         app(BackupRestore::class)->restore($target,$data,true);
+         $this->assertSame('ns1.reg.ru',$target->domains()->sole()->dns_nameservers);
+         $this->assertNull($target->vkAccounts()->sole()->token_status);
+-        $data['version']=4; unset($data['tables']['hestia_connections']);
++        $data['version']=4; $data=$this->withoutTelegramAndHestia($data);
+         $data = $this->withoutBrowserFields($data);
+         foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) { foreach($data['tables'][$table] as &$row) $row=array_diff_key($row,$defaults); unset($row); }
+         foreach (BackupSchema::OAUTH_TABLES as $table) unset($data['tables'][$table]);
+diff --git a/tests/Feature/OkInventoryTest.php b/tests/Feature/OkInventoryTest.php
+index ae9df4f..48d10c7 100644
+--- a/tests/Feature/OkInventoryTest.php
++++ b/tests/Feature/OkInventoryTest.php
+@@ -323,7 +323,7 @@ public function test_backups_v13_and_legacy_v12(): void {
+         $owner=User::factory()->create(); [$account,$app,$token]=$this->fixture($owner); $account->delete();
+         $plain=app(PersonalBackup::class)->snapshot($owner,false);
+         $full=app(PersonalBackup::class)->snapshot($owner,true);
+-        $this->assertSame(14,$full['version']);
++        $this->assertSame(16,$full['version']);
+         $this->assertArrayNotHasKey('code',$plain['tables']['ok_accounts'][0]);
+         $this->assertArrayNotHasKey('session_secret_key',$plain['tables']['ok_account_tokens'][0]);
+         $this->assertSame('test-pass',$full['tables']['ok_accounts'][0]['pass']);
+@@ -334,7 +334,7 @@ public function test_backups_v13_and_legacy_v12(): void {
+         $this->assertSame('test-token',$copy->access_token);
+         $this->assertNotSame($token->getRawOriginal('access_token'),$copy->getRawOriginal('access_token'));
+         $this->assertNull($copy->status);
+-        $plain['version']=12; unset($plain['tables']['hestia_connections']); foreach (BackupSchema::OK_TABLES as $table) unset($plain['tables'][$table]);
++        $plain['version']=12; $plain=$this->withoutTelegramAndHestia($plain); foreach (BackupSchema::OK_TABLES as $table) unset($plain['tables'][$table]);
+         $old=User::factory()->create(); app(BackupRestore::class)->restore($old,$plain,false);
+         $this->assertSame(0,$old->okAccounts()->withTrashed()->count());
+     }
+diff --git a/tests/Feature/ReciprocalRelationsTest.php b/tests/Feature/ReciprocalRelationsTest.php
+index 0b8238a..0c273c3 100644
+--- a/tests/Feature/ReciprocalRelationsTest.php
++++ b/tests/Feature/ReciprocalRelationsTest.php
+@@ -86,13 +86,13 @@ public function test_backup_v12_remaps_phone_links_and_v11_has_no_link(): void
+         $phone=$owner->phoneNumbers()->create(['number'=>'+79000000014']);
+         $owner->vkAccounts()->create(['vkid'=>'123','phone_number_id'=>$phone->id,'token'=>'']);
+         $snapshot=app(PersonalBackup::class)->snapshot($owner,false);
+-        $this->assertSame(14,$snapshot['version']);
++        $this->assertSame(16,$snapshot['version']);
+         $this->assertSame($phone->id,$snapshot['tables']['vk_accounts'][0]['phone_number_id']);
+         $copy=User::factory()->create();app(BackupRestore::class)->restore($copy,$snapshot,false);
+         $restored=$copy->vkAccounts()->sole();
+         $this->assertNotSame($phone->id,$restored->phone_number_id);
+         $this->assertSame($copy->phoneNumbers()->sole()->id,$restored->phone_number_id);
+-        $snapshot['version']=11; unset($snapshot['tables']['hestia_connections']); foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($snapshot['tables'][$table]);unset($snapshot['tables']['vk_accounts'][0]['phone_number_id']);
++        $snapshot['version']=11; $snapshot=$this->withoutTelegramAndHestia($snapshot); foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($snapshot['tables'][$table]);unset($snapshot['tables']['vk_accounts'][0]['phone_number_id']);
+         $legacy=User::factory()->create();app(BackupRestore::class)->restore($legacy,$snapshot,false);
+         $this->assertNull($legacy->vkAccounts()->sole()->phone_number_id);
+     }
+diff --git a/tests/Feature/TelegramInventoryTest.php b/tests/Feature/TelegramInventoryTest.php
+new file mode 100644
+index 0000000..dae3cda
+--- /dev/null
++++ b/tests/Feature/TelegramInventoryTest.php
+@@ -0,0 +1,186 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Filament\RelationManagers\{LinkedTelegramAccounts, TelegramBots};
++use App\Filament\Resources\{TelegramAccountResource, TelegramBotResource};
++use App\Filament\Resources\TelegramAccountResource\Pages\{CreateTelegramAccount, EditTelegramAccount};
++use App\Filament\Resources\TelegramBotResource\Pages\{CreateTelegramBot, EditTelegramBot};
++use App\Filament\Resources\PhoneNumberResource\Pages\EditPhoneNumber;
++use App\Models\{TelegramAccount, TelegramBot, User};
++use App\Services\Backups\{BackupRestore, BackupSchema, PersonalBackup};
++use App\Services\Telegram\BotApi;
++use Filament\Facades\Filament;
++use GuzzleHttp\{Client, HandlerStack, Middleware};
++use GuzzleHttp\Handler\MockHandler;
++use GuzzleHttp\Psr7\Response;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\{DB, Gate};
++use Illuminate\Validation\ValidationException;
++use Livewire\Livewire;
++use Tests\TestCase;
++
++class TelegramInventoryTest extends TestCase
++{
++    use RefreshDatabase;
++
++    private const TOKEN = '123456:synthetic_test_token';
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        config(['app.key'=>'base64:'.base64_encode(str_repeat('t',32))]);
++        Filament::setCurrentPanel(Filament::getPanel('admin'));
++    }
++
++    private function account(User $owner, string $number = '+79000000011'): TelegramAccount
++    {
++        $phone = $owner->phoneNumbers()->create(['number'=>$number]);
++        $email = $owner->emailAccounts()->create(['login'=>'mail@example.test','password'=>'fake']);
++        return $owner->telegramAccounts()->create(['phone_number_id'=>$phone->id,'email_account_id'=>$email->id,'name'=>'Test Telegram','username'=>'test_account','telegram_id'=>'123','cloud_password'=>'cloud-secret','local_passcode'=>'0123','notes'=>'Test notes']);
++    }
++
++    private function bot(TelegramAccount $account): TelegramBot
++    {
++        return $account->owner->telegramBots()->create(['telegram_account_id'=>$account->id,'label'=>'My bot','bot_token'=>self::TOKEN]);
++    }
++
++    private function fakeApi(array &$history, ?array $responses = null): BotApi
++    {
++        $responses ??= [
++            new Response(200,[],json_encode(['ok'=>true,'result'=>['id'=>123456,'is_bot'=>true,'first_name'=>'Example Bot','username'=>'example_bot']])),
++            new Response(200,[],json_encode(['ok'=>true,'result'=>['description'=>'Bot description']])),
++            new Response(200,[],json_encode(['ok'=>true,'result'=>['short_description'=>'Short description']])),
++        ];
++        $stack = HandlerStack::create(new MockHandler($responses));
++        $stack->push(Middleware::history($history));
++        return new BotApi(new Client(['handler'=>$stack]));
++    }
++
++    public function test_owner_scopes_and_required_real_phone_are_enforced(): void
++    {
++        $owner = User::factory()->create();
++        $owner->forceFill(['is_super_admin'=>true])->save();
++        $other = User::factory()->create();
++        $account = $this->account($owner);
++        $alien = $this->account($other);
++        $bot = $this->bot($account);
++        $alienBot = $this->bot($alien);
++        $adapter = $owner->phoneNumbers()->create(['type'=>'adapter','description'=>'Adapter']);
++        $this->actingAs($owner);
++        foreach ([$alien->phone_number_id,$adapter->id] as $id) {
++            try { $account->update(['phone_number_id'=>$id]); $this->fail('Invalid phone accepted'); }
++            catch (ValidationException $e) { $this->assertArrayHasKey('phone_number_id',$e->errors()); }
++            $account->refresh();
++        }
++        try { $account->update(['email_account_id'=>$alien->email_account_id]); $this->fail('Foreign email accepted'); }
++        catch (ValidationException $e) { $this->assertArrayHasKey('email_account_id',$e->errors()); }
++        try { $bot->update(['telegram_account_id'=>$alien->id]); $this->fail('Foreign account accepted'); }
++        catch (ValidationException $e) { $this->assertArrayHasKey('telegram_account_id',$e->errors()); }
++        $this->assertFalse(Gate::allows('view',$alienBot));
++        $this->assertFalse(TelegramAccountResource::getEloquentQuery()->whereKey($alien->id)->exists());
++        $this->assertFalse(TelegramBotResource::getEloquentQuery()->whereKey($alienBot->id)->exists());
++        // Simulate corrupt legacy data to verify the parent scope independently.
++        DB::table('telegram_bots')->where('id',$alienBot->id)->update(['telegram_account_id'=>$account->id]);
++        Livewire::test(TelegramBots::class,['ownerRecord'=>$account,'pageClass'=>EditTelegramAccount::class])
++            ->assertCanSeeTableRecords([$bot->fresh()])->assertCanNotSeeTableRecords([$alienBot->fresh()]);
++        Livewire::test(LinkedTelegramAccounts::class,['ownerRecord'=>$account->phoneNumber,'pageClass'=>EditPhoneNumber::class])
++            ->assertCanSeeTableRecords([$account->fresh()])->assertCanNotSeeTableRecords([$alien]);
++        try { $account->phoneNumber->delete(); $this->fail('Required phone deleted'); }
++        catch (ValidationException $e) { $this->assertArrayHasKey('number',$e->errors()); }
++    }
++
++    public function test_api_reads_metadata_and_preserves_last_profile_on_error(): void
++    {
++        $owner = User::factory()->create();
++        $bot = $this->bot($this->account($owner));
++        $history = [];
++        $this->assertSame('valid',$this->fakeApi($history)->refresh($owner->id,$bot->id));
++        $bot->refresh();
++        $this->assertSame('123456',$bot->bot_id);
++        $this->assertSame('Example Bot',$bot->name);
++        $this->assertSame('example_bot',$bot->username);
++        $this->assertSame('Bot description',$bot->description);
++        $this->assertCount(3,$history);
++        $this->assertSame(['getMe','getMyDescription','getMyShortDescription'],array_map(fn ($entry)=>basename($entry['request']->getUri()->getPath()),$history));
++        foreach ($history as $entry) {
++            $this->assertSame('api.telegram.org',$entry['request']->getUri()->getHost());
++            $this->assertSame('https',$entry['request']->getUri()->getScheme());
++        }
++        $errors = [];
++        $this->assertSame('invalid',$this->fakeApi($errors,[new Response(401)])->refresh($owner->id,$bot->id));
++        $this->assertSame('example_bot',$bot->fresh()->username);
++        $bot->update(['bot_token'=>'987654:replacement']);
++        $this->assertNull($bot->fresh()->bot_id);
++        $this->assertNull($bot->fresh()->api_status);
++    }
++
++    public function test_forms_create_and_keep_existing_secrets_out_of_edit_state(): void
++    {
++        $owner = User::factory()->create();
++        $phone = $owner->phoneNumbers()->create(['number'=>'+79000000011']);
++        $this->actingAs($owner);
++        Livewire::test(CreateTelegramAccount::class)->fillForm(['name'=>'New Telegram','phone_number_id'=>$phone->id,'cloud_password'=>'cloud-secret','local_passcode'=>'0123'])
++            ->call('create')->assertHasNoFormErrors();
++        $account = $owner->telegramAccounts()->sole();
++        $this->assertSame('0123',$account->local_passcode);
++        $this->assertNotSame('0123',$account->getRawOriginal('local_passcode'));
++        Livewire::test(EditTelegramAccount::class,['record'=>$account->getRouteKey()])
++            ->assertFormSet(['cloud_password'=>null,'local_passcode'=>null])
++            ->fillForm(['name'=>'Edited'])->call('save')->assertHasNoFormErrors();
++        $this->assertSame('cloud-secret',$account->fresh()->cloud_password);
++        $history = [];
++        $this->app->instance(BotApi::class,$this->fakeApi($history));
++        Livewire::test(CreateTelegramBot::class)->fillForm(['telegram_account_id'=>$account->id,'bot_token'=>self::TOKEN])
++            ->call('create')->assertHasNoFormErrors();
++        $bot = $owner->telegramBots()->sole();
++        $this->assertSame('example_bot',$bot->username);
++        Livewire::test(EditTelegramBot::class,['record'=>$bot->getRouteKey()])->assertFormSet(['bot_token'=>null])
++            ->fillForm(['label'=>'Changed'])->call('save')->assertHasNoFormErrors();
++        $this->assertSame(self::TOKEN,$bot->fresh()->bot_token);
++        $this->assertNotSame(self::TOKEN,$bot->getRawOriginal('bot_token'));
++        $this->assertArrayNotHasKey('bot_token',$bot->toArray());
++    }
++
++    public function test_backup_v16_remaps_links_and_encrypts_restored_secrets_and_v15_is_supported(): void
++    {
++        $owner = User::factory()->create();
++        $account = $this->account($owner);
++        $bot = $this->bot($account);
++        $history = [];
++        $this->fakeApi($history)->refresh($owner->id,$bot->id);
++        $backup = app(PersonalBackup::class);
++        $plain = $backup->snapshot($owner,false);
++        $full = $backup->snapshot($owner,true);
++        $this->assertSame(16,$full['version']);
++        $this->assertArrayNotHasKey('cloud_password',$plain['tables']['telegram_accounts'][0]);
++        $this->assertArrayNotHasKey('local_passcode',$plain['tables']['telegram_accounts'][0]);
++        $this->assertArrayNotHasKey('bot_token',$plain['tables']['telegram_bots'][0]);
++        $this->assertSame(self::TOKEN,$full['tables']['telegram_bots'][0]['bot_token']);
++        $target = User::factory()->create();
++        app(BackupRestore::class)->restore($target,$full,true);
++        $copy = $target->telegramAccounts()->sole();
++        $copyBot = $target->telegramBots()->sole();
++        $this->assertSame($target->phoneNumbers()->sole()->id,$copy->phone_number_id);
++        $this->assertSame($target->emailAccounts()->sole()->id,$copy->email_account_id);
++        $this->assertSame($copy->id,$copyBot->telegram_account_id);
++        $this->assertNotSame($account->id,$copy->id);
++        $this->assertSame('cloud-secret',$copy->cloud_password);
++        $this->assertSame('0123',$copy->local_passcode);
++        $this->assertNotSame($account->getRawOriginal('cloud_password'),$copy->getRawOriginal('cloud_password'));
++        $this->assertSame(self::TOKEN,$copyBot->bot_token);
++        $this->assertNull($copyBot->api_status);
++        $this->assertSame('example_bot',$copyBot->username);
++        $noSecrets = User::factory()->create();
++        app(BackupRestore::class)->restore($noSecrets,$plain,false);
++        $this->assertNull($noSecrets->telegramAccounts()->sole()->cloud_password);
++        $this->assertNull($noSecrets->telegramBots()->sole()->bot_token);
++        $this->assertSame('example_bot',$noSecrets->telegramBots()->sole()->username);
++        foreach (BackupSchema::TELEGRAM_TABLES as $table) unset($plain['tables'][$table]);
++        $plain['version'] = 15;
++        $legacy = User::factory()->create();
++        app(BackupRestore::class)->restore($legacy,$plain,false);
++        $this->assertSame(0,$legacy->telegramAccounts()->count());
++        $this->assertSame(0,$legacy->telegramBots()->count());
++    }
++}
+diff --git a/tests/Feature/VkGroupsTest.php b/tests/Feature/VkGroupsTest.php
+index 1318fd5..3dc83be 100644
+--- a/tests/Feature/VkGroupsTest.php
++++ b/tests/Feature/VkGroupsTest.php
+@@ -330,7 +330,7 @@ public function test_backup_round_trip_and_v10_upgrade(): void
+         $foreign=User::factory()->create(); $this->stored($this->account($foreign),55);
+         $account->delete(); // Backup also preserves groups of soft-deleted accounts.
+         $data=app(PersonalBackup::class)->snapshot($owner,false);
+-        $this->assertSame(14,$data['version']); $this->assertCount(1,$data['tables']['vk_account_groups']);
++        $this->assertSame(16,$data['version']); $this->assertCount(1,$data['tables']['vk_account_groups']);
+         $this->assertArrayNotHasKey('token',$data['tables']['vk_accounts'][0]);
+         $target=User::factory()->create(); app(BackupRestore::class)->restore($target,$data,false);
+         $restored=$target->vkAccounts()->withTrashed()->sole(); $row=$restored->groups()->sole();
+@@ -338,7 +338,7 @@ public function test_backup_round_trip_and_v10_upgrade(): void
+         $this->assertSame(44,$row->vk_group_id); $this->assertNotSame($own->id,$row->id);
+         $this->assertNotNull($restored->groups_synced_at);
+         $restored->forceDelete(); $this->assertDatabaseMissing('vk_account_groups',['id'=>$row->id]);
+-        $data['version']=10; unset($data['tables']['hestia_connections']); foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($data['tables'][$table]); unset($data['tables']['vk_account_groups'],$data['tables']['vk_accounts'][0]['groups_synced_at'],$data['tables']['vk_accounts'][0]['phone_number_id']);
++        $data['version']=10; $data=$this->withoutTelegramAndHestia($data); foreach (\App\Services\Backups\BackupSchema::OK_TABLES as $table) unset($data['tables'][$table]); unset($data['tables']['vk_account_groups'],$data['tables']['vk_accounts'][0]['groups_synced_at'],$data['tables']['vk_accounts'][0]['phone_number_id']);
+         $oldTarget=User::factory()->create(); app(BackupRestore::class)->restore($oldTarget,$data,false);
+         $old=$oldTarget->vkAccounts()->withTrashed()->sole();
+         $this->assertNull($old->groups_synced_at); $this->assertSame(0,$old->groups()->count());
+diff --git a/tests/Feature/VkOAuthInventoryTest.php b/tests/Feature/VkOAuthInventoryTest.php
+index 9aaa51c..bcb2c87 100644
+--- a/tests/Feature/VkOAuthInventoryTest.php
++++ b/tests/Feature/VkOAuthInventoryTest.php
+@@ -140,10 +140,10 @@ public function test_backup_round_trip_encrypts_secrets_and_v5_restores(): void
+     {
+         $user=User::factory()->create();$app=$this->application($user,'111');app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'fake','expires_in'=>0],['id'=>'123'],null);
+         $snapshot=app(PersonalBackup::class);$restore=app(BackupRestore::class);$plain=$snapshot->snapshot($user,false);$full=$snapshot->snapshot($user,true);
+-        $this->assertSame(14,$full['version']);$this->assertArrayNotHasKey('access_token',$plain['tables']['vk_account_tokens'][0]);$this->assertSame('fake',$full['tables']['vk_account_tokens'][0]['access_token']);
++        $this->assertSame(16,$full['version']);$this->assertArrayNotHasKey('access_token',$plain['tables']['vk_account_tokens'][0]);$this->assertSame('fake',$full['tables']['vk_account_tokens'][0]['access_token']);
+         $target=User::factory()->create();$restore->restore($target,$full,true);$entry=$target->vkAccountTokens()->sole();$this->assertSame('fake',$entry->access_token);$this->assertNotSame($user->vkAccountTokens()->sole()->getRawOriginal('access_token'),$entry->getRawOriginal('access_token'));$this->assertNull($entry->checked_at);
+         $empty=User::factory()->create();$restore->restore($empty,$plain,false);$this->assertNull($empty->vkAccountTokens()->sole()->access_token);$this->assertNull($empty->vkAccountTokens()->sole()->is_primary);
+-        $legacy=$plain;$legacy['version']=5; unset($legacy['tables']['hestia_connections']);
++        $legacy=$plain;$legacy['version']=5; $legacy=$this->withoutTelegramAndHestia($legacy);
+         $legacy = $this->withoutBrowserFields($legacy);foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) foreach($legacy['tables'][$table] as &$row) { $row=array_diff_key($row,$defaults); unset($row); }foreach(BackupSchema::OAUTH_TABLES as $table)unset($legacy['tables'][$table]);$old=User::factory()->create();$restore->restore($old,$legacy,false);$this->assertSame(1,$old->vkAccounts()->count());$this->assertSame(0,$old->vkApplications()->count());
+     }
+     public function test_v6_backup_restores_auth_mode_without_guessing_requested_scope(): void
+@@ -152,7 +152,7 @@ public function test_v6_backup_restores_auth_mode_without_guessing_requested_sco
+         app(VkOAuth::class)->store($user->id,$app,null,true,['access_token'=>'fake'],['id'=>'123'],'device');
+         $full=app(PersonalBackup::class)->snapshot($user,true);
+         $this->assertSame('vkid',$full['tables']['vk_account_tokens'][0]['auth_mode']);
+-        $full['version']=6; unset($full['tables']['hestia_connections']);
++        $full['version']=6; $full=$this->withoutTelegramAndHestia($full);
+         $full = $this->withoutBrowserFields($full);
+         foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) { foreach($full['tables'][$table] as &$row) $row=array_diff_key($row,$defaults); unset($row); }
+         unset($full['tables']['vk_account_tokens'][0]['auth_mode'],$full['tables']['vk_account_tokens'][0]['requested_scope']);
+diff --git a/tests/Feature/VpsInventoryTest.php b/tests/Feature/VpsInventoryTest.php
+index 7bafdbd..25fdc80 100644
+--- a/tests/Feature/VpsInventoryTest.php
++++ b/tests/Feature/VpsInventoryTest.php
+@@ -151,7 +151,7 @@ public function test_backup_round_trip_links_secrets_and_legacy_version(): void
+         $this->assertNull($plainTarget->vpsServers()->sole()->hoster->password);
+         $this->assertNull($plainTarget->vpsServerAccounts()->sole()->password);
+         $legacy = $plain;
+-        $legacy['version'] = 1; unset($legacy['tables']['hestia_connections']);
++        $legacy['version'] = 1; $legacy=$this->withoutTelegramAndHestia($legacy);
+         $legacy = $this->withoutBrowserFields($legacy);
+         foreach ([...BackupSchema::OAUTH_TABLES, ...BackupSchema::WEBSITE_TABLES, ...BackupSchema::VPS_TABLES, ...BackupSchema::MOBILE_TABLES] as $table) unset($legacy['tables'][$table]);
+         foreach ($legacy['tables']['phone_numbers'] as &$row) { foreach (array_keys(BackupSchema::MOBILE_NUMBER_DEFAULTS) as $field) unset($row[$field]); }
+diff --git a/tests/Feature/WebsiteInventoryTest.php b/tests/Feature/WebsiteInventoryTest.php
+index 673f87b..75c2e73 100644
+--- a/tests/Feature/WebsiteInventoryTest.php
++++ b/tests/Feature/WebsiteInventoryTest.php
+@@ -127,7 +127,7 @@ public function test_backup_round_trip_and_v3_compatibility(): void
+         $this->assertArrayNotHasKey('password',$plain['tables']['website_accounts'][0]);
+         $this->assertArrayNotHasKey('password',$plain['tables']['website_databases'][0]);
+         $full = $service->snapshot($owner,true);
+-        $this->assertSame(14,$full['version']);
++        $this->assertSame(16,$full['version']);
+         $target = User::factory()->create();
+         app(BackupRestore::class)->restore($target,$full,true);
+         $restored = $target->websites()->sole();
+@@ -137,7 +137,7 @@ public function test_backup_round_trip_and_v3_compatibility(): void
+         $this->assertSame($site->cms_platform_id,$restored->cms_platform_id);
+         $this->assertSame('synthetic-db',$restored->databases()->sole()->password);
+         $this->assertNotSame($db->getRawOriginal('password'),$restored->databases()->sole()->getRawOriginal('password'));
+-        $legacy = $plain; $legacy['version'] = 3; unset($legacy['tables']['hestia_connections']);
++        $legacy = $plain; $legacy['version'] = 3; $legacy=$this->withoutTelegramAndHestia($legacy);
+         $legacy = $this->withoutBrowserFields($legacy);
+         foreach(BackupSchema::VK_TASK_DEFAULTS as $table=>$defaults) { foreach($legacy['tables'][$table] as &$row) $row=array_diff_key($row,$defaults); unset($row); }
+         foreach ([...BackupSchema::OAUTH_TABLES, ...BackupSchema::WEBSITE_TABLES] as $table) unset($legacy['tables'][$table]);
+diff --git a/tests/TestCase.php b/tests/TestCase.php
+index 47b4a03..cc5122b 100644
+--- a/tests/TestCase.php
++++ b/tests/TestCase.php
+@@ -7,9 +7,21 @@
+ abstract class TestCase extends BaseTestCase
+ {
+     //
++    protected function withoutTelegramAndHestia(array $data): array
++    {
++        foreach (\App\Services\Backups\BackupSchema::TELEGRAM_TABLES as $table) unset($data['tables'][$table]);
++        unset($data['tables']['hestia_connections']);
++        foreach ($data['tables']['email_domains'] ?? [] as $i => $row) {
++            unset($data['tables']['email_domains'][$i]['hestia_connection_id'], $data['tables']['email_domains'][$i]['hestia_user'], $data['tables']['email_domains'][$i]['hestia_status']);
++        }
++        foreach ($data['tables']['email_accounts'] ?? [] as $i => $row) unset($data['tables']['email_accounts'][$i]['hestia_status']);
++        return $data;
++    }
++
+     // Test helper for fixtures representing formats older than browser-access v9 (including v11 groups).
+     protected function withoutBrowserFields(array $data): array
+     {
++        $data = $this->withoutTelegramAndHestia($data);
+         foreach (\App\Services\Backups\BackupSchema::BROWSER_TABLES as $table) {
+             if (!isset($data['tables'][$table])) continue;
+             foreach ($data['tables'][$table] as &$row) {

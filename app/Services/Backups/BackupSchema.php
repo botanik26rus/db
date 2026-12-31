@@ -9,7 +9,8 @@ use RuntimeException;
 
 final class BackupSchema
 {
-    public const VERSION = 15;
+    public const VERSION = 16;
+    public const TELEGRAM_TABLES = ['telegram_accounts','telegram_bots'];
     public const OK_TABLES = ['ok_accounts','ok_applications','ok_account_tokens'];
     public const BROWSER_TABLES = ['website_accounts', 'website_databases', 'email_accounts', 'registrar_accounts', 'vps_hosters', 'vps_server_accounts', 'vk_accounts', 'phone_numbers'];
     public const VK_TASK_DEFAULTS = ['vk_accounts'=>['friend_token_policy'=>'auto','stats_auto_enabled'=>true], 'vk_account_tokens'=>['source'=>'oauth','permissions_mask'=>null,'permissions_checked_at'=>null,'permissions_error'=>null,'for_friends'=>null]];
@@ -47,11 +48,14 @@ final class BackupSchema
         'ok_accounts' => [OkAccount::class, 'Аккаунты Одноклассников', ['legacy_id','okid','username','login','desc','time','friends','followers','image','price','eros_rew','legacy_is_del','has_phone','has_email','profile_checked_at','deleted_at'], ['pass','code'], []],
         'ok_applications' => [OkApplication::class, 'Приложения Одноклассников', ['name','client_id','application_key','scope','notes'], ['client_secret'], []],
         'ok_account_tokens' => [OkAccountToken::class, 'Токены Одноклассников', ['ok_account_id','ok_application_id','source','status','checked_at','check_error','expires_at','is_primary'], ['access_token','refresh_token','session_secret_key'], ['ok_account_id'=>'ok_accounts','ok_application_id'=>'ok_applications']],
+        'telegram_accounts' => [\App\Models\TelegramAccount::class, 'Telegram-аккаунты', ['phone_number_id','email_account_id','name','username','telegram_id','notes'], ['cloud_password','local_passcode'], ['phone_number_id'=>'phone_numbers','email_account_id'=>'email_accounts']],
+        'telegram_bots' => [\App\Models\TelegramBot::class, 'Telegram-боты', ['telegram_account_id','label','bot_id','name','username','description','short_description','api_status','checked_at','notes'], ['bot_token'], ['telegram_account_id'=>'telegram_accounts']],
     ];
 
     public static function nullableLink(string $table, string $field): bool
     {
-        return ($table === 'email_domains' && $field === 'hestia_connection_id')
+        return ($table === 'telegram_accounts' && $field === 'email_account_id')
+            || ($table === 'email_domains' && $field === 'hestia_connection_id')
             || ($table === 'ok_account_tokens' && $field === 'ok_application_id')
             || ($table === 'vk_accounts' && $field === 'phone_number_id')
             || ($table === 'email_accounts' && $field === 'email_domain_id')

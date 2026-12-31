@@ -148,7 +148,7 @@ class PhoneNumberResource extends Resource
             });
     }
 
-    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedVkAccounts::class, \App\Filament\RelationManagers\LinkedProfiles::class]; }
+    public static function getRelations(): array { return [\App\Filament\RelationManagers\LinkedVkAccounts::class, \App\Filament\RelationManagers\LinkedTelegramAccounts::class, \App\Filament\RelationManagers\LinkedProfiles::class]; }
 
     public static function getPages(): array
     {

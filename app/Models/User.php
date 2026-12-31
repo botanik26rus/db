@@ -83,6 +83,9 @@ class User extends Authenticatable implements FilamentUser
         return $this->hasMany(Domain::class);
     }
 
+    public function telegramAccounts(): HasMany { return $this->hasMany(TelegramAccount::class); }
+    public function telegramBots(): HasMany { return $this->hasMany(TelegramBot::class); }
+
     public function okAccounts(): HasMany { return $this->hasMany(OkAccount::class); }
     public function okApplications(): HasMany { return $this->hasMany(OkApplication::class); }
     public function okAccountTokens(): HasMany { return $this->hasMany(OkAccountToken::class); }

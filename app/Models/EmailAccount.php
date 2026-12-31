@@ -14,6 +14,7 @@ class EmailAccount extends Model
     protected $fillable = ['login', 'password', 'email_domain_id'];
     protected $hidden = ['password'];
 
+    public function telegramAccounts(): HasMany { return $this->hasMany(TelegramAccount::class); }
     public function vpsHosters(): HasMany { return $this->hasMany(VpsHoster::class); }
     public function websiteAccounts(): HasMany { return $this->hasMany(WebsiteAccount::class); }
 
